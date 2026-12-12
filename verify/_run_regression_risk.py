@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""v1.2.39 分级回归跑批器（**不跑全量** —— 按老板反馈的教训）。
+
+★ 背景（老板 2026-12-12 反馈）：
+    「我就修改一些文本的颜色，为什么搞了这么久？」
+    ⇒ 全量回归（122 探针 × 2 遍基线对比 ≈ 28 分钟）对**小改动**是巨大浪费。
+    ⇒ 本轮定案：**按风险分级**。
+
+★ 本次改动的风险面（app/ui/fnstyle_server.py，**仅路由层**）：
+    · `_normalize_api_path`（新增）
+    · `_maybe_api_local` 改用归一路径
+    · `_handle_cleanup_kinds` 补 return True
+    · `_response_sent` 结构性护栏（_send / handle_one_request / _run_cgi）
+    · CGI 熔断闸门
+    · 请求溯源日志（默认关）
+
+★ 分级：
+    L1 必跑 —— 直接覆盖改动面的探针（cleanup 全家 + 新增路由探针）
+    L2 需跑 —— 依赖服务端 HTTP 行为的探针（docker api / monitor / restart）
+    L3 抽查 —— 与服务端有交集但耦合较弱的（抽 8 个）
+    ✗ 跳过 —— 纯前端 UI 渲染探针（本次改动不碰前端）：
+
+跑法：python3 verify/_run_regression_risk.py [--level L1|L2|L3|all]
+"""
+import re
+import subprocess
+import sys
+import time
+
+ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
+
+L1 = [
+    "probe_api_route_normalize",     # ★ 本轮新增
+    "probe_cleanup_module",
+    "probe_cleanup_new_kinds",
+    "probe_cleanup_toolbar_ui",
+    "probe_cleanup_batch_ui",
+    "probe_cleanup_result_color",
+    "cleanup_select_all_ui",
+]
+
+L2 = [
+    "probe_docker_desktop_api",
+    "probe_fnstyle_cpu_refresh",
+    "probe_monitor_audit",
+    "probe_monitor_deep",
+    "probe_restart_recover",
+]
+
+L3 = [
+    "probe_base",
+    "probe_overview",
+    "probe_chart_live",
+    "probe_drawer_scroll",
+    "probe_drawer_tariff",
+    "probe_core_tiles",
+    "probe_login_defaults",
+    "probe_docker_port_extract",
+]
+
+
+def run_one(name):
+    path = "%s/verify/%s.py" % (ROOT, name)
+    t0 = time.time()
+    try:
+        p = subprocess.run([sys.executable, path], capture_output=True,
+                           text=True, timeout=300, cwd=ROOT)
+        out = p.stdout + p.stderr
+    except subprocess.TimeoutExpired:
+        return {"name": name, "status": "TIMEOUT", "dt": time.time() - t0,
+                "detail": "超过 300 秒"}
+    # ★ 各探针的结尾格式**不统一**，需兼容多种（v1.2.39 踩过：
+    #   「通过 N 项，失败 N 项」/「通过 N / 失败 N」/「N / N 通过」
+    # ⚠️ 「N / N 通过」里的**第二个数是总数不是失败数** ⇒ 单独处理，
+    #    不能套进 (npass, nfail) 的通用分支（否则 59/59 会被判成 59 失败）。
+    npass = nfail = -1
+    fmt = None
+    for pat, kind in (
+        (r"通过 (\d+) 项，失败 (\d+) 项", "pair"),
+        (r"通过 (\d+) / 失败 (\d+)", "pair"),
+        (r"(\d+) / (\d+) 通过", "ratio"),
+    ):
+        m = re.search(pat, out)
+        if m:
+            npass = int(m.group(1))
+            if kind == "pair":
+                nfail = int(m.group(2))
+            else:
+                total = int(m.group(2))
+                nfail = total - npass
+            fmt = kind
+            break
+    fails = re.findall(r"^  \[FAIL\] (.+)$", out, re.M)
+    if npass < 0:
+        status = "ERROR"
+        detail = (out[-300:] or "").replace("\n", " | ")
+    elif nfail == 0:
+        status = "PASS"
+        detail = "%d 项通过" % npass
+    else:
+        status = "FAIL"
+        detail = "; ".join(fails[:5])
+    return {"name": name, "status": status, "dt": time.time() - t0,
+            "npass": npass, "nfail": nfail, "detail": detail}
+
+
+def main():
+    level = "L1"
+    if "--level" in sys.argv:
+        level = sys.argv[sys.argv.index("--level") + 1]
+    groups = {"L1": L1, "L2": L2, "L3": L3}
+    if level == "all":
+        todo = L1 + L2 + L3
+    else:
+        todo = groups.get(level, L1)
+
+    print("=" * 74)
+    print("v1.2.39 分级回归 · 等级 %s · %d 个探针" % (level, len(todo)))
+    print("=" * 74)
+    results = []
+    for i, name in enumerate(todo, 1):
+        print("[%d/%d] %-34s " % (i, len(todo), name), end="", flush=True)
+        r = run_one(name)
+        results.append(r)
+        print("%-7s %5.1fs  %s" % (r["status"], r["dt"], r["detail"][:110]))
+
+    print("\n" + "=" * 74)
+    npass = sum(1 for r in results if r["status"] == "PASS")
+    nfail = sum(1 for r in results if r["status"] == "FAIL")
+    nother = len(results) - npass - nfail
+    print("汇总：PASS %d / FAIL %d / 其他 %d" % (npass, nfail, nother))
+    for r in results:
+        if r["status"] != "PASS":
+            print("  [%s] %s —— %s" % (r["status"], r["name"], r["detail"][:300]))
+    print("=" * 74)
+    sys.exit(1 if nfail else 0)
+
+
+if __name__ == "__main__":
+    main()

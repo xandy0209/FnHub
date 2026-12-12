@@ -122,6 +122,94 @@ MAX_BODY = 64 * 1024 * 1024  # 64MB，主题包上传可能较大
 # CGI 前缀：CGI 内部靠它剥前缀，必须原样保留
 CGI_PREFIX = "/cgi/ThirdParty/fnstyle/index.cgi"
 
+# ------------------------- CGI 兜底熔断（v1.2.39） -------------------------
+# ★★★ 实机 CPU 风暴的第二道防线。
+#   根因修复（_normalize_api_path）已经让 /api/* 都走本地路由；
+#   但**万一将来又出现新的路径形态**漏到 CGI 兜底，
+#   「每请求 fork 一个 bash」的代价会**再次**打满 CPU（实机：460~660 次/秒）。
+#   ⇒ 这里加一道**通用闸门**：短时间内 CGI 兜底请求异常密集 ⇒ 熔断返回 503，
+#     不再 fork bash。宁可让请求失败，也不能让 CPU 被打满。
+#
+# ★ 熔断阈值：1 秒内同一路径超过 CGI_RATE_LIMIT 次 ⇒ 熔断 CGI_RATE_COOLDOWN 秒。
+#   实机风暴是 460+ 次/秒 ⇒ 阈值 50 能在一秒内就掐住。
+CGI_RATE_LIMIT = 50
+CGI_RATE_WINDOW = 1.0
+CGI_RATE_COOLDOWN = 30.0
+_cgi_rate = {}          # path -> [timestamps]
+_cgi_circuit = {}       # path -> 熔断解除时间戳
+_cgi_rate_lock = threading.Lock()
+
+# ------------------------- 请求来源溯源（v1.2.39） -------------------------
+# ★★★ 实机事故后仍有一个未钉死的问题：「谁在高频请求 /api/cleanup/kinds？」
+#   前端源码已确认**没有** cleanup/kinds 的定时轮询（只有切 tab 时调一次），
+#   ⇒ 源头在反代规则（lucky）还是外部客户端，光看代码看不出来。
+#
+# ⇒ 这里加一个**可开关**的溯源日志：
+#     · 默认**关闭**（FNSTYLE_TRACE_REQUESTS=1 才开）⇒ 零开销、零磁盘占用
+#     · 开启后也**只记录「异常密集」的路径**（1 秒内 > CGI_RATE_LIMIT 次）
+#       ⇒ 正常流量不写日志 ⇒ 磁盘不会被刷爆
+#     · 记录内容：远端 IP / User-Agent / Referer / 路径 / 命中次数
+#
+# ★ 为什么必须能关：
+#   这个日志在实机上 460~660 次/秒 ⇒ 每秒几百行 ⇒ 若忘了关，
+#   一天能写几百 MB ⇒ 反过来把 NAS 磁盘打满。
+#   ⇒ 默认关 + 只记异常路径，两重保险。
+TRACE_REQUESTS = os.environ.get("FNSTYLE_TRACE_REQUESTS", "") in ("1", "true", "yes")
+_trace_lock = threading.Lock()
+_trace_counts = {}       # (path, addr, ua) -> [timestamps]
+_TRACE_SAMPLE_WINDOW = 5.0
+
+
+def _trace_request(path, addr, ua, referer):
+    """溯源日志：只在**异常密集**时记录一次（防止刷爆磁盘）。"""
+    if not TRACE_REQUESTS:
+        return
+    now = time.time()
+    key = (path, addr, ua)
+    with _trace_lock:
+        arr = _trace_counts.setdefault(key, [])
+        arr.append(now)
+        while arr and now - arr[0] > _TRACE_SAMPLE_WINDOW:
+            arr.pop(0)
+        n = len(arr)
+    if n == CGI_RATE_LIMIT + 1:
+        # 刚好越过阈值 ⇒ 记一行，之后同一窗口内不再记
+        log("[v1.2.39] ★ 请求溯源：%s 次数=%d/%ds  addr=%s ua=%r referer=%r"
+            % (path, n, int(_TRACE_SAMPLE_WINDOW), addr, ua, referer))
+    elif n > CGI_RATE_LIMIT + 1:
+        # 已记过 ⇒ 更新计数（用最后一行体现增长）
+        with _trace_lock:
+            arr = _trace_counts.get(key)
+            if arr:
+                arr[-1] = now
+
+
+def _cgi_circuit_open(path, now):
+    """该路径当前是否处于熔断状态。"""
+    with _cgi_rate_lock:
+        until = _cgi_circuit.get(path)
+    return bool(until and now < until)
+
+
+def _cgi_rate_allow(path, now):
+    """记一次 CGI 兜底请求；返回 False 表示**应当熔断**（别再 fork bash）。"""
+    with _cgi_rate_lock:
+        until = _cgi_circuit.get(path)
+        if until and now < until:
+            return False
+        if until:
+            _cgi_circuit.pop(path, None)
+        arr = _cgi_rate.setdefault(path, [])
+        arr.append(now)
+        # 只保留窗口内的记录
+        while arr and now - arr[0] > CGI_RATE_WINDOW:
+            arr.pop(0)
+        if len(arr) > CGI_RATE_LIMIT:
+            _cgi_circuit[path] = now + CGI_RATE_COOLDOWN
+            _cgi_rate.pop(path, None)
+            return False
+    return True
+
 _log_lock = threading.Lock()
 
 
@@ -537,7 +625,26 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "fnstyle/1.0"
     protocol_version = "HTTP/1.1"
 
+    # ★★ v1.2.39：本次请求的响应是否已经发出（类属性兜底 + 实例级覆盖）。
+    #   ★ 为什么要这个标记：
+    #     `do_GET` 的分派「靠返回值决定要不要继续往下走」，
+    #     任何 handler 漏一个 `return True` ⇒ 请求就会漏进 CGI 兜底
+    #     ⇒ **fork 一个 bash 进程** ⇒ 实机 460~660 次/秒 的 fork 风暴。
+    #   ★ 怎么防：
+    #     响应一旦发出（`_send` 里置位），`_run_cgi` 入口就**拒绝**再 fork
+    #     ⇒ 漏 return 的后果从「CPU 打满」降级为「这次响应被跳过」。
+    _response_sent = False
+
     # ---------------- 基础工具 ----------------
+    def handle_one_request(self):
+        # ★ v1.2.39：**每个请求**重置「响应已发出」标记。
+        #   ⚠️ 不能放在 setup() 里 —— setup() 是**按连接**调用的，
+        #     而 protocol_version = HTTP/1.1 会 keep-alive 复用连接
+        #     ⇒ 第二个请求会误判「上一个请求已发过响应」⇒ 被护栏误拦。
+        #   ⇒ handle_one_request() 才是**按请求**调用。
+        self._response_sent = False
+        BaseHTTPRequestHandler.handle_one_request(self)
+
     def log_message(self, fmt, *args):
         pass  # 自己记录
 
@@ -573,12 +680,62 @@ class Handler(BaseHTTPRequestHandler):
                 body = b"{}"
         self._send(code, body, "application/json; charset=utf-8")
 
+    def _normalize_api_path(self):
+        """把请求路径归一成**裸**的 /api/... 形态，供 _maybe_api_local 匹配。
+
+        ★★★ v1.2.39 修复（实机 CPU 风暴根因）：
+          实机事故（2026-12-12）：fnstyle 后端以 **每秒 460~660 次**的速率
+          fork bash CGI 子进程，4 核 J3455 被 fork/exec 打满（load 20），
+          而进程列表里每个都「看起来不忙」。
+
+          故障链条（逐环实测）：
+            ① 客户端高频请求 /api/cleanup/kinds
+            ② 路径**带前缀**到达 9910（/cgi/ThirdParty/fnstyle/index.cgi/api/...）
+            ③ `_maybe_api_local()` 用 `p == "/api/cleanup/kinds"` **精确字符串匹配**
+               ⇒ 带前缀时匹配不上 ⇒ 掉进「CGI 兜底」
+            ④ CGI 兜底 = **每请求 fork 一个完整 bash CGI 进程**
+               （bash CGI 内部还会再 curl 一次 9910 的干净路径，
+                 干净路径 16ms 就能返回 ⇒ 外层却付了一整个 bash 进程的代价）
+            ⇒ 纯净路径本该**毫秒级直答**，却叠成了进程风暴。
+
+        ⇒ 修法：**匹配前先归一路径**（剥 CGI 前缀 / 网关前缀 / 尾斜杠），
+          让**所有**形态的 /api/* 都走 Python 本地路由。
+
+        ★ 为什么不能只放宽匹配：
+          即使「带前缀」也能匹配上，若实现方式是「再拼回前缀去查表」，
+          仍要靠字符串比较逐条试 ⇒ 慢且脆。**归一一次、比对一次**最省。
+        ★ 为什么尾斜杠也要归一：
+          `p.rstrip("/")` 原本只在这里做，而 `/api/cleanup/kinds/`（带尾斜杠）
+          与 `/api/cleanup/kinds` 语义相同 ⇒ 必须等价。
+        """
+        p = (self.path or "/").split("?", 1)[0]
+        # ① 剥 CGI 前缀（/cgi/ThirdParty/fnstyle/index.cgi）——
+        #    ⚠️ 这里**必须**剥：它才是风暴的真正来源。
+        if p.startswith(CGI_PREFIX):
+            p = p[len(CGI_PREFIX):] or "/"
+        # ② 剥网关前缀（/app/fnstyle）—— 正常路径已被 _strip_gateway_prefix 剥过，
+        #    这里再剥一次是为了兜住「前缀套前缀」的形态。
+        pre = GATEWAY_PREFIX
+        if pre and (p == pre or p.startswith(pre + "/")):
+            p = p[len(pre):] or "/"
+        # ③ 归一：补前导斜杠、去尾斜杠（根路径保持 /）
+        if not p.startswith("/"):
+            p = "/" + p
+        while len(p) > 1 and p.endswith("/"):
+            p = p[:-1]
+        return p
+
     def _maybe_api_local(self):
-        """拦截由本 Python 服务直接处理的 /api/update/* 端点（不走 CGI）。
+        """拦截由本 Python 服务直接处理的 /api/* 端点（不走 CGI）。
 
         返回 True 表示已处理。这样「下载/安装/重启」这类需要本地系统权限的动作
-        就能在本服务里完成，浏览器与 CGI 都无法执行系统安装命令。"""
-        p = self.path.split("?", 1)[0].rstrip("/")
+        就能在本服务里完成，浏览器与 CGI 都无法执行系统安装命令。
+
+        ★ v1.2.39：**匹配前先归一路径**（见 _normalize_api_path）——
+          原实现用裸 `self.path` 精确匹配 ⇒ 带前缀的请求匹配不上
+          ⇒ 掉进 bash CGI 兜底 ⇒ 实机 fork 风暴打满 CPU。
+        """
+        p = self._normalize_api_path()
         if p == "/api/update/status":
             with _UPDATE_LOCK:
                 st = dict(UPDATE_STATE)
@@ -983,7 +1140,10 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _handle_cleanup_kinds(self):
-        """类别元信息（GET）。"""
+        """类别元信息（GET）。
+
+        🔴🔴🔴 v1.2.39：**必须**在成功路径返回 True（详见下方注释）。
+        """
         if _CLEANUP is None:
             return self._cleanup_unavailable()
         try:
@@ -991,6 +1151,30 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send_json(500, {"success": False, "error": str(e)})
             return True
+        # 🔴🔴🔴 v1.2.39：**根因修复** —— 这里原来**漏了 return True**。
+        #
+        # 实机事故（2026-12-12，老板报障）：fnstyle 后端以 **每秒 460~660 次**
+        # 的速率疯狂 fork bash CGI 子进程，4 核 J3455 被 fork/exec 打满
+        # （load 20），进程列表里每个都「看起来不忙」；被处理的请求
+        # **全是 GET /api/cleanup/kinds**。
+        #
+        # ★ 故障链条（逐环实测坐实，探针见 verify/probe_api_route_normalize.py）：
+        #   ① `_handle_cleanup_kinds` 成功路径发完 JSON 后**隐式返回 None**
+        #      （return True 只写在 except 分支里）
+        #   ② `do_GET` 的分派**靠返回值**决定要不要往下走：
+        #          if self._maybe_api_local(): return
+        #          if self._serve_static():   return
+        #          self._run_cgi()          ← 落进来 ⇒ fork bash
+        #      None 是 falsy ⇒ 请求**漏进 CGI 兜底** ⇒ fork 一个 bash
+        #   ③ bash CGI 内部（第 2580 行）会 **curl 127.0.0.1:9910/api/cleanup/kinds**
+        #      ⇒ 又回到 ①② ⇒ **又 fork 一个 bash** ⇒ **自递归 fork 链**
+        #      ⇒ 每个 HTTP 请求 fork 出**一串** bash，而不是 1 个
+        #   ⇒ 叠成 460~660 次/秒 的进程风暴 + /tmp/fnstyle_cleanup.<pid> 堆积
+        #
+        # ⚠️ 注意：这个问题**与路径前缀无关** —— 裸路径 /api/cleanup/kinds
+        #    同样会漏。老板报的「治本：剥掉网关/CGI 前缀再比对」只能治**另一半**，
+        #    真正让 CPU 打满的是这个漏 return。
+        return True
 
     def _handle_cleanup_history_add(self):
         """★ v1.2.35：追加一条合并后的清理历史（POST，写）。
@@ -1632,6 +1816,12 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=None):
         if isinstance(body, str):
             body = body.encode("utf-8", "replace")
+        # ★★ v1.2.39：标记「响应已发出」。
+        #   这是**本质化护栏**的关键状态：只要响应已经写给客户端，
+        #   就**绝不允许**再走 CGI 分支（那会 fork bash 并二次写响应）。
+        #   ⇒ 即使将来又有人漏了 `return True`，
+        #     后果也只是「这次响应被跳过」，而不是「CPU 被 fork 打满」。
+        self._response_sent = True
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
@@ -1731,6 +1921,27 @@ class Handler(BaseHTTPRequestHandler):
         return env
 
     def _run_cgi(self):
+        # ★★★ v1.2.39：**结构性护栏** —— 响应已发出就**绝不**再 fork bash。
+        #   实机事故：`/api/cleanup/kinds` 的 handler 漏了 `return True`
+        #   ⇒ 请求漏进 CGI 兜底 ⇒ fork bash ⇒ bash 内部又 curl 回 9910
+        #   ⇒ 又漏 ⇒ **自递归 fork 链** ⇒ 460~660 次/秒 打满 4 核 CPU。
+        #   ⇒ 这里「响应已发出」就是硬闸门：漏 return 的后果从
+        #     「CPU 被 fork 打满」降级为「本次不再 fork」。
+        if getattr(self, "_response_sent", False):
+            log("[v1.2.39] ⚠️ 响应已发出但仍走到 CGI 兜底（疑似 handler 漏 return）：%s"
+                % (self.path or ""))
+            return
+        # ★ v1.2.39：**熔断闸门** —— 短时间内 CGI 兜底请求异常密集 ⇒ 不再 fork bash。
+        #   实机事故：460~660 次/秒的 fork 风暴把 4 核打满（load 20）。
+        #   ⇒ 这里宁可返回 503，也不能让 CPU 再被打满（详见 CGI_RATE_LIMIT 注释）。
+        _now = time.time()
+        _path = (self.path or "/").split("?", 1)[0]
+        if _cgi_circuit_open(_path, _now) or not _cgi_rate_allow(_path, _now):
+            self._send_json(503, {
+                "success": False,
+                "error": "CGI 请求过于频繁，服务已熔断保护（请稍后重试）",
+            })
+            return
         body = self._read_body()
         uri = self.path
         env = self._base_cgi_env()
@@ -1852,6 +2063,13 @@ class Handler(BaseHTTPRequestHandler):
         if self._redirect_bare_prefix():
             return
         self._strip_gateway_prefix()
+        # ★ v1.2.39：请求来源溯源（默认关；开启后只记异常密集的路径）
+        _trace_request(
+            (self.path or "/").split("?", 1)[0],
+            self.client_address[0] if self.client_address else "-",
+            self.headers.get("User-Agent", "-"),
+            self.headers.get("Referer", "-"),
+        )
         if self._maybe_api_local():
             return
         if self._serve_static():
