@@ -14,7 +14,16 @@
 (function () {
   'use strict';
 
-  var loaded = false;
+  /* ★★ v1.2.38：拆成两个**语义独立**的标志位。
+   *   ⚠️ 原来只有一个 `loaded`，被两处**不同语义**复用：
+   *     · init()   里置真 ⇒ 表示「模块已初始化（绑定过事件、读过类别）」
+   *     · doScan() 里置真 ⇒ 表示「已完成过一次扫描」
+   *   ⇒ init() 先把 loaded 置真 ⇒ 首次打开页面、**还没扫描**时
+   *     renderList() 就走进「已扫描」分支 ⇒ 显示
+   *     「未发现可清理的垃圾。🎉」⇒ ★ 绿色标识会误标在「还没扫」的占位上。
+   *   ⇒ 现在拆开：inited（初始化）/ scanned（扫描完成过）。 */
+  var inited = false;
+  var scanned = false;
   var scanning = false;
   var executing = false;
 
@@ -75,9 +84,20 @@
 
   function keyOf(it) { return it.kind + '|' + it.path; }
 
-  function setStatus(txt) {
+  /* ★★ v1.2.38（老板需求）：状态行按语义上色。
+   *   · kind='result' ⇒ 扫描结果汇总 ⇒ **红色加粗**（.cl-status-result）
+   *   · 其它/无 kind  ⇒ 中性色（清掉上一次的 result class）
+   *
+   * ⚠️ **必须每次都重置 classList**：状态行是**同一个元素**复用，
+   *   上一条是「扫描完成」（红色）时，下一条是「正在扫描…」（中性）
+   *   ⇒ 不清 class 的话红色会粘在进度文案上。
+   * ⚠️ CSS 只管颜色，**不猜文案** ⇒ 哪个文案该上色由调用点显式传 kind。 */
+  function setStatus(txt, kind) {
     var el = $('#cleanupStatusLine');
-    if (el) el.textContent = txt;
+    if (!el) return;
+    el.textContent = txt;
+    el.classList.remove('cl-status-result');
+    if (kind === 'result') el.classList.add('cl-status-result');
   }
 
   function setButtons() {
@@ -410,8 +430,15 @@
     var box = $('#cleanupList');
     if (!box) return;
     if (!items.length) {
-      box.innerHTML = '<div class="cl-empty">' +
-        (loaded ? '未发现可清理的垃圾。🎉' : '扫描结果会显示在这里。') + '</div>';
+      /* ★★ v1.2.38（老板需求）：「未发现可清理的垃圾。🎉」用**绿色**渲染标识
+       *   —— 这是「扫描干净了」的好消息。
+       * ⚠️ 只有「**扫完了**、结果为空」（scanned=true）才上绿色；
+       *   「尚未扫描」（scanned=false）的占位文案**不上**绿色。
+       *   ⚠️ 这里用 `scanned` 而不是旧的 `loaded` —— 后者被 init() 置真，
+       *      会让「还没扫」的占位误显示成「未发现垃圾」。 */
+      box.innerHTML = '<div class="cl-empty' +
+        (scanned ? ' clear-ok' : '') + '">' +
+        (scanned ? '未发现可清理的垃圾。🎉' : '扫描结果会显示在这里。') + '</div>';
       return;
     }
     var list = currentList();
@@ -476,13 +503,16 @@
       /* ⚠️ default_checked 由服务端给出 —— 这里只照搬，不自行判断风险。 */
       checked = {};
       items.forEach(function (it) { checked[keyOf(it)] = !!it.default_checked; });
-      loaded = true;
+      /* ★ v1.2.38：扫描**完成**过 ⇒ scanned=true（与「已初始化」分开），
+       *   供 renderList 决定「未发现垃圾」是否上绿色标识。 */
+      scanned = true;
       if (!activeGroup && groups.length) activeGroup = groups[0].key;
       var errs = r.errors || [];
       var msg = '扫描完成：共 ' + (r.count || 0) + ' 项，可回收 ' +
         (r.total_size_text || humanSize(r.total_size)) + '。';
       if (errs.length) msg += '（' + errs.length + ' 类扫描失败，已跳过）';
-      setStatus(msg);
+      /* ★★ v1.2.38（老板需求）：「扫描结果」以**红色加粗**渲染显示。 */
+      setStatus(msg, 'result');
       if (errs.length) {
         notify('部分类别扫描失败：' + errs.map(function (e) {
           return (e.kind || '') + ' ' + (e.error || '');
@@ -769,8 +799,9 @@
   }
 
   function init() {
-    if (loaded) return;
-    loaded = true;
+    /* ★ v1.2.38：用 `inited`（已初始化），不再复用 `loaded`。 */
+    if (inited) return;
+    inited = true;
     bind();
     loadKinds().then(render);
     setButtons();
@@ -784,7 +815,7 @@
 
   /* 切到「系统工具」标签页时补一次类别元信息（首次可能还没加载完） */
   function ensureReady() {
-    if (!loaded) { init(); return; }
+    if (!inited) { init(); return; }
     if (!groups.length) { loadKinds().then(render); }
   }
   window.FnStyleCleanup = {

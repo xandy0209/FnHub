@@ -1,11 +1,11 @@
 {
-  "version": "1.2.37",
-  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.37/fnstyle_1.2.37_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.37/fnstyle_1.2.37_all.fpk",
-  "changelog": "1.2.37：系统清理「有 4 项未能清理：appcenter_download 受保护路径」修复（老板 2026-12-12 报障）。① 【根因·前缀匹配过宽】`is_protected()` 用 `base.startswith(PKG + \"-dk-\")` 判定「自家壳目录」（本意：保护 fnstyle-dk-openlist 等 4 个壳的安装目录）⇒ **前缀匹配把解包残留目录也误判成自家壳**：实机被拒的正是 4 个壳在应用中心解包时留下的中间目录 `/vol1/appcenter-downloads/fnstyle-dk-{openlist,trackferry,lunatv-core,pansouweb}-1.2.36-tpk` ⇒ basename 同样以 `fnstyle-dk-` 开头 ⇒ 被保护 ⇒ 后果仍是「扫描得到、列表里看得见、**执行必被拒**」（与 v1.2.36 的「豁免没贯穿删除器」同属「看得见却删不掉」家族，但根因完全不同：v1.2.36 是**豁免没传下去**，v1.2.37 是**红线判得太宽**）。② 【修复】新增 `_is_self_app_basename()` 统一判定「basename 是否是自家应用/壳目录名」，并把「自家壳」判定从**前缀匹配**收紧为**精确匹配**：壳目录名必须**恰好等于包名**（fnstyle-dk-openlist），尾部带版本/构建后缀的（-1.2.36-tpk / _1.2.36_all-tpk 等）**不再算壳目录** ⇒ 解包残留可正常清理；同时 `is_protected()` 与 `is_protected_for_kind()` 两处**统一走这个判定**（原先两处各自实现、极易走偏）。③ 【安全不降级】自家壳目录（@appcenter/@appdata/@appmeta/@appconf/@apphome/@appshare 下的 fnstyle-dk-*）与主应用本体（fnstyle）**仍然全部受保护**，fnOS 系统约定目录（.@#local / .@trash / .@recycle）、/etc、/usr/trim 等红线**一律不受影响**；★ 扫描器里识别「自家壳」的逻辑（`name.startswith(PKG + \"-dk-\")`）**刻意不改**——那里的语义是「目录名恰好等于自家壳名」，前缀匹配本就正确。④ 【探针】新增 [H4] 段 46 项断言（4 个壳的解包残留**不被保护**且端到端**真的删得掉**、24 个自家壳目录（4 壳 × 6 目录）**仍受保护**且端到端**依然删不掉**、主应用解包残留放行、6 条其他红线未放宽）；变异测试：判定退回纯前缀匹配（原 bug）报红 11 项、自家壳不再保护（过度修复）报红 24+ 项 ⇒ 双向排除假绿。⑤ 【回归】probe_cleanup_module.py 335/0、cleanup_batch_execute_harness.js 34/0、probe_cleanup_batch_ui.py 23/0、probe_cleanup_new_kinds.py 85/0、probe_cleanup_toolbar_ui.py 52/0、cleanup_select_all_ui.py 59/0 全部通过。",
-  "sha256": "348179253824818d97e303132960c527a3e72577048c8348cc65e36fb150c8d9",
-  "md5": "cfe46192814ebcc42b8e0383ce83e3eb",
-  "size": 1726332,
-  "releaseDate": "2026-12-12T10:17:50Z",
-  "publishedAt": "2026-12-12T10:17:50Z"
+  "version": "1.2.38",
+  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.38/fnstyle_1.2.38_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.38/fnstyle_1.2.38_all.fpk",
+  "changelog": "1.2.38：系统清理「扫描结果红色加粗 + 发现垃圾信息绿色标识」（老板 2026-12-12 需求）。① 【落点·老板拍板】「扫描完成：共 N 项，可回收 X。」⇒ **红色 + 加粗**（状态行 #cleanupStatusLine）；「未发现可清理的垃圾。🎉」⇒ **绿色标识**（列表空态 .cl-empty）。② 【修复】app.css 新增清理模块**独立**标识色变量 --cl-mark-red / --cl-mark-green：深色主题 #f87171 / #22c55e（对卡片底对比度 5.92 / 7.19），浅色主题压深为 #dc2626 / #15803d（白底 4.83 / 5.02）⇒ 均达 WCAG AA 正文 4.5；⚠️ **不能直接复用全局 --danger / --success**（深底 --danger 只有 4.35、白底 --success 只有 2.28，都不达标）。③ 【JS】setStatus(txt, kind) 支持语义上色（kind='result' ⇒ 红色加粗），且**每次都重置 classList**（状态行是同一元素复用，不清 class 红色会粘在进度文案上）；renderList 的空态按语义加 clear-ok class。④ 【★连带修掉一个既有缺陷】原 `loaded` 一个变量被两处**不同语义**复用：init() 置真表示「已初始化」、doScan() 置真表示「已扫描」⇒ 首次打开页面**还没扫描**时就显示「未发现可清理的垃圾。🎉」⇒ 绿色标识会误标在「还没扫」的占位上 ⇒ 拆成 inited（已初始化）/ scanned（已扫描）两个独立标志位。⑤ 【探针】新增 verify/probe_cleanup_result_color.py（浏览器级，29 项断言）：用 getComputedStyle 实测**最终生效**的颜色与字重，覆盖深/浅两套主题的颜色值、加粗字重、对比度 ≥4.5、空态绿色、**尚未扫描占位不上绿**、**分类无项不上绿**、状态行 class 复位、失败态不染红；含 6 项**防假绿自检**（样式表真加载、规则真命中、去掉 class 颜色必须变回中性）；变异测试五向：去掉红色 class 报红 6 项 / 去掉绿色 class 报红 3 项 / 去掉 CSS 绿色规则报红 2 项 / 去掉 CSS 红色规则报红 6 项 / class 不复位报红 1 项 ⇒ 双向排除假绿。⑥ 【回归】全量回归基线对比：122 探针两侧均 PASS 71 / FAIL 51，「基线通过、现在失败」为空集 ⇒ 零回归；清理模块全部探针全绿：probe_cleanup_module 335/0、probe_cleanup_new_kinds 85/0、probe_cleanup_toolbar_ui 52/0、probe_cleanup_batch_ui 23/0、cleanup_select_all_ui 59/0、cleanup_batch_execute_harness 34/0、cleanup_select_all_harness 27/0、cleanup_select_semantics_harness 55/0。",
+  "sha256": "768acba0b17c912838d24ff507b969c3b307cc4acb453a38e4f64687c8c52d5d",
+  "md5": "7f5c84e90e897fad55cebc32ff68b213",
+  "size": 1728413,
+  "releaseDate": "2026-12-12T14:05:41Z",
+  "publishedAt": "2026-12-12T14:05:41Z"
 }
