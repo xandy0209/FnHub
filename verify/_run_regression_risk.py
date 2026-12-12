@@ -38,6 +38,9 @@ L1 = [
     "probe_cleanup_batch_ui",
     "probe_cleanup_result_color",
     "cleanup_select_all_ui",
+    # v1.2.40 新增：Fn在线影视插件卡片（路由分派 + 前端渲染）
+    "probe_fnm_route_fork",
+    "probe_fnm_card_ui",
 ]
 
 L2 = [

@@ -2618,6 +2618,48 @@ PY
         exit 0
         ;;
 
+    /api/fnm/status|/api/fnm/install|/api/fnm/upgrade)
+        # Fn在线影视插件（fnm-lite）—— 系统工具 → Fn在线影视插件卡片。
+        #
+        # ⚠️ 为什么转发到 9910 而不是 CGI 自己实现：
+        #   安装链路要调 NAS 本机的 appcenter-cli、下载 fpk、校验 sha256、
+        #   还要跑 psql 快照桌面布局 —— 纯 bash 做不了。
+        #   所以统一转发给本机 9910 的 Python 服务（同 /api/cleanup/* 的做法）。
+        #
+        # ⚠️ install/upgrade 是写接口：必须 POST + 转发 body。
+        FNM_PATH="${REL#/api/fnm}"
+        FNM_URL="http://127.0.0.1:9910/api/fnm${FNM_PATH}"
+        FNM_FILE="${TMPDIR:-/tmp}/fnstyle_fnm.$$"
+
+        if [ "$FNM_PATH" = "/install" ] || [ "$FNM_PATH" = "/upgrade" ]; then
+            if [ "$REQ_METHOD" != "POST" ]; then
+                http_json "405 Method Not Allowed" '{"success":false,"error":"该接口仅支持 POST"}'
+                rm -f "$FNM_FILE"
+                exit 0
+            fi
+            FNM_BODY=$(read_body)
+            # ⚠️ 超时给足（120s）：服务端会先拉 GitHub 最新 Release 清单
+            #    （多镜像兜底，最坏情况每个源都等满超时）⇒ 可能到 60s+.
+            if curl -s --max-time 180 -X POST \
+                 -H "Content-Type: application/json" \
+                 --data-binary "$FNM_BODY" \
+                 -o "$FNM_FILE" "$FNM_URL" 2>/dev/null && [ -s "$FNM_FILE" ]; then
+                http_json_file_nobom "200 OK" "$FNM_FILE"
+            else
+                http_json "503 Service Unavailable" '{"success":false,"error":"插件服务未就绪，请确认应用服务已启动"}'
+            fi
+        else
+            # 只读接口（status）：GET 直接转发
+            if curl -s --max-time 90 -o "$FNM_FILE" "$FNM_URL" 2>/dev/null && [ -s "$FNM_FILE" ]; then
+                http_json_file_nobom "200 OK" "$FNM_FILE"
+            else
+                http_json "503 Service Unavailable" '{"success":false,"error":"插件服务未就绪，请确认应用服务已启动"}'
+            fi
+        fi
+        rm -f "$FNM_FILE"
+        exit 0
+        ;;
+
     /api/storage/scan)
         # 手动触发一次硬盘巡检（POST）。巡检要跑 smartctl，耗时可达十几秒，
         # 所以统一转发给本机 9910 的采集服务执行。

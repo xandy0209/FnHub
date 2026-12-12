@@ -63,6 +63,10 @@ verify/result_*.json
 #   ⚠️ 正式的视觉归档位置是 docs/shots/（对比图等有留存价值的才放那里）。
 verify/shot_*.png
 
+# ---- 探针截图产物（子目录形式，同上：探针写、每次覆盖 ⇒ 不入库）----
+#   v1.2.40：probe_fnm_card_ui.py 的 5 个场景截图落在 verify/shots/ 下。
+verify/shots/
+
 # ⚠️ v1.2.22：探针沙箱目录（唯一名，失败时可能残留）
 verify/.sandbox_theme_*/
 verify/.tbar_harness/

@@ -26,7 +26,7 @@
          ⚠️ v1.1.104：原 #tbOpenExternal（「在新页面打开」↗ 箭头按钮）已删除 ——
             与窗口标题栏的「新标签页」功能重复（老板 2026-11-30 实机截图后要求去掉）。 -->
     <div class="topbar-right" id="topbarUpdate">
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.39</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.40</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -437,6 +437,77 @@
         </div>
       </div>
     </div>
+    <!-- ============ Fn在线影视插件 ============ -->
+    <!-- v1.2.40：新增「Fn在线影视插件」卡片。
+         能力：把 fnm-lite（飞牛影视轻量在线源插件）的一键安装 / 一键升级 /
+               版本监测都收进 FnStyle 里，用户不必自己去应用中心手动装包。
+         ⚠️ 依赖：官方「飞牛影视（trim.media）」必须已装且在运行，否则装不了。 -->
+    <div class="card tools-card" id="fnmCard" data-card-id="tools-fnm">
+      <header>
+        <h2><span class="tools-ico" aria-hidden="true">🎬</span> Fn在线影视插件</h2>
+        <span class="spacer"></span>
+        <button class="btn sm" id="btnFnmRefresh" type="button">刷新状态</button>
+        <button class="btn sm primary" id="btnFnmInstall" type="button" hidden>一键安装</button>
+        <button class="btn sm primary" id="btnFnmUpgrade" type="button" hidden>一键升级</button>
+        <button class="btn sm icon-btn card-fold" type="button"
+                data-card-fold="tools-fnm" title="收起" aria-label="收起"
+                aria-expanded="true">
+          <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </header>
+      <div class="body">
+        <div class="tools-sub">
+          给飞牛影视加在线片源：左侧栏按分类聚合订阅源，可直接浏览海报墙；
+          全局搜索也能找到在线资源，点开用自带播放器播放。插件通过可逆接管
+          <code>/var/run/trim_media.sock</code> 工作，不改官方二进制/配置/数据库，
+          卸载后自动还原。插件本身不含任何影视内容，片源由你自己填写。
+        </div>
+
+        <div class="tools-status" id="fnmStatusLine">正在读取插件状态…</div>
+
+        <!-- 版本信息 -->
+        <div class="fnm-meta">
+          <div class="fnm-meta-item">
+            <span class="fnm-meta-label">已装版本</span>
+            <span class="fnm-meta-value" id="fnmInstalledVer">—</span>
+          </div>
+          <div class="fnm-meta-item">
+            <span class="fnm-meta-label">最新版本</span>
+            <span class="fnm-meta-value" id="fnmLatestVer">—</span>
+          </div>
+          <div class="fnm-meta-item">
+            <span class="fnm-meta-label">运行状态</span>
+            <span class="fnm-meta-value" id="fnmRunState">—</span>
+          </div>
+        </div>
+
+        <!-- 依赖提示 -->
+        <div class="fnm-notice" id="fnmDepNotice" hidden></div>
+
+        <!-- 操作进度 -->
+        <div class="fnm-progress" id="fnmProgress" hidden>
+          <div class="fnm-progress-bar"><i id="fnmProgressBar"></i></div>
+          <div class="fnm-progress-text" id="fnmProgressText"></div>
+        </div>
+
+        <!-- 版本更新说明 -->
+        <details class="fnm-notes" id="fnmNotesBox" hidden>
+          <summary>本次更新说明</summary>
+          <pre id="fnmNotes"></pre>
+        </details>
+
+        <div class="tools-foot">
+          说明：安装包来自
+          <a id="fnmRepoLink" href="https://github.com/xandy0209/fnm-lite"
+             target="_blank" rel="noopener">GitHub · xandy0209/fnm-lite</a>
+          的 Release（自动下载并校验 SHA256）。本插件是第三方扩展，与飞牛官方无关；
+          请只接入你有权访问的内容。安装需要官方「影视」应用处于运行状态。
+        </div>
+      </div>
+    </div>
   </div>
 
 </div><!-- /.wrap -->
@@ -674,6 +745,10 @@
      ⚠️ 同样必须在 app.js 之后加载（要用 window.FnStyleToast）。
      依赖 cleanup.js 自身的 api() 封装（带 AbortController 超时）。 -->
 <script src="static/js/cleanup.js"></script>
+<!-- 🎬 系统工具：Fn在线影视插件（fnm-lite）。
+     ⚠️ 必须在 app.js 之后加载（要用 window.FnStyleToast 统一提示样式）。
+     依赖自身的 api() 封装（带 AbortController 超时）。 -->
+<script src="static/js/fnm-plugin.js"></script>
 <!-- 🧭 fnOS 原生窗口标题栏注入：「刷新」+「新标签页」（v1.1.104）
      与私人手册（PrivateBook v1.2.7）同款做法 ——
      往 fnOS 窗口标题栏的右上角控制按钮组里插两枚按钮。

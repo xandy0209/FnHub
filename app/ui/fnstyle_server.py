@@ -72,6 +72,18 @@ except Exception as _e:  # pragma: no cover
     _CLEANUP_IMPORT_ERROR = str(_e)
     print("[cleanup] 清理模块加载失败：%s" % _e, flush=True)
 
+# Fn在线影视插件（fnm-lite）模块（系统工具 → Fn在线影视插件卡片）。
+# ⚠️ import 失败必须降级为「该能力不可用」，绝不能让整个应用起不来。
+_FNM = None
+_FNM_IMPORT_ERROR = ""
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fnm_plugin as _fnm
+    _FNM = _fnm
+except Exception as _e:  # pragma: no cover
+    _FNM_IMPORT_ERROR = str(_e)
+    print("[fnm-plugin] 能力模块加载失败：%s" % _e, flush=True)
+
 # ----------------------------- 路径配置 -----------------------------
 UI_DIR = os.environ.get("FNSTYLE_UI_DIR", "/var/apps/fnstyle/target/ui")
 CGI_SCRIPT = os.path.join(UI_DIR, "index.cgi")
@@ -833,6 +845,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._handle_cleanup_history_add()
             self._send_json(405, {"success": False, "error": "该接口需要 POST"})
             return True
+        # ---------- Fn在线影视插件（fnm-lite，系统工具）----------
+        if p == "/api/fnm/status":
+            return self._handle_fnm_status()
+        if p == "/api/fnm/install":
+            if self.command == "POST":
+                return self._handle_fnm_install()
+            self._send_json(405, {"success": False, "error": "该接口需要 POST"})
+            return True
+        if p == "/api/fnm/upgrade":
+            if self.command == "POST":
+                return self._handle_fnm_upgrade()
+            self._send_json(405, {"success": False, "error": "该接口需要 POST"})
+            return True
         return False
 
     def _handle_storage_scan(self):
@@ -1232,6 +1257,44 @@ class Handler(BaseHTTPRequestHandler):
             return self._cleanup_unavailable()
         try:
             self._send_json(200, _CLEANUP.api_history())
+        except Exception as e:
+            self._send_json(500, {"success": False, "error": str(e)})
+        return True
+
+    # ================= Fn在线影视插件（fnm-lite） =================
+    def _fnm_unavailable(self):
+        self._send_json(503, {
+            "success": False,
+            "error": "Fn在线影视插件模块不可用：%s" % (_FNM_IMPORT_ERROR or "未知原因"),
+        })
+        return True
+
+    def _handle_fnm_status(self):
+        """插件状态总览（GET）：已装版本 / 最新版本 / 能否更新 / 依赖是否就绪。"""
+        if _FNM is None:
+            return self._fnm_unavailable()
+        try:
+            self._send_json(200, _FNM.api_status())
+        except Exception as e:
+            self._send_json(500, {"success": False, "error": str(e)})
+        return True
+
+    def _handle_fnm_install(self):
+        """一键安装（POST）：后台线程下载 → 校验 → appcenter-cli 安装。"""
+        if _FNM is None:
+            return self._fnm_unavailable()
+        try:
+            self._send_json(200, _FNM.api_install())
+        except Exception as e:
+            self._send_json(500, {"success": False, "error": str(e)})
+        return True
+
+    def _handle_fnm_upgrade(self):
+        """一键升级（POST）：后台线程下载 → 校验 → 卸载旧版 → 装新版。"""
+        if _FNM is None:
+            return self._fnm_unavailable()
+        try:
+            self._send_json(200, _FNM.api_upgrade())
         except Exception as e:
             self._send_json(500, {"success": False, "error": str(e)})
         return True
