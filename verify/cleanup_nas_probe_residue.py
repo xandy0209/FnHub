@@ -409,10 +409,41 @@ def do_clean(dry=True):
     for p, k in skipped:
         print("  ⏭️  跳过（%s） %s" % (k, p))
 
+    # 🔴🔴🔴 2026-12-13 补：**清完必须立刻重建 .nas-probe 目录**（规则 54）。
+    #    为什么：本脚本把 `/vol1/1000/.nas-probe/` 整个当垃圾清 ⇒ 连目录本身
+    #    也会被 `file rm` 掉 ⇒ 而 `file upload` 只认**已存在**的目录，
+    #    目录不存在时 upload **静默失败**（传 0 字节）⇒ 下一次探针装包时
+    #    appcenter-cli 报 `code:10233`（看起来像"同名残留"，实则是"包没传上去"）。
+    #    ⇒ 收尾动作必须是「清内容 → 重建目录」两步。
+    print("\n▶ 重建 .nas-probe（规则 54：删了不建 ⇒ 后续 upload 静默失败）")
+    rc_mk, out_mk, err_mk = run(["file", "mkdir", "/vol1/1000/.nas-probe", "--yes"],
+                                timeout=60)
+    if rc_mk == 0:
+        print("  ✅ 已重建 /vol1/1000/.nas-probe")
+    else:
+        _msg = (out_mk or err_mk or "").strip()
+        # errno 4102 = 目录已存在 ⇒ 说明本来就在（正常情况）
+        if "4102" in _msg:
+            print("  ✅ /vol1/1000/.nas-probe 已存在（保留）")
+        else:
+            print("  ❌ 重建失败 ← %s" % _msg[:120])
+
     # 终检
     print("\n▶ 终检")
     left = []
-    for it in ls("/vol1/1000/.nas-probe"):
+    # 🔴🔴🔴 2026-12-13 补：**目录本身必须存在**（规则 54）。
+    #    目录不存在 ⇒ 后续 `file upload` 静默失败（传 0 字节）⇒ 装包报 code:10233。
+    _probe_items = ls("/vol1/1000/.nas-probe")
+    _probe_exists = True
+    if not _probe_items:
+        # 空目录 ls 返回 []；目录不存在时 ls 也返回 [] ⇒ 用上层目录反查
+        _sib = [x.get("name") or "" for x in ls("/vol1/1000")]
+        _probe_exists = ".nas-probe" in _sib
+    if not _probe_exists:
+        print("  ❌ /vol1/1000/.nas-probe 目录不存在（后续 upload 会静默失败）")
+    else:
+        print("  ✅ /vol1/1000/.nas-probe 目录存在且为空")
+    for it in _probe_items:
         _n = it.get("name") or ""
         if _n and (".bak" in _n or _n.startswith("photo.db")):
             continue  # 老板的备份，保护
