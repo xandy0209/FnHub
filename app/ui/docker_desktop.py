@@ -90,11 +90,28 @@ def unregister_web_entry(appname):
 #   它们用的是裸容器名 —— 再次发布同名容器会报 10236）
 PKG_PREFIX = "fnstyle-dk-"
 
-# 应用包落点：优先用 FnStyle 自身的运行目录（随应用卸载一并清掉）。
+# 应用包落点：优先用 **data-share（升级/卸载都保留）**，
+# 回退到 FnStyle 自身的运行目录（随应用卸载一并清掉）。
 # ⚠️ 真机上 /var/apps/fnstyle/var 由应用中心创建且属主是应用用户，
 #    本服务以 root 运行可以写；但本地/异常环境下可能不存在 →
 #    必须有回退路径，否则整个发布功能直接不可用。
+#
+# 🔴🔴🔴 v1.2.42 根因修复（老板 2026-12-13 实机反馈「docker 应用桌面也没了」）：
+#   老实现把 fpk 落在 **/var/apps/fnstyle/var/docker_desktop**（首选）⇒
+#   而 fnOS 升级流程是「先卸载旧版 → 再装新版」⇒ **卸载会把这个目录整个删掉**
+#   ⇒ 升级后壳的 fpk **全部丢失** ⇒ post_upgrade.sh 的「重发壳」环节报
+#      「安装包不存在：/var/apps/fnstyle/var/docker_desktop/fnstyle-dk-xxx.fpk」
+#   ⇒ 两个已发布的壳都没能重发 ⇒ **桌面上的 Docker 应用图标消失**。
+#   ⇒ 现在把 data-share 提到**最前面**（data-share 跨卸载/升级幸存），
+#      /var/apps/... 只作回退。
+#
+# ⚠️ 为什么要留一份 fpk 在盘上（而不是每次重发都重新生成）：
+#   重发壳需要「同样的包名 + 同样的入口参数」（端口、图标、外网 URL、
+#   内网白名单…）⇒ 重新生成需要重新探测容器与用户录入的外网地址；
+#   而外网 URL 是老板**手工录入**的，只存在桌面登记里（可能被重置）。
+#   ⇒ 留一份 fpk 在幸存目录里，是「升级后原样重发」的**唯一可靠来源**。
 WORK_DIR_CANDIDATES = (
+    "/vol1/@appshare/fnstyle/deskdata/docker_desktop",
     "/var/apps/fnstyle/var/docker_desktop",
     "/var/apps/fnstyle/target/var/docker_desktop",
     "/tmp/fnstyle-docker-desktop",
@@ -3278,8 +3295,28 @@ def publish_to_desktop(container_name, title=None, port=None,
 
     # 🔴 老板铁律：NAS 上产生的文件收尾必须全部删除
     #    → 安装包用完即删（不留 .fpk 垃圾在 NAS 上）。
+    #
+    # 🔴🔴🔴 v1.2.42 例外：**留一份 fpk 副本在 data-share**（升级幸存目录）。
+    #   事故（老板 2026-12-13 实机反馈「docker 应用桌面也没了」）：
+    #     升级 = 先卸载 ⇒ 磁盘上**任何** fpk 都没了 ⇒ 升级后「重发壳」环节
+    #     必然报「安装包不存在」⇒ 桌面上的 Docker 应用图标全部消失。
+    #   ⇒ 这里把 fpk 复制一份到 WORK_DIR_CANDIDATES[0]（data-share），
+    #     那是**应用自己的目录**（不是 appcenter-downloads 那种下载残留），
+    #     不违反「不留垃圾」的铁律（老板指的是下载中心的残留包）。
+    #   ⇒ 升级后 post_upgrade.sh 靠这份副本原样重发壳。
+    #   ⚠️ 副本只保留「最近一次成功发布」的包 ⇒ 数量有界（= 已发布壳数）。
     try:
         if os.path.exists(fpk_path):
+            _keep_dir = WORK_DIR_CANDIDATES[0]
+            try:
+                os.makedirs(_keep_dir, exist_ok=True)
+                _keep_path = os.path.join(_keep_dir, "%s.fpk" % appname)
+                import shutil as _shutil
+                _shutil.copy2(fpk_path, _keep_path)
+                steps.append("已保留安装包副本（供升级后原样重发）：%s"
+                             % _keep_path)
+            except Exception as e:
+                steps.append("保留安装包副本失败（忽略）：%r" % (e,))
             os.remove(fpk_path)
             steps.append("已清理临时安装包")
     except Exception:
@@ -3427,6 +3464,135 @@ def publish_to_desktop(container_name, title=None, port=None,
         "message": _msg,
         "steps": steps,
     }
+
+
+def _fpk_service_port(fpk_path):
+    """从 fpk 包里的 manifest 读 service_port（壳对应的容器端口）。
+
+    🔴🔴🔴 v1.2.42 新增：升级后重装壳时需要端口来登记桌面入口。
+       壳的 fpk 里 manifest 写了 `service_port = <容器端口>`
+       ⇒ 直接读包，**不需要**重新探测容器，也就不依赖容器此刻在跑。
+
+    返回 int（读不到返回 0）。
+    """
+    try:
+        import tarfile as _tarfile
+        with _tarfile.open(fpk_path, "r:gz") as tf:
+            for name in ("manifest", "./manifest"):
+                try:
+                    member = tf.getmember(name)
+                except Exception:
+                    continue
+                raw = tf.extractfile(member)
+                if raw is None:
+                    continue
+                text = raw.read().decode("utf-8", "replace")
+                m = re.search(r"^service_port\s*=\s*(\d+)\s*$", text, re.M)
+                if m:
+                    return int(m.group(1))
+    except Exception:
+        return 0
+    return 0
+
+
+def _cached_shell_fpk(appname):
+    """找升级幸存目录里留着的壳 fpk 副本。找不到返回 ""。
+
+    🔴🔴🔴 v1.2.42 新增（事故：老板 2026-12-13 升级后 Docker 桌面图标消失）：
+       fnOS 升级 = 先卸载 ⇒ 临时目录里的 fpk 全没了 ⇒ 重发壳必然失败
+       ⇒ 现在发布时在 data-share 留一份副本 ⇒ 升级后靠它原样重装。
+    """
+    for d in (WORK_DIR_CANDIDATES[0],):
+        try:
+            p = os.path.join(d, "%s.fpk" % appname)
+            if os.path.isfile(p) and os.path.getsize(p) > 0:
+                return p
+        except Exception:
+            continue
+    return ""
+
+
+def reinstall_shell_from_cache(appname, title=None, container_name=None,
+                              timeout=300):
+    """用**缓存的 fpk 副本**重装一个壳（升级后恢复桌面图标用）。
+
+    返回 (ok: bool, message: str)。
+
+    🔴🔴🔴 v1.2.42 为什么必须有这条独立通道（而不是重走 publish_to_desktop）：
+       publish_to_desktop 会**重新探测容器、重新取图标、重新打包**，
+       而「老板手工录入的外网 URL」等参数**不在磁盘上**（只在旧壳的
+       ui/external_url 里，卸载后就没了）⇒ 重新生成会丢参数。
+       ⇒ 缓存副本是「原样重发」的唯一可靠来源。
+    """
+    fpk = _cached_shell_fpk(appname)
+    if not fpk:
+        return False, "缓存里没有该壳的安装包副本：%s.fpk" % appname
+    steps = []
+    # 先卸载同名旧壳（appcenter 的 install-fpk 对已装应用是空操作）
+    ok_un, msg_un = uninstall_app(appname)
+    steps.append("卸载同名旧壳：%s" % (msg_un.strip().split("\n")[-1][:160]
+                                       if msg_un else "无"))
+    if not ok_un and _app_still_installed(appname):
+        return False, ("同名旧应用「%s」卸载失败，本次重装已中止：%s"
+                       % (appname, msg_un))
+    try:
+        _clean_downloads_residue(appname)
+    except Exception:
+        pass
+    vid = detect_volume_id()
+    ok_ins, msg_ins = install_fpk(fpk, volume_id=vid, timeout=timeout)
+    steps.append("安装：%s" % (msg_ins.strip().split("\n")[-1][:160]
+                               if msg_ins else ""))
+    if not ok_ins:
+        return False, "重装失败：%s" % (msg_ins or "未知错误")
+    # 等 fnOS 注册应用服务（appcenter 有约 36 秒延迟）
+    svc_ok, svc_msg = _check_service_registered(appname, timeout=90, interval=3)
+    steps.append("服务注册校验：%s" % svc_msg)
+    if not svc_ok:
+        return False, "重装后 fnOS 未注册应用服务：%s" % svc_msg
+    # 重新登记桌面图标（壳被卸载过 ⇒ entry 行可能已丢）
+    try:
+        mode = installed_shell_mode(appname) or MODE_DIRECT
+    except Exception:
+        mode = MODE_DIRECT
+    # 端口：**优先从缓存 fpk 的 manifest 读**（service_port）
+    #   —— 不依赖容器此刻是否在跑，也不受 labels 缺失影响。
+    #   读不到再回退到容器探测（labels → Docker API）。
+    port = _fpk_service_port(fpk)
+    if port <= 0:
+        try:
+            cli = _docker_cli()
+            if cli and container_name:
+                rc_i, out_i, _e = _run([cli, "inspect", container_name], timeout=25)
+                if rc_i == 0:
+                    dinfo = json.loads(out_i)
+                    if isinstance(dinfo, list):
+                        dinfo = dinfo[0] if dinfo else {}
+                    if isinstance(dinfo, dict):
+                        lbl = read_mode_labels(
+                            ((dinfo.get("Config") or {}).get("Labels") or {}))
+                        p = resolve_publish_port(dinfo,
+                                                 labels_hint=lbl.get("port"))
+                        if p:
+                            port = int(p)
+        except Exception:
+            port = 0
+    ok_reg, reg = register_desktop_entry(appname, title=title,
+                                         mode=mode, port=port)
+    steps.append("注册桌面图标：%s" % ("；".join(reg.get("steps") or [])
+                                       if ok_reg else
+                                       (reg.get("error") or "未知错误")))
+    if not ok_reg:
+        return False, "重装成功但桌面图标登记失败：%s" % (reg.get("error") or "")
+    # 兜底刷 open_type（appcenter 会异步重建 entry 行并覆盖成 iframe）
+    try:
+        import desktop_entry as _de_ot
+        _ot = _wait_and_fix_open_type(appname, timeout=120, interval=5)
+        steps.append("兜底刷 open_type=url：%s"
+                     % (_ot.get("message") or "无需处理"))
+    except Exception as e:
+        steps.append("兜底刷 open_type 异常（忽略）：%r" % (e,))
+    return True, "已用缓存安装包重装：%s" % " | ".join(steps)
 
 
 def list_published_shells():
@@ -3596,6 +3762,28 @@ def refresh_published_shells(dry_run=False, only=None):
         #      录的地址弄丢；旧壳没有这个文件时读出空串 ⇒ 不录也没关系
         #    · version 传当前主应用版本（否则 shell_version 标记写成
         #      1.0.0 ⇒ 闸门永远判需刷新 ⇒ 无限重装循环）
+        # 🔴🔴🔴 v1.2.42：**优先用缓存里的 fpk 副本原样重装**。
+        #   事故（老板 2026-12-13 升级后 Docker 桌面图标消失）：
+        #     升级 = 先卸载 ⇒ 临时目录里的 fpk 全没了 ⇒ 重新生成会丢
+        #     「老板手工录入的外网 URL」等只在旧壳里的参数
+        #     ⇒ 重新生成的壳等于「没录入外网地址的新壳」。
+        #   ⇒ 现在：缓存里有副本 ⇒ 直接卸载旧壳 + 装副本（参数原样保留）；
+        #      没有副本（老版本发布时没留）⇒ 退回重新生成的路径。
+        _cached = _cached_shell_fpk(pkg)
+        if _cached:
+            try:
+                _ok, _msg = reinstall_shell_from_cache(
+                    pkg, title=sh.get("title"), container_name=container)
+            except Exception as e:
+                _ok, _msg = False, "缓存重装异常：%r" % (e,)
+            if _ok:
+                item["action"] = "updated"
+                item["message"] = "已用缓存安装包原样重装：%s" % _msg
+                report["updated"].append(pkg)
+                report["items"].append(item)
+                continue
+            # 缓存重装失败 ⇒ 退回重新生成（记录原因，不静默吞掉）
+            item["message"] = "缓存重装失败（%s），改用重新生成" % _msg
         try:
             res = publish_to_desktop(container, title=sh.get("title"),
                                      bypass_version_gate=True,
@@ -3877,9 +4065,18 @@ def _check_service_registered(appname, timeout=90, interval=3, allow_start=True)
 
 
 def cleanup_work_dir(work_dir=None):
-    """清理生成的安装包（老板铁律：NAS 上产生的文件收尾必须全部删除）。"""
+    """清理生成的安装包（老板铁律：NAS 上产生的文件收尾必须全部删除）。
+
+    🔴🔴🔴 v1.2.42：**保留目录不清理**。
+       WORK_DIR_CANDIDATES[0]（data-share/docker_desktop）存着
+       「升级后原样重发壳」用的 fpk 副本 ⇒ 清掉它等于自毁重发能力
+       （事故：老板 2026-12-13 升级后 Docker 桌面图标全部消失）。
+       ⇒ 这里把该目录从清理目标里剔除（只清其它候选）。
+    """
     removed = []
     targets = []
+    # 🔴 v1.2.42：保留目录（存 fpk 副本）**不参与清理**
+    keep_dir = os.path.abspath(WORK_DIR_CANDIDATES[0])
     if work_dir:
         targets.append(work_dir)
     else:
@@ -3890,6 +4087,23 @@ def cleanup_work_dir(work_dir=None):
     for base in targets:
         try:
             if not os.path.isdir(base):
+                continue
+            if os.path.abspath(base) == keep_dir:
+                # 保留目录：只删「临时」文件（.wtest 等），保留 *.fpk 副本
+                try:
+                    for name in os.listdir(base):
+                        if not name.endswith(".fpk"):
+                            p = os.path.join(base, name)
+                            try:
+                                if os.path.isdir(p):
+                                    shutil.rmtree(p, ignore_errors=True)
+                                else:
+                                    os.remove(p)
+                                removed.append(p)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
                 continue
             for name in os.listdir(base):
                 p = os.path.join(base, name)

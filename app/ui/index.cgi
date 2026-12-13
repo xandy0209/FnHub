@@ -1906,6 +1906,12 @@ if not url and isinstance(d.get('assets'), list):
     for a in d['assets']:
         if str(a.get('name', '')).endswith('.fpk'):
             url = a.get('browser_download_url', '')
+            # 🔴🔴🔴 v1.2.42：GitHub Release API 的 asset 带 **digest** 字段
+            #   （形如 "sha256:abc123…"）⇒ 这是**唯一**能在不读 version.json
+            #   的情况下拿到校验和的来源 ⇒ 不取就白白浪费一个高质量源。
+            _dg = str(a.get('digest') or '')
+            if _dg.lower().startswith('sha256:'):
+                sha = _dg.split(':', 1)[1].strip()
             break
 # 逐字段 base64（utf-8）⇒ 换行 / TAB / 引号都安全
 for v in (ver, url, date, note, sha):
@@ -1983,6 +1989,10 @@ case "$REL" in
         R_VERSION=""; R_URL=""; R_DATE=""; R_NOTE=""; R_SHA=""; CHECK_ERR=1
         VIA=""
         ATTEMPTS=""
+        # 🔴🔴🔴 v1.2.42：多源取最大版本号时用的「当前最优」缓存。
+        #   ⚠️ set -u 下必须先给默认值，否则 CGI 整体崩（前端表现为"检查失败"）。
+        _BEST_VER=""; _BEST_URL=""; _BEST_DATE=""; _BEST_NOTE=""
+        _BEST_SHA=""; _BEST_VIA=""
         # ⚠️ set -u 下必须先给默认值：NAS 生产环境不会设置该变量，
         #    直接引用会导致 unbound variable 使 CGI 整体崩溃（前端表现为"检查失败"）
         FNSTYLE_VERSION_URL="${FNSTYLE_VERSION_URL:-}"
@@ -2010,14 +2020,30 @@ case "$REL" in
             # 替代：GitHub Releases API（无需鉴权，读的是 Release 的最新版本，
             #       **不受任何 CDN 缓存影响**，且能拿到 asset 的真实大小）。
             # 保留 raw + 4 个 gh 反代（TTL 60~300s，走 main 分支 ⇒ 无 immutable 问题）。
+            #
+            # 🔴🔴🔴 v1.2.42 根因修复（老板 2026-12-13 实机反馈「监测不到 41 版本」）：
+            #   老实现是「**第一个能解析的源就 break**」⇒ 而排在最前面的
+            #   raw.githubusercontent.com 是 **CDN 缓存**（cache-control: max-age=300，
+            #   实测 x-cache: HIT / source-age: 268）⇒ 发布后 5 分钟内它仍返回
+            #   **旧版本号**（HTTP 200 + 合法 JSON ⇒ 判定「成功」）
+            #   ⇒ 后面真正能看到新版的 api.github.com（max-age=60）**根本不会被读**。
+            #
+            #   正解：**不 break —— 解析所有可达的源，取版本号最大者**。
+            #   ⇒ 任一源缓存滞后都不影响结果（取最大只会更「新」，不会更旧）。
+            #   ⇒ 同时把「高时效源」排在前面，便于在 via 字段里展示实际来源。
+            #
+            # ⚠️ 取最大值的正确性：所有源都指向**同一个仓库**的同一个版本，
+            #    版本号只会单调递增 ⇒ 取最大值 ≡ 取最新版。
+            #    （不会出现某源报了个假的高版本号：解析层已强制 x.y.z 形态。）
             CANDIDATES="
+https://api.github.com/repos/xandy0209/Fnstyle/releases/latest
+https://api.github.com/repos/xandy0209/Fnstyle/contents/version.json?ref=main
 https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
 https://ghfast.top/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
 https://gh-proxy.com/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
 https://ghproxy.net/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
 https://github.moeyy.xyz/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://ghproxy.cc/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://api.github.com/repos/xandy0209/Fnstyle/releases/latest"
+https://ghproxy.cc/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json"
             VBASE="${DATA_DIR}/.verprobe.$$"
             mkdir -p "$VBASE" 2>/dev/null || VBASE="/tmp/.verprobe.$$"
             N=0
@@ -2025,7 +2051,9 @@ https://api.github.com/repos/xandy0209/Fnstyle/releases/latest"
                 N=$((N+1))
                 (
                     code="$(curl -fsSL --connect-timeout 3 --max-time 6 \
-                        -H 'User-Agent: Mozilla/5.0' -o "$VBASE/$N.out" \
+                        -H 'User-Agent: Mozilla/5.0' \
+                        -H 'Accept: application/vnd.github.raw' \
+                        -o "$VBASE/$N.out" \
                         -w '%{http_code}' "$u" 2>/dev/null)"
                     echo "$?" > "$VBASE/$N.exit"
                     echo "${code:-0}" > "$VBASE/$N.http"
@@ -2040,11 +2068,24 @@ https://api.github.com/repos/xandy0209/Fnstyle/releases/latest"
                 ex="${ex:-99}"; hc="${hc:-0}"
                 ATTEMPTS="${ATTEMPTS}${u}	exit=${ex}	http=${hc}
 "
+                # 🔴🔴🔴 v1.2.42：**不 break** —— 逐个解析，取版本号最大者。
                 if [ "$ex" = "0" ] && parse_manifest "$VBASE/$N.out"; then
-                    CHECK_ERR=0; VIA="$u"
-                    break
+                    _v="$R_VERSION"
+                    if [ -z "$_BEST_VER" ]; then
+                        _BEST_VER="$_v"; _BEST_URL="$R_URL"; _BEST_DATE="$R_DATE"
+                        _BEST_NOTE="$R_NOTE"; _BEST_SHA="$R_SHA"; _BEST_VIA="$u"
+                    elif ver_compare "$_v" "$_BEST_VER"; then
+                        # ver_compare 返回 0 表示「大于」⇒ 换新的
+                        _BEST_VER="$_v"; _BEST_URL="$R_URL"; _BEST_DATE="$R_DATE"
+                        _BEST_NOTE="$R_NOTE"; _BEST_SHA="$R_SHA"; _BEST_VIA="$u"
+                    fi
                 fi
             done
+            if [ -n "${_BEST_VER:-}" ]; then
+                R_VERSION="$_BEST_VER"; R_URL="$_BEST_URL"; R_DATE="$_BEST_DATE"
+                R_NOTE="$_BEST_NOTE"; R_SHA="$_BEST_SHA"; VIA="$_BEST_VIA"
+                CHECK_ERR=0
+            fi
             rm -rf "$VBASE"
         fi
         # 诊断日志：NAS 上可直接 cat <data-share>/deskdata/version_check.log 查看每次探测结果
