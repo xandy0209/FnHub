@@ -43,8 +43,11 @@ L1 = [
     "probe_fnm_card_ui",
     # v1.2.41 新增：升级后个性化配置自动下发（REQUEST_URI 根因）
     "probe_post_upgrade_apply",
-    # v1.2.42 新增：升级后 Docker 桌面壳丢失（fpk 副本不随卸载删除）
-    "probe_shell_fpk_persist",
+        # v1.2.42 新增：升级后 Docker 桌面壳丢失（fpk 副本不随卸载删除）
+        "probe_shell_fpk_persist",
+        # v1.2.43 新增：升级后壳恢复的第二层根因
+        #   （副本自删 / 两路并发重发 / 老版本壳无副本可重发）
+        "probe_shell_upgrade_recovery",
     # v1.2.42 新增：版本监测的 CDN 缓存短路（多源取最大版本号）
     "probe_version_cache_stale",
 ]

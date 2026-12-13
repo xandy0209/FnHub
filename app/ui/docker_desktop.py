@@ -110,12 +110,35 @@ PKG_PREFIX = "fnstyle-dk-"
 #   内网白名单…）⇒ 重新生成需要重新探测容器与用户录入的外网地址；
 #   而外网 URL 是老板**手工录入**的，只存在桌面登记里（可能被重置）。
 #   ⇒ 留一份 fpk 在幸存目录里，是「升级后原样重发」的**唯一可靠来源**。
+#
+# 🔴🔴🔴🔴🔴 v1.2.43 **结构性修正**：**构建目录**与**留存目录**必须分开。
+#
+#   v1.2.42 把两者混成了同一个目录（候选[0] 既是工作目录又是副本目录）
+#   ⇒ 引发两个连锁故障（实机 2026-12-13 12:04 全部坐实）：
+#     ① copy2(同文件→同文件) 之后又 os.remove(同文件)
+#        ⇒ **副本被自己删了** ⇒ data-share 目录实机是空的；
+#     ② 每次「重新生成」都会**覆盖**同名旧副本
+#        ⇒ 若这次生成/安装失败 ⇒ 旧副本（老板唯一能原样重发的宝贝）也没了。
+#
+#   ⇒ 现在明确分工：
+#     · BUILD_DIR_CANDIDATES —— **临时构建目录**（用完即删）
+#     · KEEP_DIR            —— **留存目录**（跨升级幸存，只进不删）
 WORK_DIR_CANDIDATES = (
     "/vol1/@appshare/fnstyle/deskdata/docker_desktop",
     "/var/apps/fnstyle/var/docker_desktop",
     "/var/apps/fnstyle/target/var/docker_desktop",
     "/tmp/fnstyle-docker-desktop",
 )
+
+# 🔴 v1.2.43：临时**构建**目录（与留存目录分开，避免自删/互相覆盖）
+BUILD_DIR_CANDIDATES = (
+    "/vol1/@appshare/fnstyle/deskdata/docker_desktop/build",
+    "/var/apps/fnstyle/var/docker_desktop/build",
+    "/tmp/fnstyle-docker-desktop/build",
+)
+
+# 🔴 v1.2.43：fpk **留存**目录（跨升级幸存；只进不删）
+KEEP_DIR = "/vol1/@appshare/fnstyle/deskdata/docker_desktop/keep"
 
 # fnOS 应用中心 CLI（NAS 本机预装）
 #
@@ -2873,10 +2896,15 @@ def safe_appname(container_name):
 
 
 def _resolve_work_dir(preferred=None):
-    """挑一个**可写**的工作目录（按候选顺序试）。
+    """挑一个**可写**的**临时构建目录**（按候选顺序试）。
 
     ⚠️ 不硬编码单一路径 —— 真机上 /var/apps/fnstyle/var 存在且可写，
        但本地调试 / 异常环境下可能缺失 → 必须有回退，否则功能不可用。
+
+    🔴🔴🔴 v1.2.43：**构建目录优先走 BUILD_DIR_CANDIDATES**。
+       原因（实机 2026-12-13 12:04 铁证）：v1.2.42 里构建目录与留存目录
+       是同一个 ⇒ copy2 到自己 ⇒ 再 os.remove ⇒ 副本自毁。
+       ⇒ 现在两者分离：构建在 build/ 子目录，留存在 keep/ 子目录。
     """
     cands = []
     if preferred:
@@ -2884,6 +2912,7 @@ def _resolve_work_dir(preferred=None):
     env = os.environ.get("FNSTYLE_DOCKER_WORK_DIR")
     if env:
         cands.append(env)
+    cands.extend(BUILD_DIR_CANDIDATES)
     cands.extend(WORK_DIR_CANDIDATES)
     for c in cands:
         try:
@@ -3300,25 +3329,49 @@ def publish_to_desktop(container_name, title=None, port=None,
     #   事故（老板 2026-12-13 实机反馈「docker 应用桌面也没了」）：
     #     升级 = 先卸载 ⇒ 磁盘上**任何** fpk 都没了 ⇒ 升级后「重发壳」环节
     #     必然报「安装包不存在」⇒ 桌面上的 Docker 应用图标全部消失。
-    #   ⇒ 这里把 fpk 复制一份到 WORK_DIR_CANDIDATES[0]（data-share），
+    #   ⇒ 这里把 fpk **复制**一份到**留存目录** KEEP_DIR（data-share 下），
     #     那是**应用自己的目录**（不是 appcenter-downloads 那种下载残留），
     #     不违反「不留垃圾」的铁律（老板指的是下载中心的残留包）。
     #   ⇒ 升级后 post_upgrade.sh 靠这份副本原样重发壳。
     #   ⚠️ 副本只保留「最近一次成功发布」的包 ⇒ 数量有界（= 已发布壳数）。
+    #
+    # 🔴🔴🔴🔴🔴 v1.2.43 **致命 bug 修复**（实机日志坐实，v1.2.42 引入）：
+    #   v1.2.42 写的保留逻辑是：
+    #       fpk_path   = wdir/fnstyle-dk-xxx.fpk          ← wdir 来自 _resolve_work_dir()
+    #       _keep_path = WORK_DIR_CANDIDATES[0]/同名.fpk   ← **和 fpk_path 是同一个文件**！
+    #       copy2(fpk_path, _keep_path)   → 同文件复制（不报错，但什么也没多出来）
+    #       os.remove(fpk_path)           → ★ **把刚"保留"的副本自己删了**
+    #   ⇒ 实机后果（2026-12-13 12:04 实测）：
+    #       /vol1/@appshare/fnstyle/deskdata/docker_desktop/ 是个**空目录**，
+    #       一个 fpk 副本都没有 ⇒ 升级后重发壳必然报「安装包不存在」。
+    #
+    #   ⇒ v1.2.43 修复：**构建目录与留存目录彻底分离**。
+    #      · 构建目录 = BUILD_DIR_CANDIDATES（临时，用完即删）
+    #      · 留存目录 = KEEP_DIR（跨升级幸存，只进不删）
+    #      ⇒ 两者**永不相同** ⇒ 不可能自删，也不可能互相覆盖。
+    #
+    #   ⚠️ 还要保证「安装失败时旧副本不丢」：
+    #      先复制到 .tmp 再原子改名 ⇒ 任何时刻留存目录里都是**完整可用**的包。
     try:
         if os.path.exists(fpk_path):
-            _keep_dir = WORK_DIR_CANDIDATES[0]
+            _keep_dir = os.path.abspath(KEEP_DIR)
+            _keep_path = os.path.join(_keep_dir, "%s.fpk" % appname)
             try:
                 os.makedirs(_keep_dir, exist_ok=True)
-                _keep_path = os.path.join(_keep_dir, "%s.fpk" % appname)
+                _tmp = _keep_path + ".tmp"
                 import shutil as _shutil
-                _shutil.copy2(fpk_path, _keep_path)
+                _shutil.copy2(fpk_path, _tmp)
+                os.replace(_tmp, _keep_path)   # 原子替换 ⇒ 旧副本不会被半截覆盖
                 steps.append("已保留安装包副本（供升级后原样重发）：%s"
                              % _keep_path)
             except Exception as e:
                 steps.append("保留安装包副本失败（忽略）：%r" % (e,))
-            os.remove(fpk_path)
-            steps.append("已清理临时安装包")
+            # 清理临时构建产物（构建目录与留存目录已分离 ⇒ 删的绝不是副本）
+            try:
+                os.remove(fpk_path)
+                steps.append("已清理临时安装包")
+            except Exception as e:
+                steps.append("清理临时安装包失败（忽略）：%r" % (e,))
     except Exception:
         pass
 
@@ -3502,14 +3555,256 @@ def _cached_shell_fpk(appname):
        fnOS 升级 = 先卸载 ⇒ 临时目录里的 fpk 全没了 ⇒ 重发壳必然失败
        ⇒ 现在发布时在 data-share 留一份副本 ⇒ 升级后靠它原样重装。
     """
-    for d in (WORK_DIR_CANDIDATES[0],):
+    for d in (KEEP_DIR, WORK_DIR_CANDIDATES[0]):
         try:
             p = os.path.join(d, "%s.fpk" % appname)
             if os.path.isfile(p) and os.path.getsize(p) > 0:
                 return p
         except Exception:
             continue
+    # 🔴🔴🔴 v1.2.43：**副本不存在 ⇒ 尝试从 -tpk 残留回收**。
+    #   老版本发布的壳从来不留副本 ⇒ 只有这条兜底能把它们救回来。
+    try:
+        _ok, _msg, _p = recover_shell_from_tpk(appname)
+        if _ok and _p:
+            return _p
+    except Exception:
+        pass
     return ""
+
+
+# ---------------------------------------------------------------------------
+# 🔴🔴🔴🔴🔴 v1.2.43：**从 appcenter-downloads 的 -tpk 残留里回收壳**
+# ---------------------------------------------------------------------------
+# 实机铁证（老板 NAS，2026-12-13 12:04 实测）：
+#
+#   /vol1/appcenter-downloads/ 下有这些目录：
+#       fnstyle-dk-lunatv-core-1.2.42-tpk
+#       fnstyle-dk-openlist-1.2.42-tpk
+#       fnstyle-dk-pansouweb-1.2.42-tpk
+#       fnstyle-dk-trackferry-1.2.42-tpk
+#
+#   每个 -tpk 目录就是**壳 fpk 的解包形态**（实测内容）：
+#       manifest      ← appname / version / service_port 全在里面
+#       app.tgz       ← 壳的 ui（承载页 / external_url 等）
+#       cmd/  config/  wizard/  ICON.PNG  ICON_256.PNG
+#
+#   ⇒ 它是**完整可重装的壳**！⇒ 旧版本发布的壳（从没留过副本）
+#     也能靠它原样恢复 —— 这是「老用户升级后图标不丢」的兜底底牌。
+#
+# ★ 为什么必须做这一层：
+#   v1.2.42 才开始留 data-share 副本 ⇒ **所有老版本发布的壳都没有副本**。
+#   实机 12:04 日志：
+#       fnstyle-dk-openlist failed 安装包不存在：.../docker_desktop/fnstyle-dk-openlist.fpk
+#   ⇒ 没有 tpk 回收，老用户的壳**永远恢复不了**。
+#
+# ⚠️ 安全约束（严格遵守，绝不越界）：
+#   · 只看 `/vol*/appcenter-downloads/` 这一个固定目录
+#   · 只认目录名 `<fnstyle-dk-xxx>-<ver>-tpk`（含 PKG_PREFIX 前缀 + -tpk 后缀）
+#   · 绝不删别人的包、绝不遍历全盘
+#   · 回收时**只读** tpk 目录，产物写到 data-share（应用自己的目录）
+
+# appcenter 把 fpk 解包出来的目录所在位置
+TPK_RESIDUE_GLOBS = (
+    "/vol*/appcenter-downloads/%s-*-tpk",
+    "/vol*/appcenter-downloads/%s.tpk",
+)
+
+
+def _tpk_residue_dirs(appname):
+    """找出 appcenter-downloads 下属于该壳的 -tpk 残留目录（按 mtime 倒序）。
+
+    返回 [目录路径, ...]（最新的在前）。找不到返回 []。
+    """
+    import glob as _glob
+    found = []
+    for pat in TPK_RESIDUE_GLOBS:
+        try:
+            for p in _glob.glob(pat % appname):
+                if os.path.isdir(p) and not os.path.islink(p):
+                    found.append(p)
+        except Exception:
+            continue
+    # 去重 + 按 mtime 倒序（最新的残留优先用）
+    uniq = sorted(set(found),
+                  key=lambda p: (os.path.getmtime(p)
+                                 if os.path.exists(p) else 0),
+                  reverse=True)
+    return uniq
+
+
+def _repack_tpk_to_fpk(tpk_dir, out_path):
+    """把 appcenter 解包出来的 -tpk 目录**重新打包**成 fpk。
+
+    🔴 fpk 的结构 = tar.gz(顶层直接是 manifest / app.tgz / cmd / config /
+       wizard / ICON.PNG / ICON_256.PNG)，而 -tpk 目录**正是它的解包形态**
+       ⇒ 直接把目录内容 tar 回去即可（实测 appcenter 自己是这么解的）。
+
+    返回 True/False。
+    """
+    try:
+        import tarfile as _tarfile
+        if not os.path.isfile(os.path.join(tpk_dir, "manifest")):
+            return False
+        # 必须含 app.tgz —— 没有它装不出壳
+        if not os.path.isfile(os.path.join(tpk_dir, "app.tgz")):
+            return False
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        names = []
+        for root, dirs, files in os.walk(tpk_dir):
+            dirs.sort()
+            for fn in sorted(files):
+                full = os.path.join(root, fn)
+                rel = os.path.relpath(full, tpk_dir)
+                names.append((rel, full))
+        # 排序保证可重复构建
+        names.sort()
+        with _tarfile.open(out_path, "w:gz") as tf:
+            for rel, full in names:
+                ti = tf.gettarinfo(full, arcname=rel)
+                ti.uid = ti.gid = 0
+                ti.uname = ti.gname = "root"
+                ti.mtime = 0
+                with open(full, "rb") as f:
+                    tf.addfile(ti, f)
+        return os.path.getsize(out_path) > 0
+    except Exception:
+        return False
+
+
+def recover_shell_from_tpk(appname):
+    """从 -tpk 残留里回收一个壳，重打包成 fpk 放进 data-share 副本目录。
+
+    🔴🔴🔴 v1.2.43 新增（老版本发布的壳没有副本 ⇒ 升级后恢复不了）。
+
+    返回 (ok: bool, message: str, fpk_path: str)。
+    """
+    res = _tpk_residue_dirs(appname)
+    if not res:
+        return False, "appcenter-downloads 里没有 %s 的 -tpk 残留" % appname, ""
+    keep_dir = KEEP_DIR
+    out_path = os.path.join(keep_dir, "%s.fpk" % appname)
+    last_err = ""
+    for tpk_dir in res:
+        try:
+            os.makedirs(keep_dir, exist_ok=True)
+            if _repack_tpk_to_fpk(tpk_dir, out_path):
+                return (True,
+                        "已从 %s 回收安装包" % os.path.basename(tpk_dir),
+                        out_path)
+            last_err = "%s 里缺少 manifest/app.tgz" % os.path.basename(tpk_dir)
+        except Exception as e:
+            last_err = "%r" % (e,)
+    return False, last_err or "回收失败", ""
+
+
+def list_cached_shells():
+    """列出**缓存目录里留有 fpk 副本**的壳（含已被卸载的）。
+
+    🔴🔴🔴 v1.2.42 新增（事故：老板 2026-12-13 升级后 Docker 桌面图标消失）：
+
+    实机事故的完整链条（已由 NAS 实测坐实）：
+      ① 升级 = 先卸载 fnstyle ⇒ **fnstyle-dk-lunatv-core 这个壳被彻底卸载**
+         （实测：升级后它已不在 appcenter 已装列表，桌面 entry 也没了）；
+      ② `list_published_shells()` 只扫**已安装目录**（/var/apps、@appcenter）
+         ⇒ 已被卸载的壳**根本不会被发现** ⇒ 重发流程压根不知道它该恢复
+         ⇒ 桌面上的 Docker 应用图标就永久消失了；
+      ③ 而缓存目录（data-share）里**还留着它的 fpk 副本** ⇒ 这是唯一的线索。
+
+    ⇒ 这里把「缓存里有副本的壳」也纳入清单 ⇒ 重发流程能发现并原样恢复。
+
+    🔴🔴🔴 v1.2.43：**再加一层 —— 从 -tpk 残留反查**。
+       v1.2.42 才开始留 data-share 副本 ⇒ **所有老版本发布的壳都没有副本**
+       ⇒ 光扫缓存目录，老用户的壳**一个都发现不了** ⇒ 图标永远恢复不了。
+       ⇒ 改为扫 appcenter-downloads 下的 `<pkg>-*-tpk` 目录名 ⇒
+         把「曾经发布过但已卸载」的壳也纳入清单。
+
+    返回 [{"pkgName", "container", "title"}]，格式与 list_published_shells 一致。
+    """
+    out = []
+    seen = set()
+    # 🔴 v1.2.43：**留存目录**（KEEP_DIR）与旧路径都扫一遍
+    for d in (KEEP_DIR, WORK_DIR_CANDIDATES[0]):
+        try:
+            if not os.path.isdir(d):
+                continue
+            for name in sorted(os.listdir(d)):
+                if not name.startswith(PKG_PREFIX) or not name.endswith(".fpk"):
+                    continue
+                pkg = name[:-len(".fpk")]
+                if pkg in seen:
+                    continue
+                seen.add(pkg)
+                out.append({"pkgName": pkg,
+                            "container": pkg[len(PKG_PREFIX):],
+                            "title": pkg[len(PKG_PREFIX):],
+                            "mode": MODE_DIRECT,
+                            "externalUrl": ""})
+        except Exception:
+            pass
+    # 🔴🔴🔴 v1.2.43：**再扫 -tpk 残留**（老版本发布的壳没有 data-share 副本）
+    #   实机 12:04 铁证：/vol1/appcenter-downloads/ 下有
+    #     fnstyle-dk-lunatv-core-1.2.42-tpk / fnstyle-dk-openlist-1.2.42-tpk / ...
+    #   ⇒ 这些就是「曾经发布过」的壳的全部线索。
+    #   ⚠️ 这里只读目录名做**发现**，不打包（打包在回收时按需做）。
+    try:
+        for _pkg in _list_tpk_residue_packages():
+            if _pkg in seen:
+                continue
+            seen.add(_pkg)
+            out.append({"pkgName": _pkg,
+                        "container": _pkg[len(PKG_PREFIX):],
+                        "title": _pkg[len(PKG_PREFIX):],
+                        "mode": MODE_DIRECT,
+                        "externalUrl": ""})
+    except Exception:
+        pass
+    return out
+
+
+def _list_tpk_residue_packages():
+    """扫 appcenter-downloads 下所有 `fnstyle-dk-xxx-*-tpk` 目录 ⇒ 包名列表。
+
+    🔴🔴🔴 v1.2.43 新增：老版本发布的壳没有 data-share 副本，
+       「曾经发布过」的唯一线索就是 appcenter 下载残留里的 -tpk 目录名。
+
+    ⚠️ 安全约束：只看 /vol*/appcenter-downloads/，只认 PKG_PREFIX 开头的
+       `<pkg>-<ver>-tpk`（版本段可含点/连字符）。
+    """
+    import glob as _glob
+    import re as _re
+    out = []
+    seen = set()
+    # ⚠️ 从 TPK_RESIDUE_GLOBS 派生根目录（与 _tpk_residue_dirs 同一口径）
+    for pat in TPK_RESIDUE_GLOBS:
+        # 把 "%s-*-tpk" 还原成 "<root>/fnstyle-dk-*"
+        _root = pat.split("%s")[0].rstrip("/*")
+        _pat = _root.rstrip("/") + "/*"
+        try:
+            hits = _glob.glob(_pat)
+        except Exception:
+            continue
+        for p in hits:
+            base = os.path.basename(p)
+            if not base.startswith(PKG_PREFIX):
+                continue
+            # <pkg>-<ver>-tpk  ⇒ 去掉末尾 -tpk 与版本段
+            if base.endswith("-tpk"):
+                stem = base[:-len("-tpk")]
+            elif base.endswith(".tpk"):
+                stem = base[:-len(".tpk")]
+            else:
+                continue
+            m = _re.match(r"^(%s.+?)-[0-9][0-9.]*$" % _re.escape(PKG_PREFIX),
+                          stem)
+            if not m:
+                continue
+            pkg = m.group(1)
+            if pkg in seen:
+                continue
+            seen.add(pkg)
+            out.append(pkg)
+    return out
 
 
 def reinstall_shell_from_cache(appname, title=None, container_name=None,
@@ -3649,6 +3944,84 @@ def list_published_shells():
     return out
 
 
+def _refresh_lock_path():
+    """重发壳的互斥锁文件路径（跨升级幸存）。
+
+    🔴 v1.2.43：放在**留存目录**里 ⇒ 跨升级幸存 ⇒ 两路（post_upgrade /
+       repair_shells）即使分属不同进程，也锁的是**同一个 inode** ⇒ 互斥有效。
+    """
+    try:
+        d = KEEP_DIR
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, ".refresh.lock")
+    except Exception:
+        return "/tmp/fnstyle_docker_refresh.lock"
+
+
+class _RefreshLock(object):
+    """重发壳的**跨进程互斥锁**（v1.2.43 新增）。
+
+    🔴🔴🔴🔴🔴 实机铁证（老板 NAS，2026-12-13 12:04 实测）：
+       升级时**两条路会同时**跑 refresh_published_shells()：
+         · post_upgrade.sh  后台体（延迟 6s）
+         · repair_shells.sh 后台体（延迟 8s）
+       实机两份日志**同一秒**各对 trackferry 装了一次：
+         12:04:47 [post-upgrade-bg] 执行安装：…/fnstyle-dk-trackferry.fpk
+         12:04:4x [repair-shells-bg] 执行安装：…/fnstyle-dk-trackferry.fpk
+       ⇒ 两个进程同时对**同一个壳**做「卸载 → 安装」⇒ 互相踩踏
+       ⇒ 实机报错：install-fpk 输出满屏 "Verifying files." 进度条 ⇒ 失败
+       ⇒ 同时 openlist 因「卸载失败（对方正在卸）」而中止
+       ⇒ **这一轮升级，两个壳一个都没重发成功。**
+
+    ⇒ 修复：整个 refresh_published_shells() 持一把 flock 互斥锁，
+      后到的那个**等待**前一个跑完（或超时）⇒ 绝不自相踩踏。
+    """
+
+    def __init__(self, timeout=600):
+        self.timeout = timeout
+        self.path = _refresh_lock_path()
+        self._fh = None
+        self._acquired = False
+
+    def __enter__(self):
+        try:
+            import fcntl as _fcntl
+            self._fh = open(self.path, "a+")
+        except Exception:
+            self._fh = None
+            return self
+        deadline = time.time() + self.timeout
+        while True:
+            try:
+                _fcntl.flock(self._fh.fileno(),
+                             _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+                self._acquired = True
+                break
+            except Exception:
+                if time.time() >= deadline:
+                    # 🔴 超时也要**继续执行**（宁可冒险也不要完全不修复）
+                    #   但必须如实记日志，让老板知道发生过并发。
+                    _log("⚠️ 重发壳互斥锁等待超时（%ss），仍继续执行"
+                         % self.timeout)
+                    break
+                time.sleep(3)
+        return self
+
+    def __exit__(self, *exc):
+        if self._fh is not None:
+            try:
+                if self._acquired:
+                    import fcntl as _fcntl
+                    _fcntl.flock(self._fh.fileno(), _fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                self._fh.close()
+            except Exception:
+                pass
+        return False
+
+
 def refresh_published_shells(dry_run=False, only=None):
     """把桌面上**落后的**壳应用重新生成并安装（v1.2.0 产品化新增）。
 
@@ -3665,13 +4038,35 @@ def refresh_published_shells(dry_run=False, only=None):
     ⚠️ **壳是无状态的**（只有 gw_proxy.py + index.cgi + config + manifest）
        ⇒ 重装**不会**丢客户的数据（数据在 Docker 容器里）。
 
+    ⚠️ **全程持互斥锁**（v1.2.43）：升级时 post_upgrade.sh 与
+       repair_shells.sh 会**同时**跑本函数 ⇒ 不加锁会互相踩踏
+       （实机 2026-12-13 12:04 铁证：两个壳都没重发成功）。
+
     参数：
       dry_run —— 只报告将要做什么，不实际改动
       only    —— 只处理指定包名（list）；None = 全部
 
     返回 {"total", "updated", "skipped", "failed", "items": [...]}
     """
+    with _RefreshLock():
+        return _refresh_published_shells_locked(dry_run=dry_run, only=only)
+
+
+def _refresh_published_shells_locked(dry_run=False, only=None):
+    """refresh_published_shells 的实际实现（**调用方必须已持互斥锁**）。"""
     shells = list_published_shells()
+    # 🔴🔴🔴 v1.2.42：**并入「缓存里有 fpk 副本但已被卸载」的壳**。
+    #   实机事故（老板 2026-12-13 升级后 Docker 桌面图标消失）：
+    #     升级 = 先卸载 ⇒ fnstyle-dk-lunatv-core 这个壳**被彻底卸载**
+    #     （实测：已不在 appcenter 已装列表，桌面 entry 也没了）
+    #     ⇒ list_published_shells() 只扫已安装目录 ⇒ **发现不了它**
+    #     ⇒ 重发流程压根不知道要恢复它 ⇒ 桌面图标永久消失。
+    #   ⇒ 现在把缓存目录里有副本的壳也纳入清单 ⇒ 能被恢复。
+    #   ⚠️ 已安装的壳优先（保留它的 externalUrl / mode 等信息）。
+    _known = {s["pkgName"] for s in shells}
+    for _cs in list_cached_shells():
+        if _cs["pkgName"] not in _known:
+            shells.append(_cs)
     # 🔴🔴🔴🔴🔴 v1.2.7：**先自愈 entry.file 脏数据**（哪怕一个壳都不用重发）。
     #    事故（2026-12-04 老板实机）：entry.file 被写成 '{}'（对象），
     #    而 fnOS 侧该列映射为 Go 的 []string ⇒ getEntryList 100% 失败
@@ -3729,6 +4124,16 @@ def refresh_published_shells(dry_run=False, only=None):
         need, why, inst, cv = shell_needs_refresh(pkg, current_version=cur_app,
                                                   mode=_m,
                                                   repair_broken=True)
+        # 🔴🔴🔴 v1.2.42：**「缓存里有副本但壳已不在」⇒ 判「需恢复」**。
+        #   事故（老板 2026-12-13 升级后 Docker 桌面图标消失）：
+        #     升级 = 先卸载 ⇒ 壳被彻底卸载 ⇒ shell_needs_refresh 判
+        #     「未检测到已安装的桌面入口（首次发布，放行）」⇒ need=False
+        #     ⇒ 被 skipped ⇒ **永远不会被恢复** ⇒ 桌面图标永久消失。
+        #   ⇒ 缓存里有 fpk 副本 = 「这个壳老板发布过」⇒ 必须恢复。
+        if not need and _cached_shell_fpk(pkg):
+            need = True
+            why = ("缓存里有该壳的安装包副本，但已安装的壳不见了（升级卸载所致）"
+                   "⇒ 判为「需恢复」")
         item = {"pkgName": pkg, "container": sh.get("container"),
                 "installedVersion": inst, "currentVersion": cv,
                 "mode": _m,
@@ -4072,14 +4477,22 @@ def cleanup_work_dir(work_dir=None):
        「升级后原样重发壳」用的 fpk 副本 ⇒ 清掉它等于自毁重发能力
        （事故：老板 2026-12-13 升级后 Docker 桌面图标全部消失）。
        ⇒ 这里把该目录从清理目标里剔除（只清其它候选）。
+
+    🔴🔴🔴 v1.2.43：**留存目录 KEEP_DIR 完全不碰**。
+       目录职责已分离：
+         · KEEP_DIR          —— fpk 副本（升级后原样重发的唯一来源）⇒ 只进不删
+         · BUILD_DIR_CANDIDATES —— 临时构建产物 ⇒ 用完即删
+       ⇒ 清理只针对构建目录；留存目录里的 *.fpk 与 .refresh.lock 一律保留。
     """
     removed = []
     targets = []
-    # 🔴 v1.2.42：保留目录（存 fpk 副本）**不参与清理**
-    keep_dir = os.path.abspath(WORK_DIR_CANDIDATES[0])
+    # 🔴 v1.2.43：留存目录**完全排除在清理目标之外**
+    keep_abs = os.path.abspath(KEEP_DIR)
     if work_dir:
         targets.append(work_dir)
     else:
+        # 🔴 v1.2.43：先清**构建目录**（临时产物），再清旧工作目录
+        targets.extend(BUILD_DIR_CANDIDATES)
         targets.extend(WORK_DIR_CANDIDATES)
         env = os.environ.get("FNSTYLE_DOCKER_WORK_DIR")
         if env:
@@ -4088,25 +4501,21 @@ def cleanup_work_dir(work_dir=None):
         try:
             if not os.path.isdir(base):
                 continue
-            if os.path.abspath(base) == keep_dir:
-                # 保留目录：只删「临时」文件（.wtest 等），保留 *.fpk 副本
-                try:
-                    for name in os.listdir(base):
-                        if not name.endswith(".fpk"):
-                            p = os.path.join(base, name)
-                            try:
-                                if os.path.isdir(p):
-                                    shutil.rmtree(p, ignore_errors=True)
-                                else:
-                                    os.remove(p)
-                                removed.append(p)
-                            except Exception:
-                                pass
-                except Exception:
-                    pass
+            if os.path.abspath(base) == keep_abs:
+                # 🔴 留存目录：**一个字节都不许删**
                 continue
             for name in os.listdir(base):
                 p = os.path.join(base, name)
+                # 🔴🔴🔴 v1.2.43 **关键防护**：KEEP_DIR / BUILD_DIR 可能**嵌套在**
+                #   某个被清理的父目录里（实测：
+                #     KEEP_DIR            = .../docker_desktop/keep
+                #     WORK_DIR_CANDIDATES[0] = .../docker_desktop   ← **是父目录**）
+                #   ⇒ 直接 rmtree 会把 keep/ 里的 fpk 副本**连锅端**！
+                #   ⇒ 凡是路径落在留存目录之内（含相等）的条目，一律跳过。
+                _p_abs = os.path.abspath(p)
+                if _p_abs == keep_abs or \
+                        _p_abs.startswith(keep_abs + os.sep):
+                    continue
                 try:
                     if os.path.isdir(p):
                         shutil.rmtree(p, ignore_errors=True)

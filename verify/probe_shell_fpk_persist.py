@@ -161,14 +161,15 @@ def group_c_source_contract():
     src = DD.read_text(encoding="utf-8")
 
     # C1 发布成功后保留副本
+    # 🔴 v1.2.43：copy2 现在写到「.tmp」再 os.replace 原子替换
     keep_copies = re.search(
-        r"_shutil\.copy2\(\s*fpk_path\s*,\s*_keep_path\s*\)", src)
+        r"_shutil\.copy2\(\s*fpk_path\s*,\s*_tmp\s*\)", src)
     check("发布流程里保留了 fpk 副本（copy2 到保留目录）",
           keep_copies is not None)
 
-    # C2 保留目录 = WORK_DIR_CANDIDATES[0]（data-share）
-    keep_dir = re.search(r"_keep_dir\s*=\s*WORK_DIR_CANDIDATES\[0\]", src)
-    check("保留目录取 WORK_DIR_CANDIDATES[0]（= data-share）",
+    # C2 保留目录 = KEEP_DIR（v1.2.43：与**构建目录**彻底分离）
+    keep_dir = re.search(r"_keep_dir\s*=\s*os\.path\.abspath\(KEEP_DIR\)", src)
+    check("保留目录取 KEEP_DIR（= data-share 下的 keep/）",
           keep_dir is not None)
 
     # C3 cleanup_work_dir 不删保留目录
@@ -176,15 +177,16 @@ def group_c_source_contract():
     ok = False
     if len(cl) == 2:
         body = cl[1].split("\ndef ", 1)[0]
-        ok = ("keep_dir" in body
-              and "WORK_DIR_CANDIDATES[0]" in body
-              and "endswith(\".fpk\")" in body)
+        ok = ("keep_abs" in body
+              and "os.path.abspath(KEEP_DIR)" in body
+              and "== keep_abs" in body)
     check("cleanup_work_dir 保留目录里的 *.fpk 不被清理（静态）", ok)
 
     # C3bis **行为断言**（防静态匹配被绕过）：真的调一次 cleanup_work_dir，
     #      确认保留目录里的 *.fpk 活下来了、非 fpk 文件被清了。
     #      ⚠️ 这一条是 M4 变异（把 `if os.path.abspath(base) == keep_dir`
     #      改成 `if False:`）唯一能抓住的断言 —— 纯文本匹配会被骗过。
+    # 🔴 v1.2.43：保留目录改用 KEEP_DIR（构建目录已分离）
     try:
         mod = load_module()
         bdir = S / "C3" / "keepdir"
@@ -193,26 +195,41 @@ def group_c_source_contract():
         keep_fpk.write_bytes(b"PK-keep")
         junk = bdir / ".wtest"
         junk.write_text("x")
+        lockf = bdir / ".refresh.lock"
+        lockf.write_text("x")
         saved = list(mod.WORK_DIR_CANDIDATES)
+        saved_keep = mod.KEEP_DIR
         try:
             mod.WORK_DIR_CANDIDATES = (str(bdir),) + tuple(saved[1:])
+            mod.KEEP_DIR = str(bdir)
             mod.cleanup_work_dir()
             check("cleanup_work_dir 之后 *.fpk 副本仍在（行为）",
                   keep_fpk.exists())
-            check("cleanup_work_dir 之后非 fpk 临时文件被清（行为）",
-                  not junk.exists())
+            check("cleanup_work_dir 之后互斥锁文件仍在（行为）",
+                  lockf.exists())
+            # 🔴 v1.2.43：留存目录**一个字节都不许删**（含临时文件）
+            check("cleanup_work_dir 不动留存目录里的任何东西（行为）",
+                  junk.exists())
         finally:
             mod.WORK_DIR_CANDIDATES = tuple(saved)
+            mod.KEEP_DIR = saved_keep
     except Exception as e:
         check("cleanup_work_dir 行为断言可执行", False, repr(e))
 
     # C4 refresh_published_shells 走缓存重装通道
+    # 🔴 v1.2.43：refresh 拆成「持锁外壳 + 内部实现」⇒ 两处都要查
     rf = src.split("def refresh_published_shells(", 1)
     ok = False
     if len(rf) == 2:
         body = rf[1].split("\ndef ", 1)[0]
         ok = ("_cached_shell_fpk(pkg)" in body
               and "reinstall_shell_from_cache(" in body)
+    if not ok:
+        rf2 = src.split("def _refresh_published_shells_locked(", 1)
+        if len(rf2) == 2:
+            body = rf2[1].split("\ndef ", 1)[0]
+            ok = ("_cached_shell_fpk(pkg)" in body
+                  and "reinstall_shell_from_cache(" in body)
     check("refresh_published_shells 优先走缓存副本重装通道", ok)
 
     # C5 reinstall_shell_from_cache 存在且签名含 container_name
@@ -235,6 +252,51 @@ def group_c_source_contract():
         ok = False
         print("      SyntaxError: %s" % e)
     check("docker_desktop.py 语法正确", ok)
+
+    # C8 ★ v1.2.42 补充：能发现「已被卸载但缓存里有副本」的壳
+    #    （事故：升级先卸载 ⇒ lunatv-core 壳彻底消失 ⇒ list_published_shells
+    #     只扫已安装目录 ⇒ 发现不了 ⇒ 桌面图标永久消失）
+    ok = ("list_cached_shells" in src
+          and re.search(r"def list_cached_shells\(", src) is not None)
+    check("存在 list_cached_shells（发现已被卸载但有副本的壳）", ok)
+
+    # 🔴 v1.2.43：refresh 拆成「持锁外壳 + 内部实现」⇒ 两处都要查
+    ok = False
+    for marker in ("def refresh_published_shells(",
+                   "def _refresh_published_shells_locked("):
+        rf2 = src.split(marker, 1)
+        if len(rf2) == 2:
+            body = rf2[1].split("\ndef ", 1)[0]
+            if ("list_cached_shells()" in body
+                    and "_cached_shell_fpk(pkg)" in body):
+                ok = True
+                break
+    check("refresh_published_shells 并入缓存清单 + 缓存有副本即判需恢复", ok)
+
+    # C9 行为断言：list_cached_shells 真能列出缓存里的壳
+    try:
+        mod = load_module()
+        cdir = S / "C9" / "cachedir"
+        cdir.mkdir(parents=True, exist_ok=True)
+        (cdir / "fnstyle-dk-lunatv-core.fpk").write_bytes(b"PK-1")
+        (cdir / "fnstyle-dk-openlist.fpk").write_bytes(b"PK-2")
+        (cdir / "not-a-shell.txt").write_text("x")
+        saved = list(mod.WORK_DIR_CANDIDATES)
+        try:
+            mod.WORK_DIR_CANDIDATES = (str(cdir),) + tuple(saved[1:])
+            got = [s["pkgName"] for s in mod.list_cached_shells()]
+            check("list_cached_shells 能列出两个缓存壳（行为）",
+                  set(got) == {"fnstyle-dk-lunatv-core",
+                               "fnstyle-dk-openlist"}, "实际 = %r" % got)
+            check("list_cached_shells 忽略非壳文件（行为）",
+                  "not-a-shell" not in " ".join(got))
+            check("list_cached_shells 能推回容器名（行为）",
+                  any(s["container"] == "lunatv-core"
+                      for s in mod.list_cached_shells()))
+        finally:
+            mod.WORK_DIR_CANDIDATES = tuple(saved)
+    except Exception as e:
+        check("list_cached_shells 行为断言可执行", False, repr(e))
     return True
 
 
