@@ -53,6 +53,11 @@ L1 = [
     # v1.2.45 新增：自动更新「卸载了没装上」⇒ 应用从列表消失
     #   （fpk 落 /tmp 被 appcenter 上传通道忽略 + 无预检闸门 + 无回滚）
     "probe_auto_update_install",
+    # v1.2.46 新增：个性化设置 + 主题库卡片化（主题库并入个性化设置页，
+    #   两张卡片默认收起、折叠/展开、嵌套面板激活）
+    "probe_personalize_cards",
+    "probe_card_fold",
+    "probe_tools_tab_regression",
 ]
 
 L2 = [

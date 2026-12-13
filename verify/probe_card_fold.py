@@ -10,6 +10,7 @@
   [E] 持久化 —— 刷新页面后仍保持折叠态
   [F] 反向验证 —— 撤掉实现后必须 FAIL（见 verify_card_fold_revert.sh）
   [G] 布局一致性 —— 系统工具卡片宽度与其他标签页一致
+     ⚠️ v1.2.46：标签页变成 3 个（主题库不再是独立标签）
 
 ⚠️ 记忆铁律：断言要查**行为/产物**，不能只查源码字符串
    （只查「源码里有没有某个函数名」会假绿）。
@@ -164,7 +165,8 @@ def main():
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         widths = {}
-        for tab in ("personalize", "themes", "monitor", "tools"):
+        # ⚠️ v1.2.46：「主题库」不再是独立标签 ⇒ 标签列表少一个
+        for tab in ("personalize", "monitor", "tools"):
             page.click('.tab[data-tab="%s"]' % tab)
             page.wait_for_timeout(600)
             w = page.evaluate("""() => {
@@ -178,11 +180,11 @@ def main():
         print("     各标签页首卡片: %s"
               % json.dumps(widths, ensure_ascii=False))
         vals = [v for v in widths.values() if v]
-        check("四个标签页卡片宽度一致",
-              len(vals) == 4 and max(v["w"] for v in vals) - min(v["w"] for v in vals) < 0.5,
+        check("三个标签页卡片宽度一致",
+              len(vals) == 3 and max(v["w"] for v in vals) - min(v["w"] for v in vals) < 0.5,
               widths)
-        check("四个标签页卡片左边距一致",
-              len(vals) == 4 and max(v["left"] for v in vals) - min(v["left"] for v in vals) < 0.5,
+        check("三个标签页卡片左边距一致",
+              len(vals) == 3 and max(v["left"] for v in vals) - min(v["left"] for v in vals) < 0.5,
               widths)
         check("系统工具卡片不再撑满视口",
               widths.get("tools") and widths["tools"]["w"] < 1200,

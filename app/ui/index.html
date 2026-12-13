@@ -26,7 +26,7 @@
          ⚠️ v1.1.104：原 #tbOpenExternal（「在新页面打开」↗ 箭头按钮）已删除 ——
             与窗口标题栏的「新标签页」功能重复（老板 2026-11-30 实机截图后要求去掉）。 -->
     <div class="topbar-right" id="topbarUpdate">
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.45</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.46</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -52,8 +52,10 @@
        JS 把「应用到系统」按钮挂进去；切到其它标签时移除。 -->
   <div class="wrap tabbar">
     <div class="tabs">
+      <!-- ⚠️ v1.2.46：「Fnstyle主题库」不再是独立标签 ⇒ 主题库以卡片形式
+           搬进了「Fnstyle个性化设置」标签页（见 #panel-personalize 内的 #themesCard）。
+           ⇒ 这个标签按钮已删除。 -->
       <button class="tab active" data-tab="personalize">🎚 Fnstyle个性化设置</button>
-      <button class="tab" data-tab="themes">🎨 Fnstyle主题库</button>
       <button class="tab" data-tab="monitor">📊 系统监控</button>
       <button class="tab" data-tab="tools">🧰 系统工具</button>
       <div class="spacer"></div>
@@ -83,10 +85,89 @@
   </div>
 
   <!-- ====================== 面板一：个性化设置 ====================== -->
+  <!-- ⚠️ v1.2.46（老板需求）：「将 Fnstyle 个性化设置的内容放到一个卡片中显示，
+       将 Fnstyle 主题库的内容放到一个卡片放到 Fnstyle 个性化设置标签页中显示，
+       卡片都提供收起和展开的能力，默认都收起显示，方式与其他标签的卡片一致。」
+       ⇒ 本面板现在有**两张卡片**：
+         ① personalizeCard —— 个性化设置内容（原来那个无 header 的裸卡片）
+         ② themesCard      —— 主题库（从「Fnstyle主题库」标签页整块搬过来）
+       两张卡片都用 data-card-id + data-card-default-folded="1"
+       ⇒ 默认收起；点标题栏或右侧箭头都能展开（与其他标签页完全一致）。
+
+       ⚠️ 「Fnstyle主题库」不再是**独立标签**了 ⇒ 顶栏那个按钮已删除，
+          主题库以卡片形式嵌在本面板内。
+          ⚠️ #panel-themes 这个面板 ID **保留不动**（app.js 的 switchTab、
+             探针脚本都按它找）⇒ 它现在被**嵌套**在 #panel-personalize 内部，
+             由 switchTab 在切到 personalize 时一并激活。 -->
   <div class="panel active" id="panel-personalize">
-    <div class="card">
+    <!-- ============ 个性化设置 ============ -->
+    <div class="card" id="personalizeCard" data-card-id="personalize-settings" data-card-default-folded="1">
+      <header>
+        <h2><span class="tools-ico" aria-hidden="true">🎚</span> Fnstyle 个性化设置</h2>
+        <span class="spacer"></span>
+        <button class="btn sm icon-btn card-fold" type="button"
+                data-card-fold="personalize-settings" title="展开" aria-label="展开"
+                aria-expanded="false">
+          <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </header>
       <div class="body" id="personalizeBody">
         <div class="loading"><span class="spin"></span> 正在读取配置…</div>
+      </div>
+    </div>
+
+    <!-- ============ 主题库（从「Fnstyle主题库」标签页搬来） ============ -->
+    <div class="panel" id="panel-themes">
+      <div class="card lib-card" id="themesCard" data-card-id="personalize-themes" data-card-default-folded="1">
+        <header>
+          <h2><span class="tools-ico" aria-hidden="true">🎨</span> Fnstyle 主题库</h2>
+          <span class="spacer"></span>
+          <span class="theme-count" id="themeCount">—</span>
+          <button class="btn sm icon-btn card-fold" type="button"
+                  data-card-fold="personalize-themes" title="展开" aria-label="展开"
+                  aria-expanded="false">
+            <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </header>
+        <div class="body">
+          <div class="lib-bar">
+            <strong style="font-size:.88rem">主题库来源</strong>
+            <div class="multi-select" id="libSelect">
+              <button type="button" class="ms-toggle" id="libSelectToggle">
+                <span id="libSelectLabel">请选择库源</span>
+                <span class="ms-caret">▾</span>
+              </button>
+              <div class="ms-menu" id="libSelectMenu" hidden>
+                <div class="ms-options" id="libSelectOptions"></div>
+                <div class="ms-actions">
+                  <button type="button" class="btn sm" id="btnAllLibs">全选</button>
+                  <button type="button" class="btn sm" id="btnNoLibs">全不选</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="btn sm" id="btnManageLibs">⚙ 管理库源</button>
+            <button type="button" class="btn primary sm" id="btnLoadSelected">重载选库</button>
+          </div>
+
+          <div class="theme-grid-wrap">
+            <div class="theme-grid" id="themeGrid">
+              <div class="loading" style="grid-column:1/-1"><span class="spin"></span> 加载主题中…</div>
+            </div>
+            <div class="theme-grid-mask" id="themeLoadMask" hidden>
+              <div class="tm-title"><span class="spin"></span><span id="themeLoadTitle">正在加载主题库…</span></div>
+              <div class="tm-sub" id="themeLoadSub"></div>
+            </div>
+          </div>
+          <div class="load-more-wrap">
+            <button class="btn" id="btnLoadMore">加载更多</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -94,54 +175,7 @@
          检查/更新入口在顶栏右侧（版本号旁）。 -->
   </div>
 
-  <!-- ======================== 面板二：主题库 ======================== -->
-  <div class="panel" id="panel-themes">
-    <div class="card lib-card">
-      <div class="body">
-        <div class="lib-bar">
-          <strong style="font-size:.88rem">主题库来源</strong>
-          <div class="multi-select" id="libSelect">
-            <button type="button" class="ms-toggle" id="libSelectToggle">
-              <span id="libSelectLabel">请选择库源</span>
-              <span class="ms-caret">▾</span>
-            </button>
-            <div class="ms-menu" id="libSelectMenu" hidden>
-              <div class="ms-options" id="libSelectOptions"></div>
-              <div class="ms-actions">
-                <button type="button" class="btn sm" id="btnAllLibs">全选</button>
-                <button type="button" class="btn sm" id="btnNoLibs">全不选</button>
-              </div>
-            </div>
-          </div>
-          <button type="button" class="btn sm" id="btnManageLibs">⚙ 管理库源</button>
-          <button type="button" class="btn primary sm" id="btnLoadSelected">重载选库</button>
-        </div>
-
-      </div>
-    </div>
-
-    <div class="card">
-      <header>
-        <h2><span>🖼</span> 主题库</h2>
-        <div class="spacer"></div>
-        <span class="theme-count" id="themeCount">—</span>
-      </header>
-      <div class="body">
-        <div class="theme-grid-wrap">
-          <div class="theme-grid" id="themeGrid">
-            <div class="loading" style="grid-column:1/-1"><span class="spin"></span> 加载主题中…</div>
-          </div>
-          <div class="theme-grid-mask" id="themeLoadMask" hidden>
-            <div class="tm-title"><span class="spin"></span><span id="themeLoadTitle">正在加载主题库…</span></div>
-            <div class="tm-sub" id="themeLoadSub"></div>
-          </div>
-        </div>
-        <div class="load-more-wrap">
-          <button class="btn" id="btnLoadMore">加载更多</button>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- ====================== 面板三：系统监控 ====================== -->
   <!-- ====================== 面板三：系统监控 ====================== -->
   <!-- 四大板块对齐 fnmonitor：存储 / 处理器内存显卡 / 温度散热 / 能耗 -->
   <div class="panel" id="panel-monitor">

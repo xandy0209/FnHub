@@ -1608,7 +1608,7 @@
   var AUTOINSTALL_KEY = 'fnstyle_autoinstall_update_v1';
   /* 当前版本号：与 manifest 的 version 保持一致，发版时同步修改。
      顶栏版本胶囊与「发现新版本」提示都基于它展示。 */
-  var APP_VERSION = '1.2.45';
+  var APP_VERSION = '1.2.46';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -1910,6 +1910,17 @@
       btn.classList.add('active');
       var p = $('#panel-' + name);
       if (p) p.classList.add('active');
+      /* ⚠️ v1.2.46（老板需求）：「Fnstyle主题库」不再是独立标签，
+       *   主题库卡片被**嵌套**进「Fnstyle个性化设置」面板内部
+       *   （见 index.html：#panel-personalize > #panel-themes > #themesCard）。
+       *   ⇒ 切到 personalize 时必须**一并激活** #panel-themes，
+       *      否则嵌套面板 display:none ⇒ 主题库卡片整块看不见。
+       *   ⚠️ 顺序很重要：先把所有 .panel 移出 active，再逐个激活需要的，
+       *      所以这里在「清空 active」之后补激活。 */
+      if (name === 'personalize') {
+        var pt = $('#panel-themes');
+        if (pt) pt.classList.add('active');
+      }
       syncTabAction(name);
       /* 🧰 系统工具：切到该标签时才加载 Docker 应用列表（懒加载，
          避免首屏就调 docker CLI —— 列表数据只在用户要看时才有意义）。 */
@@ -1947,11 +1958,20 @@
         switchTab(t.getAttribute('data-tab'));
       });
     });
-    // 支持 #tab 直达（如 #themes）
+    // 支持 #tab 直达（如 #monitor）
+    // ⚠️ v1.2.46：旧的「#themes」直达链接仍然有效 ——
+    //   主题库不再是独立标签，但它就住在「Fnstyle个性化设置」标签页内
+    //   ⇒ 把 #themes 映射到 personalize，别让老书签/老链接落到空白页。
     if (location.hash && location.hash.length > 1) {
-      switchTab(location.hash.replace('#', ''));
+      var _hash = location.hash.replace('#', '');
+      switchTab(_hash === 'themes' ? 'personalize' : _hash);
     } else {
-      syncTabAction('personalize');
+      /* ⚠️ v1.2.46：这里必须走 switchTab（不能只 syncTabAction）——
+       *   因为主题库卡片被**嵌套**在 #panel-personalize 内部的
+       *   #panel-themes 里 ⇒ 只有 switchTab 才会把嵌套面板一并激活。
+       *   只调 syncTabAction 的话，#panel-themes 永远没有 active 类
+       *   ⇒ display:none ⇒ 主题库整块看不见（实测踩过）。 */
+      switchTab('personalize');
     }
 
     /* 加载配置 */

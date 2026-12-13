@@ -22,16 +22,35 @@ ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 UI = os.path.join(ROOT, "app", "ui")
 sys.path.insert(0, UI)
 
-TABS = ["personalize", "themes", "monitor", "tools"]
+# ⚠️ v1.2.46：「主题库」不再是独立标签 ⇒ 它被搬进了「Fnstyle个性化设置」
+#    面板内部（#panel-personalize > #panel-themes > #themesCard）
+#    ⇒ 标签列表少一个，主题库卡片改由 personalize 页一并量。
+TABS = ["personalize", "monitor", "tools"]
 
 # 量一张卡片时关心的选择器
 PROBE_JS = r"""
 () => {
   const out = [];
+  // ⚠️ v1.2.46：主题库卡片住在**嵌套**的 #panel-themes 里
+  //    ⇒ 只量「激活面板的直接子卡片」会漏掉它
+  //    ⇒ 改成：激活面板 + 它内部所有激活的嵌套面板，一并收集直接子卡片。
+  // ⚠️ v1.2.46：主题库卡片住在**嵌套**的 #panel-themes 里
+  //    ⇒ 只量「激活面板的直接子卡片」会漏掉它
+  //    ⇒ 改成：激活面板 + 它内部所有激活的嵌套面板，一并收集直接子卡片。
+  //    ⚠️ 但外层循环必须**跳过嵌套面板自身**（它会被它的父面板收进去）
+  //    ⇒ 否则 themesCard 会被量两遍（父面板收一次 + 它自己那轮再收一次）。
   const panels = document.querySelectorAll('.panel');
   panels.forEach(p => {
     if (!p.classList.contains('active')) return;
-    p.querySelectorAll(':scope > .card').forEach((c, i) => {
+    // 嵌套面板（父级也是 .panel）⇒ 交给父面板那一轮处理
+    if (p.parentElement && p.parentElement.classList.contains('panel')) return;
+    const hosts = [p];
+    // 收集本面板内部**已激活**的嵌套面板（深度不限）
+    p.querySelectorAll('.panel').forEach(np => {
+      if (np.classList.contains('active')) hosts.push(np);
+    });
+    hosts.forEach(host => {
+    host.querySelectorAll(':scope > .card').forEach((c, i) => {
       const cs = getComputedStyle(c);
       const r = c.getBoundingClientRect();
       const hdr = c.querySelector(':scope > header');
@@ -42,7 +61,7 @@ PROBE_JS = r"""
       const br = body ? body.getBoundingClientRect() : null;
       const h2 = c.querySelector(':scope > header h2');
       out.push({
-        panel: p.id,
+        panel: host.id,
         idx: i,
         cls: c.className,
         card: {
@@ -82,6 +101,7 @@ PROBE_JS = r"""
         } : null,
       });
     });
+    });   // ← hosts.forEach 闭合
   });
   return JSON.stringify(out);
 }

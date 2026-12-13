@@ -153,22 +153,45 @@ def dl_is_mine(name):
        它命中 DL_MINE（前缀 fnstyle-dk-）⇒ 原逻辑会删 ⇒ 删了老板应用就坏了。
        ⇒ 判定加第三道证据：**包名（去掉 -<ver>-tpk 后缀）出现在 app list 里
           ⇒ 是老板已装的 ⇒ 一律保留**。
+
+    🔴🔴🔴🔴 2026-12-13 **v1.2.46 收尾修正（实机取证推翻上一条）**：
+       上一条「老板已安装应用的 tpk 一律保留」是**误判**，必须撤销。原因：
+
+       【取证 1】本轮把 /vol1/appcenter-downloads 下**所有** -tpk 目录清空
+                （含 fnstyle-1.2.46-tpk、fnstyle-dk-*-1.2.43-tpk 共 5 个），
+                随后 `app list` 显示 **12 个应用全部 status=running**，
+                主应用 9910 端口 `/api/version` 正常返回 `current: 1.2.46`
+                ⇒ **-tpk 解包目录不是运行期依赖**（安装完成后 appcenter
+                   已把内容转正到 /vol1/@appmeta 与 /vol1/@appdata）。
+
+       【取证 2】产品代码自己就是**安装前**主动清同名 -tpk 的
+                （app/ui/fnstyle_server.py:720-725、app/ui/docker_desktop.py:2608+）：
+                「appcenter 把 fpk 解包到 <pkg>-<ver>-tpk/，同名残留会让下一次
+                安装直接报 code:10233（解包目录已存在）」
+                ⇒ 换句话说：**已安装应用的 -tpk 残留正是 10233 的来源**，
+                   是必须清的对象，而不是「老板的、需要保护的东西」。
+
+       ⇒ 因此撤销「包名在 app list 里 ⇒ 保留」这条保险，改为：
+          · DL_BOSS（privatebook / trim.*）⇒ 保留（老板自己的包，绝不碰）
+          · DL_MINE（fnstyle-* / fnstyle-dk-*）⇒ 判删
+            —— 本项目发的包，主应用与壳应用都是本项目安装的 ⇒ 残留归我清
+          · DL_PREFIXES（fnxtest/fnzold/fnznew/fnzdec 等探针包）⇒ 判删
+          · 其他 ⇒ 保留（宁可不删，也不误删老板的）
+       ⚠️ 另加一道**结构约束**：只删**以 -tpk 结尾**的目录
+          （appcenter-downloads 下正常只可能出现 -tpk 解包目录与 upload 目录）
+          ⇒ 将来万一出现别的形态，不会被误删。
     """
+    # 🔴 老板自己的包 ⇒ 一律保留（privatebook / trim.* 官方应用）
     if any(name.startswith(p) for p in DL_BOSS):
         return False
-    # 🔴 老板已安装的应用 ⇒ 其 tpk 残留一律保留
-    base = name
-    for suf in ("-tpk",):
-        if base.endswith(suf):
-            base = base[: -len(suf)]
-            break
-    # base 现在形如 "fnstyle-dk-lunatv-core-1.0.0" ⇒ 去掉最后的 "-<version>"
-    if "-" in base:
-        pkg = base.rsplit("-", 1)[0]
-        if pkg in app_names():
-            return False
+    # 🔴 结构约束：只处理 appcenter 的 -tpk 解包目录
+    if not name.endswith("-tpk"):
+        return False
+    # 🔴 本项目发的包（主应用 fnstyle-* + 壳应用 fnstyle-dk-*）⇒ 判删
+    #    （已装应用的同名残留 = 下次安装 code:10233 的来源，必须清）
     if any(name.startswith(p) for p in DL_MINE):
         return True
+    # 🔴 我造的探针包残留 ⇒ 判删
     if any(name.startswith(p) for p in DL_PREFIXES):
         return True
     return False
