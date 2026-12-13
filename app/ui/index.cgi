@@ -1034,9 +1034,22 @@ rewrite_index_html() {
     desc=$(json_get_str_safe "${CFG_FILE}" "web_desc" 2>/dev/null)
     favicon=$(json_get_str_safe "${CFG_FILE}" "webFavicon" 2>/dev/null)
 
-    [ -z "$title" ] && return 1
-    # appTitle 为空时退回 appTitle2
-    [ -z "$title" ] && title="$title2"
+    # ⚠️ v1.2.47 修复：原顺序是「appTitle 空 → 直接 return 1」，把下一行的
+    #   「退回 appTitle2」变成了死代码 ⇒ 只要 appTitle 为空，apply_index_html
+    #   就整体失败 ⇒ index.html 拿不到运行时脚本标签 ⇒ 桌面端个性化全失效。
+    #   正确顺序：先退回 appTitle2，两个都空才算无标题可用。
+    if [ -z "$title" ]; then
+        # appTitle 为空时退回 appTitle2
+        title="$title2"
+    fi
+    # ⚠️ 两个都空时**不能**直接失败 —— 标题只是锦上添花，
+    #   而这一段还负责注入 fnstyle-runtime.js / fnstyle-login.js 的
+    #   <script> 标签（桌面端个性化的加载入口）⇒ 失败 = 功能不可用。
+    #   改为用占位标题继续，让脚本标签照常注入。
+    if [ -z "$title" ]; then
+        title="飞牛 fnOS"
+        log_debug "rewrite_index_html: 配置里 appTitle / appTitle2 都为空，使用默认标题"
+    fi
 
     local jt ht hd
     jt=$(js_escape "$title")
@@ -1156,28 +1169,84 @@ rewrite_index_html() {
 }
 
 # 把改写后的 index.html 同步到三处（zip 源 / tow 副本 / www 生效目录）
+#
+# 🔴🔴🔴 v1.2.47 根因修复：**必须等 nginx 重建空窗期结束**。
+#
+# 根因（2026-12-13 实机取证，老板反馈「升级后除了登录页，其他个性化配置都没下发」）：
+#   fnOS 的 ngx_http_trim_recover 在 www/ 任何文件被改动时：
+#       stop nginx → 从 www.zip 重建整个 www/ → start nginx
+#   实测（200ms 采样，容器挂载宿主 www/）：**重建期间整个 www/ 目录被清空**，
+#   index.html / fnstyle-runtime.js / fnstyle-login.js **全部消失约 3 秒**。
+#
+#   apply_to_system 的执行顺序：
+#       第 0 步 apply_style_overrides  写 zip → 触发重建（空窗开始）
+#       第 1 步 stage_zip_resources    写 zip → 触发重建
+#       第 2 步 apply_index_html       ← ⚠️ 正好撞在空窗里
+#   ⇒ 旧代码第 1161 行 `[ -f "$src_html" ] || return 2` 直接失败，
+#     **index.html 从未被注入 <script src="./fnstyle-runtime.js">** ⇒
+#     桌面端个性化（壁纸/音效/图标/任务栏）**全部不生效**；
+#     而登录页走**独立脚本** fnstyle-login.js（由 apply_style_overrides 单独部署）
+#     ⇒ 登录页正常 ⇒ 完全吻合老板「除了登录页被下发，其他都没有」的现象。
+#
+#   ⚠️ 更糟的是它**静默失败**：`if apply_index_html; then ... fi` 没有 else，
+#     既不记日志也不计入 failed ⇒ 下发日志报「生效 10 / 失败 0」**假绿**
+#     （手动 apply 报「生效 11」，差的正好是 index.html 这一项）。
+#
+# 修复：
+#   ① 等 www/index.html 重新出现（最长 30s）—— 覆盖重建空窗期；
+#   ② 仍失败时记日志（log_debug）+ 返回非 0 ⇒ 不再假绿。
 apply_index_html() {
     local src_html="${SYS_WWW}/index.html"
-    [ -f "$src_html" ] || return 2
+
+    # ---- ① 等 nginx 重建空窗期结束（www/index.html 消失 → 重建完成 → 回来）----
+    local waited=0
+    while [ ! -f "$src_html" ]; do
+        if [ "$waited" -ge 30 ]; then
+            log_debug "apply_index_html: 等待 www/index.html 重建超时（${waited}s），放弃"
+            return 2
+        fi
+        [ "$waited" -eq 0 ] && log_debug "apply_index_html: www/index.html 处于 nginx 重建空窗期，等待恢复…"
+        sleep 1
+        waited=$((waited + 1))
+    done
+    [ "$waited" -gt 0 ] && log_debug "apply_index_html: 等待 nginx 重建完成（${waited}s）"
 
     # 先在 www 上改写出一份新内容
     local work="/tmp/.fnstyle_html.$$"
-    cp -f "$src_html" "$work" 2>/dev/null || return 1
+    cp -f "$src_html" "$work" 2>/dev/null || {
+        log_debug "apply_index_html: 复制 www/index.html 到临时文件失败"
+        return 1
+    }
     if ! rewrite_index_html "$work"; then
+        log_debug "apply_index_html: rewrite_index_html 失败（配置里的 appTitle 为空或 sed 失败）"
         rm -f "$work"
         return 1
     fi
 
     # 1) zip 源（真正的还原源，必须先更新）
+    #
+    # ⚠️ v1.2.47：zip 写入失败必须**可见**。
+    #   旧代码 `2>/dev/null` 把 zip 的错误全部吞掉 ⇒ zip 没更新也照样往下走，
+    #   最终 nginx 从**旧 zip** 重建 www/ ⇒ 刚写的内容 1 秒后消失，
+    #   而下发日志照样报「✓」（假绿）。
+    local zip_ok=0
     if [ -f "$RESTORE_ZIP" ] && command -v zip >/dev/null 2>&1; then
         local stage="/tmp/.fnstyle_htmlzip.$$"
         rm -rf "$stage"
         mkdir -p "$stage" 2>/dev/null
         cp -f "$work" "$stage/index.html" 2>/dev/null
         if [ -f "$stage/index.html" ]; then
-            ( cd "$stage" && zip -q "$RESTORE_ZIP" "index.html" ) 2>/dev/null
+            if ( cd "$stage" && zip -q "$RESTORE_ZIP" "index.html" ) 2>/dev/null; then
+                zip_ok=1
+            else
+                log_debug "apply_index_html: zip 写入 www.zip 失败（index.html 未更新到还原源）"
+            fi
+        else
+            log_debug "apply_index_html: stage 目录里没有 index.html，zip 写入跳过"
         fi
         rm -rf "$stage"
+    else
+        log_debug "apply_index_html: www.zip 不存在或系统无 zip 命令，跳过还原源更新"
     fi
     # 2) 工作副本 tow/
     [ -d "$RESTORE_TOW" ] && cp -f "$work" "${RESTORE_TOW}/index.html" 2>/dev/null
@@ -1198,6 +1267,13 @@ apply_index_html() {
     #    是「Failed to fetch」的第二重风险（网关/浏览器等待超时）。
     #    现在改为：apply_to_system 返回响应后，由后台脚本延时 3 秒再复查一次。
     #    —— 响应立刻返回，HTML 在 3 秒内也会稳定下来。
+    #
+    # ⚠️ v1.2.47：zip 写失败 ⇒ 返回非 0（不再假绿）。
+    #   只写 www/ 而 zip 没更新 ⇒ nginx 重建后立刻回退 ⇒ 桌面端脚本标签丢失。
+    #   此时必须让 apply_to_system 把它计入 failed，而不是报「✓」。
+    if [ "$zip_ok" -ne 1 ]; then
+        return 3
+    fi
     return 0
 }
 
@@ -1491,38 +1567,85 @@ apply_one_resource() {
 deploy_runtime() {
     local n=0
     local rel
+    local failed=0
 
     for rel in fnstyle-runtime.js fnstyle-login.js; do
         local src="${UI_DIR}/static/js/${rel}"
         if [ ! -f "$src" ]; then
             log_debug "运行时脚本不存在，跳过: $src"
+            failed=1
             continue
         fi
 
         # 1) www.zip 还原源
+        #
+        # ⚠️ v1.2.47：zip 写失败必须可见（旧代码 2>/dev/null 吞掉错误 ⇒ 假绿）。
         if [ -f "$RESTORE_ZIP" ] && command -v zip >/dev/null 2>&1; then
             local stage="/tmp/.fnstyle_rtzip.$$"
             rm -rf "$stage"; mkdir -p "$stage" 2>/dev/null
             cp -f "$src" "${stage}/${rel}" 2>/dev/null
             if [ -f "${stage}/${rel}" ]; then
                 # ⚠️ zip 条目名取决于 cwd + 相对路径 ⇒ 必须在 stage 里执行
-                ( cd "$stage" && zip -q "$RESTORE_ZIP" "$rel" ) 2>/dev/null && n=$((n+1))
+                if ( cd "$stage" && zip -q "$RESTORE_ZIP" "$rel" ) 2>/dev/null; then
+                    n=$((n+1))
+                else
+                    log_debug "运行时脚本 zip 写入失败（还原源未更新）: $rel"
+                    failed=1
+                fi
+            else
+                log_debug "运行时脚本 stage 准备失败: $rel"
+                failed=1
             fi
             rm -rf "$stage"
+        else
+            log_debug "运行时脚本无法写入 www.zip（zip 不存在或无 zip 命令）: $rel"
+            failed=1
         fi
 
         # 2) tow/ 工作副本
         if [ -d "$RESTORE_TOW" ]; then
-            cp -f "$src" "${RESTORE_TOW}/${rel}" 2>/dev/null && n=$((n+1))
-            [ -f "${RESTORE_TOW}/${rel}" ] && chmod 644 "${RESTORE_TOW}/${rel}" 2>/dev/null
+            if cp -f "$src" "${RESTORE_TOW}/${rel}" 2>/dev/null; then
+                n=$((n+1))
+                chmod 644 "${RESTORE_TOW}/${rel}" 2>/dev/null
+            else
+                log_debug "运行时脚本写入 tow/ 失败: $rel"
+                failed=1
+            fi
         fi
 
         # 3) www/ 生效目录
-        cp -f "$src" "${SYS_WWW}/${rel}" 2>/dev/null && n=$((n+1))
-        [ -f "${SYS_WWW}/${rel}" ] && chmod 644 "${SYS_WWW}/${rel}" 2>/dev/null
+        #
+        # ⚠️ v1.2.47：**写 www/ 会触发 nginx 重建，www/ 会被整个清空约 3 秒**
+        #   （实测 200ms 采样，见 apply_index_html 上方说明）。
+        #   ⇒ 若此刻正好落在空窗期，cp 会失败（目录不存在）⇒ 运行时脚本丢失。
+        #   ⇒ 必须等 www/ 目录恢复后再写。
+        local w=0
+        while [ ! -d "$SYS_WWW" ]; do
+            if [ "$w" -ge 30 ]; then
+                log_debug "运行时脚本写入 www/ 失败：目录持续不存在（nginx 重建未恢复）: $rel"
+                failed=1
+                break
+            fi
+            sleep 1
+            w=$((w + 1))
+        done
+        if [ -d "$SYS_WWW" ]; then
+            if cp -f "$src" "${SYS_WWW}/${rel}" 2>/dev/null; then
+                n=$((n+1))
+                chmod 644 "${SYS_WWW}/${rel}" 2>/dev/null
+            else
+                log_debug "运行时脚本写入 www/ 失败: $rel"
+                failed=1
+            fi
+        fi
     done
 
     log_debug "运行时脚本已部署（$n 处）"
+    # ⚠️ v1.2.47：**失败必须返回非 0**。
+    #   旧代码永远 return 0 ⇒ 三处全失败也报「✓ FnStyle 运行时」（假绿）。
+    if [ "$failed" -ne 0 ]; then
+        return 1
+    fi
     return 0
 }
 
@@ -1653,11 +1776,19 @@ apply_to_system() {
     # ---- 第 2 步：同步更新 index.html 里的标题/描述字面量 ----
     # 浏览器标签页标题读的是 HTML 里的写死字面量，不是 fnstyle.json。
     # 不做这一步，用户改了「网站标题」也不会有任何可见变化。
+    #
+    # ⚠️⚠️ v1.2.47：这一项**同时负责注入两个运行时脚本的 <script> 标签**
+    #   （fnstyle-runtime.js / fnstyle-login.js，带 ?v=<md5> 指纹）。
+    #   ⇒ 它失败 = 桌面端个性化**整体失效**（登录页走独立脚本，所以还正常）。
+    #   ⇒ 失败必须计入 failed（否则下发日志报「生效 10 / 失败 0」假绿）。
     HTML_OK=0
     if apply_index_html; then
         HTML_OK=1
         applied=$((applied + 1))
         [ "$verbose" = "1" ] && printf '  ✓ index.html (标题/描述)\n' >&2
+    else
+        failed=$((failed + 1))
+        [ "$verbose" = "1" ] && printf '  ✗ index.html (标题/描述 + 运行时脚本标签) — 失败\n' >&2
     fi
 
     # ---- 第 2.5 步：部署 FnStyle 运行时脚本 ----
@@ -1674,7 +1805,9 @@ apply_to_system() {
         applied=$((applied + 1))
         [ "$verbose" = "1" ] && printf '  ✓ FnStyle 运行时（桌面壁纸/图标/音效/任务栏）\n' >&2
     else
-        [ "$verbose" = "1" ] && printf '  - FnStyle 运行时（部署失败，见 debug.log）\n' >&2
+        # ⚠️ v1.2.47：失败要计入 failed（旧版只打一行提示，计数仍是「失败 0」⇒ 假绿）
+        failed=$((failed + 1))
+        [ "$verbose" = "1" ] && printf '  ✗ FnStyle 运行时（部署失败，见 debug.log）\n' >&2
     fi
 
     # ---- 第 3 步：资源缓存时间戳刷新（破浏览器缓存）----

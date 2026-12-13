@@ -58,6 +58,9 @@ L1 = [
     "probe_personalize_cards",
     "probe_card_fold",
     "probe_tools_tab_regression",
+    # v1.2.47 新增：apply_index_html 在 nginx 重建空窗期失败
+    #   （升级后除登录页外个性化全部不生效的根因 + 静默失败假绿）
+    "probe_apply_index_html_blank",
 ]
 
 L2 = [
