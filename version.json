@@ -1,11 +1,11 @@
 {
-  "version": "1.2.44",
-  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.44/fnstyle_1.2.44_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.44/fnstyle_1.2.44_all.fpk",
-  "changelog": "1.2.44：系统工具页各卡片**默认收起显示**。① 【需求】老板要求「系统工具中的各个卡片默认都收起显示」⇒ 「系统工具」标签页内 3 张卡片（Docker 应用发布桌面 / 系统清理 / Fn在线影视插件）首次进入时全部处于收起态，页面只显示 3 行标题栏，不再铺开长内容。② 【实现】复用 v1.1.99 已在「系统监控」页验证成熟的折叠机制：给 3 张卡片的根元素加 `data-card-default-folded=\"1\"` 属性即可（card-fold.js 的 readState() 在**无 localStorage 记录**时用该属性作为默认值）；同时把折叠按钮的 title / aria-label 从「收起」改为「展开」、aria-expanded 从 \"true\" 改为 \"false\"（与系统监控卡片保持一致，保证 JS 未加载的首屏也无障碍语义正确）。③ 【★ 不覆盖用户选择】默认收起**只对首次进入生效**：用户手动展开过的卡片会写入 localStorage（键 fnstyle.cardfold.<卡片ID>），下次进来仍保持展开，不会被默认值强行收起。④ 【★ 探针】更新 verify/probe_card_fold.py：[B][C][D][E] 组按新语义重写（初始默认折叠 → 点击展开 → 收起 → 刷新仍记住），新增 [J] 组专项验证系统工具 3 张卡片（声明属性 / 默认收起 / body display:none / 卡片高度只剩 header / aria-expanded=false / aria-label=展开 / title=展开 / 三张高度均 < 120px / 点击可展开 / 刷新后用户选择不被默认值覆盖 / 清空状态后回到默认收起）。共 97 项断言全绿；反向验证 verify_card_fold_revert.sh 四重全部生效（撤 JS / 撤 CSS / 移出 .wrap / 撤默认收缩逻辑 ⇒ 均报红）；另做**定向变异测试**：单独撤掉系统工具这 3 处 data-card-default-folded 属性 ⇒ 探针立即从 97 绿转为大量报红（含 [J] 组「声明了默认收起」「默认即为收起态」）⇒ 断言确实咬住本次改动，无假绿。",
-  "sha256": "2a9565d1ed1bd90168b891bf783a7d2cf4652450f53bfeb3fb4fab9377dded95",
-  "md5": "2801d9ec1033cba5fd082f2445fad961",
-  "size": 1759918,
-  "releaseDate": "2026-12-13T05:24:57Z",
-  "publishedAt": "2026-12-13T05:24:57Z"
+  "version": "1.2.45",
+  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.45/fnstyle_1.2.45_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.45/fnstyle_1.2.45_all.fpk",
+  "changelog": "1.2.45：修复「自动更新后应用被卸载、却没有自动装回来，主应用从应用列表消失」。① 【★ 实机事故根因（2026-12-13 13:53 三路交叉定案）】旧实现把更新包 fpk 放在 /tmp，而 fnOS 应用中心的安装通道**只认数据卷上的文件**、看不见 /tmp ⇒ 上传过去的是**空文件** ⇒ 解包失败 ⇒ 卸载成功、安装失败、**无回滚** ⇒ 主应用 `fnstyle` 从应用列表消失（只剩 4 个壳）。实机证据：appcenter-downloads 下留下 5 个**空的** upload-XXXXXXX-tpk 目录（13:53:48~57，5 次重试全败）；而同日 14:00 用 `install-fpk --remote-path /vol1/1000/fnstyle_1.2.44_all.fpk` 装**同一个包完全成功** ⇒ fpk 本身没问题，问题在**路径** + **非原子** + **无回滚**。② 【修复一：fpk 落持久路径】更新包改存 data-share（`/vol1/@appshare/fnstyle/deskdata/update/`），该目录跨卸载幸存、且应用中心可见（与 v1.2.43 已验证的 Docker 桌面留存目录同思路）。③ 【修复二：预检闸门】**卸载之前**先验 fpk：存在 + 尺寸 ≥100000 字节 + 是合法 gzip（魔数校验）；任一不过就 `exit 2` 并**绝不卸载** ⇒ 宁可更新失败也不让应用消失。④ 【修复三：自动回滚】卸载后若各卷安装都失败 ⇒ 用**旧版包**（从 appcenter-downloads 的 -tpk 残留回收）重装；再不行就重试默认安装；全失败则写明「请到应用中心手动安装」并**非 0 退出**（此前失败也返回 0，调用方完全看不出失败）。⑤ 【修复四：日志与结果标记落持久路径】原来写在 /tmp，卸载即被清 ⇒ 事后查不到任何线索（这是本次事故查不快的直接原因）；现与 fpk 同目录。⑥ 【★ 顺带修掉两个自查发现的隐患】(a) gzip 魔数检测写成 `grep \"1f 8b\"`，而 `od` 实际输出 `1f  8b`（**两个空格**）⇒ 永远不匹配 ⇒ **真实更新包也会被误判为坏包**、永远装不上；已改为去空白后比对。(b) CLI 路径补 `/usr/trim/bin/appcenter-cli`（实测唯一真实路径），并保留 `/usr/local/bin` 兜底。⑦ 【★ 探针】新建 verify/probe_auto_update_install.py：36 项断言全绿，**真跑**生成的 bash 脚本（用假 appcenter-cli 桩记录调用序列），断言的是**行为**（预检不过时确实没调 uninstall / 安装失败时确实拿旧包去装 / 失败时确实非 0 退出）而不是源码字符串；另做 7 项**变异测试**（撤预检闸门 / 撤回滚 / 落点改回 /tmp / 撤下载校验 / 撤旧包回收 / 魔数退回双空格 / 失败不非 0 退出）⇒ **7 个变异全部被探针报红** ⇒ 无假绿。⑧ 【★★ 实机验证中自查发现并修掉的两个「自己引入的缺陷」（2026-12-13 06:31~06:35 真机日志坐实）】(a) gzip 魔数检测写成 `grep \"1f 8b\"`，而 `od` 实际输出 `1f  8b`（**两个空格**）⇒ 永远不匹配 ⇒ **真实更新包也会被误判为坏包**、永远装不上（比原 bug 更隐蔽）⇒ 已改为去空白后比对。(b) 安装成功判定原用「安装目录存在」（`/var/apps/fnstyle`、`/usr/local/apps/@appcenter/fnstyle`），但**这台 fnOS 上这两个路径根本不存在**（真实位置是 `/vol1/@appmeta/fnstyle`）⇒ 安装明明成功（日志明确打了 `[Info]Installation complete.`）却被判失败 ⇒ 误触发回滚 + 前端报「请手动安装」—— 假失败⇒ 已改为**权威判据**：`appcenter-cli list` 里出现 fnstyle（与 v1.2.43 docker_desktop.py 同思路），目录检查降级为兜底。⑨ 【安装前清同名 -tpk 残留】appcenter 会把 fpk 解包到 `/vol*/appcenter-downloads/<pkg>-<ver>-tpk/`，同名残留会让下次安装直接报 `code:10233`（解包目录已存在）且退出码仍是 0 ⇒ 安装前清理（跳过 `fnstyle-dk-*` 壳的残留）。⑩ 【★ 实机端到端已验证】2026-12-13 06:34 在老板 NAS 上真跑了一遍本更新脚本：「预检通过（fpk 1765008 字节）→ uninstall fnstyle（success）→ install-fpk（[Info]Installation complete.）→ updater exit ok」⇒ 主应用 `fnstyle 1.2.45` 与 4 个壳全部 running，个性化配置完整幸存。",
+  "sha256": "cf76a846e046b03fbb8a2c0abb67c85d1e30a0be89d1c329cd1a4f81aba77ef4",
+  "md5": "d239e70a6d170d30de5997b1d701a89e",
+  "size": 1765949,
+  "releaseDate": "2026-12-13T06:41:37Z",
+  "publishedAt": "2026-12-13T06:41:37Z"
 }

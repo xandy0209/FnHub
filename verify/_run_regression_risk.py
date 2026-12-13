@@ -50,6 +50,9 @@ L1 = [
         "probe_shell_upgrade_recovery",
     # v1.2.42 新增：版本监测的 CDN 缓存短路（多源取最大版本号）
     "probe_version_cache_stale",
+    # v1.2.45 新增：自动更新「卸载了没装上」⇒ 应用从列表消失
+    #   （fpk 落 /tmp 被 appcenter 上传通道忽略 + 无预检闸门 + 无回滚）
+    "probe_auto_update_install",
 ]
 
 L2 = [

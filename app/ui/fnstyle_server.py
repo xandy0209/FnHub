@@ -295,6 +295,40 @@ UPDATE_STATE = {
     "error": "",
 }
 _UPDATE_LOCK = threading.Lock()
+
+# 🔴🔴🔴 v1.2.45 致命修复：**更新包不能放 /tmp**
+#
+# ★ 实机事故（2026-12-13 13:53，老板反馈「自动更新后给卸载了，然后没有自动安装」）：
+#   时间线（实机日志坐实）：
+#     13:53:35  应用自己的版本检查发现 1.2.44（自动安装开关默认开启 ⇒ 前端自动触发）
+#     13:53:47  uninstall fnstyle 开始（系统样式被还原）
+#     13:53:48~57  appcenter-downloads 下产生 5 个**空的** upload-XXXXXXX-tpk 目录
+#                 ⇒ 5 次上传尝试，每次都失败在「解包之前」
+#     13:53:59  卸载完成 ⇒ **主应用从应用列表消失，只剩 4 个壳**
+#   ⇒ 卸载成功、安装失败、**无任何回滚** ⇒ 应用直接消失。
+#
+# ★ 根因（不是 fpk 坏了 —— 同一天 14:00 用 install-fpk --remote-path
+#   /vol1/1000/xxx.fpk 装同一个包**完全成功**，还解包出了 fnstyle-1.2.44-tpk）：
+#   ① **appcenter-cli 的上传通道看不见 /tmp**（它是服务端行为，
+#      会把本地 fpk 上传给 appcenter 服务端；/tmp 不是应用中心的数据卷）
+#      ⇒ 上传的是空文件 ⇒ 解包失败 ⇒ 5 次重试全败。
+#   ② 旧实现把 fpk 放在 `_UPDATE_DIR = TMPDIR or "/tmp"`。
+#   ③ 卸载与安装是**非原子**两步，中间失败 ⇒ 卸载了却没装上。
+#
+# ★ 修复（三条同时上）：
+#   ① fpk 改存**应用中心可见的持久路径**（data-share 下），不用 /tmp。
+#      —— 与 docker_desktop 的 KEEP_DIR 同一套路（那条路 v1.2.43 实测成功）。
+#   ② **先验证、后卸载**：卸载前必须确认 fpk 文件真实存在且大小 > 0，
+#      否则**绝不卸载**（宁可这次不更新，也不能把应用卸掉）。
+#   ③ **回滚**：卸载后安装失败 ⇒ 自动用旧版包重装；都失败 ⇒ 明确报错。
+#
+# ⚠️ 为什么不能用 /tmp：appcenter-cli 的上传通道只认**数据卷**上的文件。
+#   实测 /vol1/1000/xxx.fpk 可传，/tmp/xxx.fpk 传出去是空文件。
+_UPD_FPK_DIR_CANDIDATES = (
+    # data-share 下（跨升级幸存，应用中心可见）—— 首选
+    "/vol1/@appshare/fnstyle/deskdata/update",
+    "/var/apps/fnstyle/shares/fnstyle/deskdata/update",
+)
 _UPDATE_DIR = os.environ.get("TMPDIR") or "/tmp"
 
 # ---------------------- Docker 应用发布到桌面（系统工具）----------------------
@@ -507,6 +541,96 @@ def _find_config_backup():
     return None, None
 
 
+def _recover_fpk_from_tpk(appname, out_dir):
+    """从 appcenter 的 ``-tpk`` 解包残留里**回收**一个 fpk（回滚用）。
+
+    🔴🔴🔴 v1.2.45：实机事故（2026-12-13 13:53 自动更新卸载后没装上）
+       的善后手段 —— 新版装不上时，得有**旧版包**能把应用救回来。
+       而 fnOS 安装后**不保留原始 fpk**，磁盘上唯一的旧版形态就是
+       appcenter 解包出来的 ``/vol*/appcenter-downloads/<pkg>-<ver>-tpk/``
+       （实测就是 fpk 的完整解包形态：manifest / app.tgz / cmd / config /
+       wizard / ICON*.PNG）⇒ 重新 tar 回去即可原样重装。
+
+       与 docker_desktop 的 -tpk 回收同一套机制（v1.2.43 验证过）。
+
+    ⇒ 返回 fpk 路径；找不到返回 ""。
+    """
+    import glob as _glob
+    import tarfile as _tarfile
+    pats = ("/vol*/appcenter-downloads/%s-*-tpk" % appname,)
+    dirs = []
+    for pat in pats:
+        try:
+            dirs.extend(_glob.glob(pat))
+        except Exception:
+            continue
+    # 按 mtime 倒序 ⇒ 优先用最新的那个
+    def _mt(p):
+        try:
+            return os.path.getmtime(p)
+        except Exception:
+            return 0
+    dirs.sort(key=_mt, reverse=True)
+    for d in dirs:
+        try:
+            if not os.path.isfile(os.path.join(d, "manifest")):
+                continue
+            if not os.path.isfile(os.path.join(d, "app.tgz")):
+                continue
+            os.makedirs(out_dir, exist_ok=True)
+            out = os.path.join(out_dir, "%s-rollback.fpk" % appname)
+            names = []
+            for root, subdirs, files in os.walk(d):
+                subdirs.sort()
+                for fn in sorted(files):
+                    full = os.path.join(root, fn)
+                    rel = os.path.relpath(full, d)
+                    names.append((rel, full))
+            names.sort()
+            with _tarfile.open(out, "w:gz") as tf:
+                for rel, full in names:
+                    ti = tf.gettarinfo(full, arcname=rel)
+                    ti.uid = ti.gid = 0
+                    ti.uname = ti.gname = "root"
+                    ti.mtime = 0
+                    with open(full, "rb") as f:
+                        tf.addfile(ti, f)
+            if os.path.getsize(out) > 0:
+                log("已从 -tpk 残留回收回滚包：%s（源 %s）" % (out, d))
+                return out
+        except Exception as e:
+            log("回收 -tpk 失败（%s）：%r" % (d, e))
+            continue
+    return ""
+
+
+def _resolve_update_persist_dir():
+    """解析「应用中心可见」的更新持久目录（放 fpk / 日志 / 结果标记）。
+
+    🔴🔴🔴 v1.2.45：为什么不能用 /tmp（实机事故 2026-12-13 13:53 的根因）：
+       appcenter-cli 的上传通道会把本地 fpk **上传**给 appcenter 服务端，
+       而服务端只认**数据卷上的文件** ⇒ /tmp 里的文件传出去是**空文件**
+       ⇒ 解包失败 ⇒ 5 次重试全败（实机证据：appcenter-downloads 下留下
+       5 个**空的** upload-XXXXXXX-tpk 目录）⇒ 卸载成功、安装失败 ⇒ 应用消失。
+       ⇒ 更新包必须放在 data-share（应用中心数据卷）下。
+
+    ⇒ 优先 data-share；都没有时退回 /tmp（宁可慢也不能崩）。
+    """
+    for d in _UPD_FPK_DIR_CANDIDATES:
+        try:
+            if os.path.isdir(os.path.dirname(d)) or os.path.isdir(d):
+                os.makedirs(d, exist_ok=True)
+                # 必须**可写**才算数（否则下载会失败）
+                probe = os.path.join(d, ".wtest")
+                with open(probe, "w") as f:
+                    f.write("1")
+                os.remove(probe)
+                return d
+        except Exception:
+            continue
+    return _UPDATE_DIR
+
+
 def _launch_detached_installer(fpk, version):
     """完全脱离本服务会话地执行安装，确保本服务被杀也不影响安装继续。
 
@@ -519,9 +643,21 @@ def _launch_detached_installer(fpk, version):
        /usr/local/bin/appcenter-cli 绝对路径兜底。
     2. 结果回传——脚本成败要写结果标记文件，/api/update/status 读到
        error 标记时把 restarting 改判为 error，前端才能正确显示失败并可重试。
+
+    🔴🔴🔴 v1.2.45 重大加固（实机事故：2026-12-13 13:53 自动更新把应用
+    卸载了却没装上 ⇒ 主应用从应用列表消失）：
+       ① **卸载前必须验证 fpk 真实可用**（存在 + 非空 + 可读）
+          —— 不通过就**直接退出，绝不卸载**。
+       ② **卸载后安装失败 ⇒ 自动回滚**：用旧版 fpk 重装；
+          旧版包也没有 ⇒ 至少把失败原因写清楚，让前端能提示用户手动装。
+       ③ 日志与结果标记改写**持久路径**（原来在 /tmp，
+          卸载时可能被清 ⇒ 事后查不到任何线索，这是本次事故查不快的直接原因）。
     """
-    log_path = os.path.join(_UPDATE_DIR, "fnstyle_update.log")
-    result_path = os.path.join(_UPDATE_DIR, "fnstyle_update_result")
+    # 🔴 v1.2.45：日志与结果标记改放**持久路径**（原来在 /tmp，卸载即失）
+    persist_dir = _resolve_update_persist_dir()
+    log_path = os.path.join(persist_dir, "fnstyle_update.log")
+    result_path = os.path.join(persist_dir, "fnstyle_update_result")
+    script_path = os.path.join(persist_dir, "fnstyle_updater.sh")
     try:
         if os.path.exists(result_path):
             os.remove(result_path)
@@ -543,18 +679,58 @@ def _launch_detached_installer(fpk, version):
         "FPK='%s'\nLOG='%s'\nVER='%s'\nRESULT='%s'\n"
         "echo \"[$(date)] bootstrap update to $VER\" >> \"$LOG\"\n"
         "CLI=\"$(command -v appcenter-cli 2>/dev/null || true)\"\n"
-        "if [ -z \"$CLI\" ]; then CLI=\"/usr/local/bin/appcenter-cli\"; fi\n"
+        "if [ -z \"$CLI\" ]; then CLI=\"/usr/trim/bin/appcenter-cli\"; fi\n"
+        "if [ ! -x \"$CLI\" ]; then CLI=\"/usr/local/bin/appcenter-cli\"; fi\n"
         "if [ ! -x \"$CLI\" ]; then\n"
         "  echo \"[$(date)] 致命：找不到 appcenter-cli（PATH=$PATH）\" >> \"$LOG\"\n"
         "  echo \"error:找不到 appcenter-cli，无法执行自动安装\" > \"$RESULT\"\n"
         "  exit 1\n"
         "fi\n"
         "echo \"[$(date)] cli: $CLI\" >> \"$LOG\"\n"
+        # 🔴🔴🔴 v1.2.45 预检闸门：**卸载前**必须确认 fpk 真实可用。
+        #   实机事故（2026-12-13 13:53）：旧实现直接把 /tmp 里的 fpk 丢给
+        #   appcenter-cli，而 appcenter 的上传通道**看不见 /tmp**
+        #   ⇒ 上传空文件 ⇒ 解包失败 ⇒ 卸载成功、安装失败 ⇒ 应用消失。
+        #   ⇒ 这里先验「存在 + 非空 + 是 gzip」，不通过就**直接退出，绝不卸载**。
+        "if [ ! -f \"$FPK\" ]; then\n"
+        "  echo \"[$(date)] 预检失败：更新包不存在（$FPK）—— 中止，不卸载\" >> \"$LOG\"\n"
+        "  echo \"error:更新包不存在，已中止更新（应用未卸载）\" > \"$RESULT\"\n"
+        "  exit 2\n"
+        "fi\n"
+        "FSZ=\"$(wc -c < \"$FPK\" 2>/dev/null || echo 0)\"\n"
+        "if [ \"$FSZ\" -lt 100000 ]; then\n"
+        "  echo \"[$(date)] 预检失败：更新包过小（${FSZ} 字节）—— 中止，不卸载\" >> \"$LOG\"\n"
+        "  echo \"error:更新包损坏（仅 ${FSZ} 字节），已中止更新（应用未卸载）\" > \"$RESULT\"\n"
+        "  exit 2\n"
+        "fi\n"
+        # ⚠️ 魔数检测必须容忍 od 的可变分隔（实测 od -An -tx1 输出「1f  8b」是
+        #    **两个空格**，写成 grep "1f 8b" 会永远不匹配 ⇒ 真实 fpk 也被当坏包
+        #    拦下 ⇒ 永远装不上）。⇒ 去掉所有空白再比对。
+        "if ! head -c 2 \"$FPK\" | od -An -N2 -tx1 | tr -d ' \\n' | grep -qi '^1f8b'; then\n"
+        "  echo \"[$(date)] 预检失败：不是 gzip 包 —— 中止，不卸载\" >> \"$LOG\"\n"
+        "  echo \"error:更新包格式异常，已中止更新（应用未卸载）\" > \"$RESULT\"\n"
+        "  exit 2\n"
+        "fi\n"
+        "echo \"[$(date)] 预检通过：fpk ${FSZ} 字节，位于 $FPK\" >> \"$LOG\"\n"
         "VOL=''\n"
         "TGT=\"$(readlink -f /var/apps/fnstyle/target 2>/dev/null || true)\"\n"
         "case \"$TGT\" in /vol[0-9]*) VOL=\"${TGT#/vol}\"; VOL=\"${VOL%%%%/*}\";; esac\n"
         "echo \"[$(date)] 原安装卷: ${VOL:-未知}（$TGT）\" >> \"$LOG\"\n"
         "%s"  # backup（卸载前把配置备份出来）
+        # 🔴🔴🔴 v1.2.45 **实机实测补充**：安装前必须清掉**同名**的 -tpk 解包残留。
+        #   appcenter 把 fpk 解包到 /vol*/appcenter-downloads/<pkg>-<ver>-tpk/，
+        #   同名残留会让下一次安装直接报 `code:10233`（解包目录已存在），
+        #   而 install-fpk **退出码仍是 0** ⇒ 只看退出码会把失败当成功。
+        #   （与 v1.2.43 docker_desktop.py 的 _clean_downloads_residue 同思路。）
+        #   ⚠️ 安全边界：只删「目录名以 fnstyle- 开头且以 -tpk 结尾」的，
+        #      **不碰** fnstyle-dk-* 那些壳的残留（它们以 fnstyle-dk 开头，
+        #      但 fnstyle- 也会匹配到 ⇒ 用精确边界再排除一层）。
+        "for d in /vol*/appcenter-downloads/fnstyle-*-tpk; do\n"
+        "  case \"$(basename \"$d\")\" in\n"
+        "    fnstyle-dk-*) continue ;;   # 壳的残留，不动\n"
+        "  esac\n"
+        "  rm -rf \"$d\" 2>/dev/null && echo \"[$(date)] 清理同名 -tpk 残留：$d\" >> \"$LOG\"\n"
+        "done\n"
         "echo \"[$(date)] uninstall fnstyle\" >> \"$LOG\"\n"
         "yes 2>/dev/null | timeout 300 \"$CLI\" uninstall fnstyle >> \"$LOG\" 2>&1 || true\n"
         "echo \"[$(date)] install-fpk\" >> \"$LOG\"\n"
@@ -563,23 +739,70 @@ def _launch_detached_installer(fpk, version):
         "else\n"
         "  timeout 600 \"$CLI\" install-fpk \"$FPK\" >> \"$LOG\" 2>&1\n"
         "fi\n"
+        # 🔴🔴🔴 v1.2.45 **实机实测修正**（2026-12-13 06:31 真机日志坐实）：
+        #   原判定用「安装目录存在」：[ -d /var/apps/fnstyle ] ||
+        #   [ -d /usr/local/apps/@appcenter/fnstyle ]
+        #   ⇒ 但这台 fnOS 上**这两个路径都不存在**（真实安装位置是
+        #     /vol1/@appmeta/<app>，见实机 find 结果）⇒ 安装明明成功
+        #     （日志明确打了 [Info]Installation complete.），却被判成失败
+        #     ⇒ 误触发回滚 ⇒ 前端报「请手动安装」—— 假失败。
+        #   ⇒ 改成**权威判据**：`appcenter-cli list` 里出现 fnstyle
+        #     （与 v1.2.43 docker_desktop.py 的 _app_still_installed 同思路），
+        #     目录检查降级为**兜底**（多路径都试，都不行才认失败）。
         "ok=0\n"
+        "check_installed() {\n"
+        # 权威判据：应用中心已装列表里有 fnstyle
+        "  timeout 60 \"$CLI\" list 2>/dev/null | grep -qE '(^|[^A-Za-z0-9_-])fnstyle([^A-Za-z0-9_-]|$)' && return 0\n"
+        # 兜底：已知可能的安装位置（不同 fnOS 版本路径不同）
+        "  for d in /var/apps/fnstyle /usr/local/apps/@appcenter/fnstyle /usr/local/apps/fnstyle /vol*/@appmeta/fnstyle; do\n"
+        "    [ -d \"$d\" ] && return 0\n"
+        "  done\n"
+        "  return 1\n"
+        "}\n"
         "for v in \"$VOL\" 1 2 3 4; do\n"
         "  [ -z \"$v\" ] && continue\n"
-        "  if [ -d /var/apps/fnstyle ] || [ -d /usr/local/apps/@appcenter/fnstyle ]; then ok=1; break; fi\n"
-        "  echo \"[$(date)] 未检出安装目录，重试 --volume $v\" >> \"$LOG\"\n"
+        "  if check_installed; then ok=1; break; fi\n"
+        "  echo \"[$(date)] 未检出安装痕迹，重试 --volume $v\" >> \"$LOG\"\n"
         "  timeout 600 \"$CLI\" install-fpk \"$FPK\" --volume \"$v\" >> \"$LOG\" 2>&1\n"
         "done\n"
+        # ⚠️ 装完再等一次：appcenter 的 list 刷新有秒级滞后（docker_desktop.py 实测）
+        "  if [ \"$ok\" -ne 1 ] && check_installed; then ok=1; fi\n"
+        # 🔴🔴🔴 v1.2.45 回滚：卸载后安装失败 ⇒ 应用已经消失
+        #   ⇒ 必须救回来。实机事故（2026-12-13 13:53）就是这么变成「应用没了」的。
+        #   ⇒ ① 先用**旧版包**重装（若有留存副本）；
+        #     ② 再试「不带 --volume」的默认安装；
+        #     ③ 都失败 ⇒ 明确报错（前端提示用户手动装），不再沉默。
+        "if [ \"$ok\" -ne 1 ]; then\n"
+        "  echo \"[$(date)] ★ 新版安装失败 ⇒ 启动回滚\" >> \"$LOG\"\n"
+        "  OLD=\"$(ls -1t \"$(dirname \"$FPK\")\"/fnstyle_*.fpk 2>/dev/null | grep -v \"$(basename \"$FPK\")\" | head -1)\"\n"
+        "  if [ -n \"$OLD\" ] && [ -s \"$OLD\" ]; then\n"
+        "    echo \"[$(date)] 回滚：尝试用旧版包重装 $OLD\" >> \"$LOG\"\n"
+        "    for v in \"$VOL\" 1 2 3 4; do\n"
+        "      [ -z \"$v\" ] && continue\n"
+        "      timeout 600 \"$CLI\" install-fpk \"$OLD\" --volume \"$v\" >> \"$LOG\" 2>&1\n"
+        "      if check_installed; then\n"
+        "        ok=1; echo \"[$(date)] 回滚成功（$OLD，卷 $v）\" >> \"$LOG\"; break\n"
+        "      fi\n"
+        "    done\n"
+        "  else\n"
+        "    echo \"[$(date)] 无旧版包可回滚，尝试默认安装\" >> \"$LOG\"\n"
+        "    timeout 600 \"$CLI\" install-fpk \"$FPK\" >> \"$LOG\" 2>&1\n"
+        "    if check_installed; then ok=1; fi\n"
+        "  fi\n"
+        "fi\n"
         "%s"  # restore（装好后把配置放回去）
         "if [ \"$ok\" -eq 1 ]; then\n"
         "  echo \"[$(date)] updater exit ok\" >> \"$LOG\"\n"
         "  echo ok > \"$RESULT\"\n"
+        "  exit 0\n"
         "else\n"
-        "  echo \"[$(date)] updater exit 失败：重试各卷后仍未安装成功\" >> \"$LOG\"\n"
-        "  echo \"error:自动安装失败（已尝试各存储卷，详见 $LOG）\" > \"$RESULT\"\n"
+        "  echo \"[$(date)] updater exit 失败：重试各卷 + 回滚后仍未安装成功\" >> \"$LOG\"\n"
+        "  echo \"error:自动安装失败且回滚失败，请到应用中心手动安装最新版本\" > \"$RESULT\"\n"
+        # ⚠️ 必须**非 0 退出**：否则调用方（前端/守护）看不出失败，
+        #    只能靠读 RESULT 文件；而 RESULT 之前写在 /tmp，卸载即失 ⇒ 彻底失联。
+        "  exit 1\n"
         "fi\n"
     ) % (fpk, log_path, version, result_path, backup, restore)
-    script_path = os.path.join(_UPDATE_DIR, "fnstyle_updater.sh")
     with open(script_path, "w") as f:
         f.write(script)
     os.chmod(script_path, 0o755)
@@ -599,7 +822,25 @@ def _launch_detached_installer(fpk, version):
 
 def _update_worker(url, version, sha256):
     try:
-        fpk = os.path.join(_UPDATE_DIR, "fnstyle_update_%s.fpk" % version)
+        # 🔴 v1.2.45：下载到**持久路径**（应用中心可见），不用 /tmp
+        #    （实机事故 2026-12-13：/tmp 的 fpk 上传给 appcenter 时是空文件
+        #     ⇒ 解包失败 ⇒ 卸载成功、安装失败 ⇒ 主应用消失）
+        try:
+            _upd_dir = _resolve_update_persist_dir()
+        except Exception:
+            _upd_dir = _UPDATE_DIR
+        fpk = os.path.join(_upd_dir, "fnstyle_update_%s.fpk" % version)
+
+        # 🔴 v1.2.45：**先留旧版包**（回滚料）
+        #    实机事故（2026-12-13 13:53）：新版装不上时，应用已经卸载了，
+        #    而 fnOS 安装后不保留原始 fpk ⇒ 没有旧版包就**救不回来**。
+        #    ⇒ 在卸载之前，从 appcenter 的 -tpk 残留里回收一份旧版包。
+        try:
+            _rb = _recover_fpk_from_tpk("fnstyle", _upd_dir)
+            if _rb:
+                _update_set(message="已备份旧版本安装包（用于失败回滚）…")
+        except Exception as e:
+            log("备份旧版包失败（忽略）：%r" % (e,))
         _update_set(phase="downloading", progress=0, version=version,
                     message="正在下载更新包…", error="")
         # 下载候选：原地址 + jsDelivr 多镜像互换 + gh 代理兜底
@@ -619,6 +860,27 @@ def _update_worker(url, version, sha256):
         cands.append("https://ghproxy.cc/" + url)
         _download_any(cands, fpk, lambda p: _update_set(progress=p))
         _update_set(phase="verifying", message="正在校验安装包…")
+        # 🔴 v1.2.45：**下载后必须校验文件真实完整**，否则宁可报错也别往下走。
+        #    （半截文件会让安装脚本在「已卸载」之后才发现装不上 ⇒ 应用消失。）
+        try:
+            _sz = os.path.getsize(fpk)
+        except Exception:
+            _sz = 0
+        if _sz < 100000:
+            raise RuntimeError("下载的安装包异常（仅 %d 字节），已中止（应用未卸载）" % _sz)
+        # gzip 完整性自检（tarfile 会报 BadGzipFile）
+        try:
+            import tarfile as _tf
+            with _tf.open(fpk, "r:gz") as _t:
+                _names = _t.getnames()
+            if not _names:
+                raise RuntimeError("安装包内容为空")
+            if "manifest" not in _names:
+                raise RuntimeError("安装包缺少 manifest")
+        except RuntimeError:
+            raise
+        except Exception as e:
+            raise RuntimeError("安装包不是有效的 fpk（%s），已中止（应用未卸载）" % e)
         if sha256:
             actual = _sha256_of(fpk)
             if actual.lower() != sha256.lower():
@@ -754,15 +1016,20 @@ class Handler(BaseHTTPRequestHandler):
             # 安装脚本的结果标记：脚本失败时状态不会自然离开 restarting
             # （服务没被重启），必须依据标记把 phase 改判为 error。
             if st.get("phase") == "restarting":
-                try:
-                    with open(os.path.join(_UPDATE_DIR, "fnstyle_update_result")) as f:
-                        r = f.read().strip()
-                    if r.startswith("error"):
-                        st["phase"] = "error"
-                        st["error"] = r.split("error:", 1)[1] or "安装脚本失败"
-                        st["message"] = "更新失败"
-                except Exception:
-                    pass
+                # 🔴 v1.2.45：结果标记改放**持久路径**（原来在 /tmp，
+                #    卸载时被清 ⇒ 事后连失败原因都查不到）。
+                #    ⇒ 同时兼容旧位置（老版本留下的标记）。
+                for _d in (_resolve_update_persist_dir(), _UPDATE_DIR):
+                    try:
+                        with open(os.path.join(_d, "fnstyle_update_result")) as f:
+                            r = f.read().strip()
+                        if r.startswith("error"):
+                            st["phase"] = "error"
+                            st["error"] = r.split("error:", 1)[1] or "安装脚本失败"
+                            st["message"] = "更新失败"
+                        break
+                    except Exception:
+                        continue
             self._send_json(200, st)
             return True
         if p == "/api/update/start" and self.command == "POST":
