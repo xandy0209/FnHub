@@ -88,9 +88,59 @@ log "index.cgi 内部模式退出码=$RC"
 # ---------------------------------------------------------------------------
 # 收尾校验：nginx 重建 www/ 是从 www.zip 恢复的。
 # 若 zip 写失败或内容不全，www/ 里的改动会在 nginx 重启后丢失。
-# 等 nginx 完成停启（实测约 2 秒），再校验一次，不一致就重写。
+#
+# 🔴🔴🔴 2026-12-13 实机取证：重建远比"2 秒"慢，且**必须复查三件套**。
+#
+#   ① 重建耗时实测（200ms 采样，容器挂载宿主 www/）：
+#      写 www/ ⇒ 触发 ngx_http_trim_recover ⇒ stop nginx
+#      ⇒ 从 www.zip 解压重建整个 www/（69MB zip，1404 个加密条目）
+#      ⇒ start nginx
+#      实测**从触发到重建完成需要 13 秒以上**（不是注释里写的 2 秒）。
+#      旧代码固定 `sleep 4` ⇒ 复查时重建**还没结束** ⇒ 复查到的是半成品。
+#
+#   ② 旧代码只复查 $LIST 里的**图片资源**，
+#      **完全没查 fnstyle-runtime.js / fnstyle-login.js / index.html**
+#      —— 而这三个恰恰是被重建覆盖掉的文件！
+#      实测症状：post_upgrade.log 报「生效 11 / 失败 0」（假绿），
+#      但 www/ 里 runtime.js=727(NOOP)、index.html=4817(裸标签、无指纹)，
+#      而 tow/ 与 www.zip 内**完全正确**（46047 / 4955 双指纹标签）。
+#      ⇒ 桌面端个性化（壁纸/音效/图标/任务栏）全废，只有登录页正常。
+#
+#   ⇒ 修复：等待改为**轮询到重建真正完成**，且复查范围补上三件套。
 # ---------------------------------------------------------------------------
-sleep 4
+
+# ---- ① 等待重建完成（轮询，替代固定 sleep 4）----
+# 判据：www/ 下三件套的**内容**与 zip 内一致 ⇒ 重建已落地。
+# 最长等 90 秒（实测 13 秒，留足余量）。
+wait_rebuild() {
+    local waited=0
+    local max_wait=90
+    while [ "$waited" -lt "$max_wait" ]; do
+        if rebuild_consistent; then
+            [ "$waited" -gt 0 ] && log "重建完成（等待 ${waited}s）"
+            return 0
+        fi
+        sleep 2
+        waited=$((waited + 2))
+    done
+    log "⚠ 等待重建完成超时（${max_wait}s），继续复查"
+    return 1
+}
+
+# www/ 三件套内容是否与 zip 内一致
+rebuild_consistent() {
+    local z="$FNSTYLE_ZIP"
+    local w="$FNSTYLE_WWW"
+    [ -f "$z" ] || return 1
+    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+        [ -f "$w/$rel" ] || return 1
+        unzip -p "$z" "$rel" 2>/dev/null | cmp -s - "$w/$rel" 2>/dev/null || return 1
+    done
+    return 0
+}
+
+wait_rebuild
+
 LIST="${FNSTYLE_LIST:-}"
 DATA_DIR="${FNSTYLE_DATA_DIR:-}"
 UPLOAD="${FNSTYLE_UPLOAD:-}"
@@ -137,6 +187,60 @@ if [ "$fixed" -eq 0 ]; then
     log "✅ 校验通过：nginx 重建后内容一致"
 else
     log "已修正 $fixed 个文件"
+fi
+
+# ---------------------------------------------------------------------------
+# 🔴🔴🔴 三件套专项复查（2026-12-13 新增）
+#
+# 背景：上面那个循环只遍历 $LIST（图片资源），
+#   **完全没检查 fnstyle-runtime.js / fnstyle-login.js / index.html**
+#   —— 而这三个恰恰是「升级后除了登录页外个性化全废」时被覆盖掉的文件。
+#
+#   实机症状（2026-12-13 18:33 一轮完整升级）：
+#     post_upgrade.log 报「生效 11 / 跳过 0 / 失败 0」（假绿）
+#     www/fnstyle-runtime.js = 727 字节（NOOP 占位符）
+#     www/index.html         = 4817 字节（只有裸 login 标签、无指纹）
+#     而 tow/ 与 www.zip 内**完全正确**（46047 / 4955 双指纹标签）
+#   ⇒ 说明：zip 是对的，tow 是对的，**只有 www/ 被 nginx 的重建覆盖了**。
+#
+#   ⇒ 这里从 **zip（唯一还原源）** 取真内容，比对 www/，不一致就重写。
+# ---------------------------------------------------------------------------
+RUNTIME_DIR="${FNSTYLE_UI_DIR:-/var/apps/fnstyle/target/ui}"
+ZIP_FILE="${FNSTYLE_ZIP:-/usr/trim/share/.restore/www.zip}"
+WWW_DIR2="${FNSTYLE_WWW:-/usr/trim/www}"
+
+if [ -f "$ZIP_FILE" ] && [ -d "$WWW_DIR2" ]; then
+    log "复查三件套（runtime.js / login.js / index.html）…"
+    triple_fixed=0
+    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+        # 从 zip 取真内容（zip 是唯一还原源）
+        tmpf="/tmp/.fnstyle_chk.$$.${rel}"
+        if ! unzip -p "$ZIP_FILE" "$rel" > "$tmpf" 2>/dev/null; then
+            rm -f "$tmpf" 2>/dev/null
+            continue
+        fi
+        if [ ! -s "$tmpf" ]; then
+            rm -f "$tmpf" 2>/dev/null
+            continue
+        fi
+        if ! cmp -s "$tmpf" "$WWW_DIR2/$rel" 2>/dev/null; then
+            log "⚠ 三件套重建后不一致，重写：$rel"
+            cp -f "$tmpf" "$WWW_DIR2/$rel" 2>/dev/null
+            chmod 644 "$WWW_DIR2/$rel" 2>/dev/null
+            triple_fixed=$((triple_fixed + 1))
+        fi
+        rm -f "$tmpf" 2>/dev/null
+    done
+    if [ "$triple_fixed" -eq 0 ]; then
+        log "✅ 三件套校验通过：与 www.zip 一致"
+    else
+        log "已修正三件套 $triple_fixed 个文件"
+        # ⚠ 重写 www/ 会**再次触发** nginx 重建 ⇒ 必须再等一次，
+        #   否则这次重写也会被随后的重建覆盖掉。
+        wait_rebuild
+    fi
+else
+    log "（跳过三件套复查：www.zip 或 www/ 不存在）"
 fi
 
 # ---------------------------------------------------------------------------

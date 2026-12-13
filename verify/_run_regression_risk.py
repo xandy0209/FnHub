@@ -65,6 +65,9 @@ L1 = [
     #   （指纹降级覆盖带 ?v= 标签 / 裸标签重复插入 /
     #    --verify-only 覆盖还原统计 / 68MB .restoring 备份残留）
     "probe_fingerprint_fallback",
+    # v1.2.49 新增：nginx 异步重建用**旧快照覆盖 www/** 的竞态
+    #   （这才是「升级后除了登录页外个性化全废」的真正机制）
+    "probe_rebuild_overwrite_race",
 ]
 
 L2 = [

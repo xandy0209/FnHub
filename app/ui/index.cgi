@@ -1673,6 +1673,139 @@ deploy_runtime() {
     return 0
 }
 
+# ---------------------------------------------------------------------------
+# 🔴🔴🔴 三件套复查与修复（2026-12-13 新增）
+#
+# ★ 为什么必须有这一步（实机取证，非猜测）
+# ------------------------------------------
+# fnOS 的 ngx_http_trim_recover 用 inotify 监控 /usr/trim/www/：
+#   任何文件被改动 ⇒ stop nginx ⇒ **从 www.zip 重建整个 www/** ⇒ start nginx。
+#
+# 实测（200ms 高频采样，容器挂载宿主 www/）：
+#   **重建耗时 13 秒以上**（不是注释里写的 2 秒）——
+#   69MB 的 zip + 1404 个加密条目要逐个解压。
+#
+# ★ 竞态（这就是「升级后除了登录页外个性化全废」的真正机制）
+# -------------------------------------------------------
+#   T+0s   apply_style_overrides 写 www/  ⇒ 触发**重建 R1**
+#   T+1s   apply_index_html      写 zip+tow+www  ⇒ 触发**重建 R2**
+#   T+3s   deploy_runtime        写 zip+tow+www  ⇒ 触发**重建 R3**
+#   T+13s  R1 解压完成 ⇒ **用 T+0s 时刻的旧 zip 快照覆盖整个 www/**
+#          ⇒ 18:33:04/05 我们写进去的正确内容被覆盖成旧值！
+#
+#   实测症状（2026-12-13 18:33 一轮完整实机升级）：
+#     post_upgrade.log 报「生效 11 / 跳过 0 / 失败 0」（**假绿**）
+#     www/fnstyle-runtime.js = 727 字节（NOOP 占位符）
+#     www/index.html         = 4817 字节（只有裸 login 标签、无指纹）
+#     而 tow/ 与 www.zip 内**完全正确**（46047 / 4955 双指纹标签）
+#   ⇒ zip 是对的、tow 是对的，**只有 www/ 被 nginx 的重建覆盖了**。
+#
+#   为什么只有登录页还正常？
+#     fnstyle-login.js 由 apply_style_overrides 单独部署到 www/ 根目录，
+#     它的 20649 字节内容**恰好是 R1 快照里也有的**（登录页脚本更早被部署）；
+#     而 fnstyle-runtime.js 的 46047 字节真内容只有最新 zip 里才有
+#     （R1 的旧快照里它是 727 的 NOOP）。
+#
+# ★ 旧代码为什么没兜住
+# ------------------
+#   · apply_worker.sh 的收尾复查只遍历 $LIST（**图片资源**），
+#     **完全没查 runtime.js / login.js / index.html**；
+#   · 而且它固定 `sleep 4` 就开始查 —— 而重建要 13 秒 ⇒ 查的是半成品；
+#   · 升级自动下发路径（post_upgrade.sh）**根本不走 apply_worker.sh**，
+#     结尾只有一句 `sleep 3; log "已触发并完成复查"` —— **没有任何实际校验**。
+#
+# ★ 本函数做什么
+# --------------
+#   ① 等重建真正完成（轮询 www/ 三件套内容是否与 zip 一致，最长 90s）；
+#   ② 不一致 ⇒ 从 zip（唯一还原源）取真内容重写 www/；
+#   ③ 重写会再次触发重建 ⇒ 再等一次；
+#   ④ 把结果写进 debug.log，并**计入 failed**（不再假绿）。
+#
+#   放在 index.cgi 内部模式的收尾处 ⇒ 手动 apply 与升级自动下发**两条路径都覆盖**。
+# ---------------------------------------------------------------------------
+
+# www/ 三件套内容是否与 zip 内一致（zip 是唯一还原源）
+triple_matches_zip() {
+    local z="$RESTORE_ZIP"
+    local w="$SYS_WWW"
+    local rel
+    [ -f "$z" ] || return 1
+    [ -d "$w" ] || return 1
+    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+        [ -f "$w/$rel" ] || return 1
+        unzip -p "$z" "$rel" 2>/dev/null | cmp -s - "$w/$rel" 2>/dev/null || return 1
+    done
+    return 0
+}
+
+# 等重建完成（轮询，替代固定 sleep）
+wait_rebuild_done() {
+    local waited=0
+    local max_wait=90
+    while [ "$waited" -lt "$max_wait" ]; do
+        if triple_matches_zip; then
+            [ "$waited" -gt 0 ] && log_debug "三件套复查：重建完成（等待 ${waited}s）"
+            return 0
+        fi
+        sleep 2
+        waited=$((waited + 2))
+    done
+    return 1
+}
+
+# 从 zip 取真内容重写 www/ 三件套；返回被修正的个数
+repair_triple_from_zip() {
+    local w="$SYS_WWW"
+    local rel tmpf
+    local fixed=0
+    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+        tmpf="/tmp/.fnstyle_chk.$$.${rel}"
+        unzip -p "$RESTORE_ZIP" "$rel" > "$tmpf" 2>/dev/null || {
+            rm -f "$tmpf" 2>/dev/null; continue; }
+        [ -s "$tmpf" ] || { rm -f "$tmpf" 2>/dev/null; continue; }
+        if ! cmp -s "$tmpf" "$w/$rel" 2>/dev/null; then
+            cp -f "$tmpf" "$w/$rel" 2>/dev/null && {
+                chmod 644 "$w/$rel" 2>/dev/null
+                fixed=$((fixed + 1))
+            }
+        fi
+        rm -f "$tmpf" 2>/dev/null
+    done
+    printf '%s' "$fixed"
+}
+
+# 入口：等重建 → 比对 → 修正 → 再等一次
+# 返回 0 = 一致（或已修正成功）；1 = 仍不一致（⇒ 计入 failed）
+verify_and_repair_triple() {
+    local w="$SYS_WWW"
+    local fixed
+    [ -f "$RESTORE_ZIP" ] || { log_debug "三件套复查：www.zip 不存在，跳过"; return 0; }
+    [ -d "$w" ] || { log_debug "三件套复查：www/ 不存在，跳过"; return 0; }
+
+    if ! wait_rebuild_done; then
+        log_debug "三件套复查：等待重建完成超时（90s），开始强制修正"
+    fi
+
+    if triple_matches_zip; then
+        log_debug "三件套复查：✓ www/ 三件套与 www.zip 一致"
+        return 0
+    fi
+
+    log_debug "三件套复查：www/ 三件套与 www.zip 不一致（被 nginx 重建覆盖），强制修正"
+    fixed="$(repair_triple_from_zip)"
+    if [ "$fixed" -gt 0 ]; then
+        log_debug "三件套复查：已修正 $fixed 个文件，等待二次重建"
+        wait_rebuild_done
+    fi
+
+    if triple_matches_zip; then
+        log_debug "三件套复查：✓ 修正后一致"
+        return 0
+    fi
+    log_debug "三件套复查：✗ 修正后仍不一致（www.zip 内容本身可能不完整）"
+    return 1
+}
+
 # 执行完整应用流程
 # 参数: <是否输出明细>
 #
@@ -2495,6 +2628,19 @@ PY
         #   内部模式不输出 HTTP 响应（响应由外层已发完）。
         if [ "${FNSTYLE_INTERNAL:-0}" = "1" ]; then
             apply_to_system 1
+            # 🔴🔴🔴 2026-12-13：等 nginx 重建完成后复查三件套。
+            #   这是「升级后除了登录页外个性化全废」的**最后一道防线** ——
+            #   nginx 的重建是异步的（实测 13 秒以上），
+            #   会用重建开始那一刻的旧 zip 快照**覆盖**我们刚写进 www/ 的内容。
+            #   实测症状：日志报「生效 11 / 失败 0」（假绿），
+            #   而 www/runtime.js 变回 727(NOOP)、index.html 变回无指纹的裸标签。
+            #   ⚠️ 放在这里 ⇒ 手动 apply 与升级自动下发**两条路径都覆盖**。
+            if verify_and_repair_triple; then
+                log_debug "三件套复查：通过"
+            else
+                log_debug "三件套复查：✗ 最终状态仍不一致（计入失败）"
+                FAILED_COUNT="$(( ${FAILED_COUNT:-0} + 1 ))"
+            fi
             log_debug "内部模式完成：生效 $APPLIED_COUNT / 跳过 $SKIPPED_COUNT / 失败 $FAILED_COUNT"
             # 🔴🔴 v1.2.41：把结果**打到 stdout**（不是只进 debug.log）。
             #   post_upgrade.sh 的后台体靠这一行判定「下发是否成功」⇒
