@@ -313,4 +313,38 @@ if [ -x "${CMD_DIR}/repair_shells.sh" ]; then
     bash "${CMD_DIR}/repair_shells.sh" || true
 fi
 
+# ---- ★ v1.2.41：安装后兜底「重新下发个性化设置」 ----
+# 🔴🔴🔴 老板 2026-12-13 实机反馈：「配置好了，软件一个更新又自动恢复了」
+#
+#   根因链（已定位并修复，见 cmd/post_upgrade.sh）：
+#     ① fnOS 升级 = 先 uninstall（把系统样式还原成原生）→ 再 install
+#     ② 升级后样式本应由 post_upgrade.sh 自动下发回去
+#     ③ 但 post_upgrade.sh 只在 **upgrade_callback** 里被调用
+#        ⇒ 若某条更新路径**只走 install 不走 upgrade**（或 upgrade 回调未触发），
+#           自动下发就完全没跑 ⇒ 样式停在原生状态 ⇒ 用户看到「又自动恢复了」
+#     ④ 且 post_upgrade.sh 旧版调用 CGI 时**没传 REQUEST_URI**
+#        ⇒ 路由落进首页分支 ⇒ apply_to_system 从不执行（已一并修复）
+#
+#   ⇒ 这里加一道**兜底**：只要数据目录里已有用户配置（= 之前装过），
+#     就异步派发一次自动下发，覆盖「只走 install」的更新路径。
+#
+# ⚠️ 判据说明：
+#   · 有 fnstyle.json ⇒ 之前装过 ⇒ 本次是升级/重装 ⇒ 该下发
+#   · 没有           ⇒ 首次安装 ⇒ 用户还没配过，下发的是出厂默认（无害），
+#                      但为避免与首次安装的「不改动系统」预期冲突，这里**跳过**。
+# ⚠️ 必须**异步派发**（绝不同步跑）：apply 要写 /usr/trim/www/，
+#    同步写会触发 nginx 停启重建 ⇒ 切断 appcenter 的安装请求（铁律①）。
+if [ -f "${DATA_DIR}/fnstyle.json" ]; then
+    log "检测到已有个性化配置 ⇒ 派发升级后自动下发（兜底 upgrade_callback 未触发的路径）"
+    if [ -x "${CMD_DIR}/post_upgrade.sh" ]; then
+        # post_upgrade.sh 自身只派发不执行 ⇒ 这里调用是安全的（毫秒级返回）
+        bash "${CMD_DIR}/post_upgrade.sh" || \
+            log "提示：post_upgrade.sh 派发返回异常（不阻断安装）"
+    else
+        log "提示：缺少 post_upgrade.sh，跳过自动下发"
+    fi
+else
+    log "首次安装（无历史个性化配置），跳过升级后自动下发"
+fi
+
 exit 0

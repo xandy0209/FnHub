@@ -1,11 +1,11 @@
 {
-  "version": "1.2.40",
-  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.40/fnstyle_1.2.40_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.40/fnstyle_1.2.40_all.fpk",
-  "changelog": "1.2.40：新增「系统工具 → Fn在线影视插件」卡片（一键安装 / 一键升级 / 版本监测）。① 【新功能】系统工具标签页新增「Fn在线影视插件」卡片：后端新增 app/ui/fnm_plugin.py，从 GitHub（xandy0209/fnm-lite）Releases 自动监测最新版本，一键下载 fpk → 校验 SHA256 → 调 NAS 本机 appcenter-cli 安装；监测到新版本后卡片出现「一键升级」按钮。② 【★★ 安装通道·实机取证】只走 NAS 本机 appcenter-cli（/usr/trim/bin/appcenter-cli，v1.0.3）：fnos-cli app install-fpk（Web API 通道）已整条损坏（code:10030/10900），与包无关。③ 【★★ 向导参数必须 dotenv】appcenter-cli 的 -e/--env 语义是「安装向导的输入字段」，fnOS 向导字段在服务端是**环境变量名** ⇒ 必须写 dotenv（wizard_agree_terms=agree）；JSON 形态（各种写法全试过）一律报 \"Something wrong with environment variables\"。④ 【★ 退出码不可信】appcenter-cli 失败时退出码仍是 0 ⇒ 成功判定必须是「退出码==0」+「输出文本无失败标记」+「独立校验 appcenter 侧真的有它」三条件同时成立。⑤ 【★ 升级路径】覆盖安装被拒（code 10236）⇒ 升级必须先 stop → uninstall → install；卸载会**重置桌面布局** ⇒ 升级前后用 psql 快照/回填 trim_sac.entry。⑥ 【★ 依赖】manifest 声明 install_dep_apps=trim.media（官方飞牛影视）⇒ 安装前探测其是否已装且在运行，未就绪时给出明确提示并**不显示**安装按钮。⑦ 【★ 查不到 ≠ 未安装】后端用 queryable 字段区分「查不到」（CLI 缺失/命令失败）与「未安装」⇒ 前端在「查不到」时显示「无法确认」且**隐藏**安装/升级按钮，避免用户重复安装。⑧ 【表格式解析】appcenter-cli list 输出是表格文本不是 JSON ⇒ 按列切分后**精确比对首列**（避免 fnstyle-dk-openlist 误命中 fnm-lite）。⑨ 【路由护栏】新增 /api/fnm/status|install|upgrade 三条路由，承接 v1.2.39 护栏：路径归一（裸路径/CGI 前缀/网关前缀/尾斜杠）全部走 Python 本地路由，**零 CGI fork**；新增 verify/probe_fnm_route_fork.py（12 项路由断言 + AST 静态扫描 3 个 handler 返回真值）与 verify/probe_fnm_card_ui.py（5 种后端状态 × 23 项浏览器渲染断言）。",
-  "sha256": "4c58a1f57ea466cfe0d9cab577254fbab04719a34657e5e491abcbf42abf2c54",
-  "md5": "38242bd224fd4e55a1c8e093105c0b2c",
-  "size": 1747347,
-  "releaseDate": "2026-12-12T15:51:31Z",
-  "publishedAt": "2026-12-12T15:51:31Z"
+  "version": "1.2.41",
+  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.41/fnstyle_1.2.41_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.41/fnstyle_1.2.41_all.fpk",
+  "changelog": "1.2.41：修「软件更新后个性化配置又自动恢复默认」（老板 2026-12-13 实机反馈：配置好了，软件一更新又自动恢复）。① 【★★★ 根因·精确坐实】cmd/post_upgrade.sh 的后台体调 index.cgi 时只传了 REQUEST_METHOD / QUERY_STRING / CONTENT_LENGTH，**唯独没传 REQUEST_URI**；而 index.cgi 的路由靠 REQUEST_URI 定位分支（URI=\"${REQUEST_URI:-/}\" → REL=\"$URI\" → case \"$REL\" in ... /api/apply)）⇒ URI 落到默认的 \"/\" ⇒ 路由进**首页分支** ⇒ 输出 \"fnstyle: UI not found\" ⇒ **apply_to_system 从来没被执行过** ⇒ 升级后样式一直是原生的。⚠️ 该缺陷极难肉眼发现：CGI 退出码是 0、升级流程本身\"成功\"、post_upgrade.sh 只写日志不看返回。② 【根因修复】后台体显式传 REQUEST_URI=/api/apply（并附 PATH_INFO 兼容不同 CGI 解析口径）。③ 【★ 第二处缺陷·竞态】卸载回调排程的延迟还原（restore_deferred.sh，delay 默认 12s）与下发时机（sleep 6s + 等服务最多 30s ⇒ T+6~T+36）**存在竞态** ⇒ 若下发发生在 T+12s 之后，还原会把刚下发的样式**又擦回原生** ⇒ 下发前改为等待还原完成（判据：restore_pending 标记文件 + 还原进程存活，两个都满足才算结束）。④ 【★ 第三处缺陷】旧版在「网关 socket 未就绪」时直接 exit 0 跳过下发 —— 但样式下发走的是直接执行 index.cgi 的内部模式，**压根不需要 socket**（socket 只服务网关短地址）⇒ 降级为告警并继续下发。⑤ 【★ 兜底】install_callback 新增「数据目录已有 fnstyle.json ⇒ 之前装过 ⇒ 派发一次自动下发」⇒ 覆盖「只走 install 不走 upgrade」的更新路径（首次安装无历史配置则跳过）。⑥ 【可靠性】下发加重试（最多 3 次，间隔 8s）+ 成功标记判定（index.cgi 内部模式新打印 FNSTYLE_APPLY_RESULT 生效/跳过/失败计数；「无 root 权限」「路由未命中」属不可重试错误 ⇒ 直接停止并给出明确诊断，不再白等）。⑦ 【★ 探针】新增 verify/probe_post_upgrade_apply.py（16 项断言）：复用首次应用探针的沙箱模式，A 组刻意模拟旧版调用（不传 REQUEST_URI）⇒ 资源 0/5 落地；B 组模拟修复后调用 ⇒ 资源 5/5 三处同改且生效计数 11 ⇒ **双向证明 REQUEST_URI 就是根因**；C 组静态断言源码契约（只认真赋值行、不被注释骗过）。四向变异测试已验证：删掉 REQUEST_URI 赋值 / 删掉 FNSTYLE_APPLY_RESULT 输出 都会被探针抓住（无假绿）。⑧ 【幂等实测】连续两次下发均为「生效 11 / 跳过 0 / 失败 0」且资源一致 ⇒ upgrade_callback 与 install_callback 双触发不会冲突。",
+  "sha256": "f515df6e62c4cc87d4ee2217baa29ebec3052e6fdaaccd8c87b5d2c6298282a1",
+  "md5": "28a892f8f202ddfbd6ac689ef37a4b31",
+  "size": 1750362,
+  "releaseDate": "2026-12-13T03:27:43Z",
+  "publishedAt": "2026-12-13T03:27:43Z"
 }

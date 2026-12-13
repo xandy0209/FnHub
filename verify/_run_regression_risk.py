@@ -41,6 +41,8 @@ L1 = [
     # v1.2.40 新增：Fn在线影视插件卡片（路由分派 + 前端渲染）
     "probe_fnm_route_fork",
     "probe_fnm_card_ui",
+    # v1.2.41 新增：升级后个性化配置自动下发（REQUEST_URI 根因）
+    "probe_post_upgrade_apply",
 ]
 
 L2 = [

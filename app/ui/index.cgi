@@ -2298,6 +2298,15 @@ PY
         if [ "${FNSTYLE_INTERNAL:-0}" = "1" ]; then
             apply_to_system 1
             log_debug "内部模式完成：生效 $APPLIED_COUNT / 跳过 $SKIPPED_COUNT / 失败 $FAILED_COUNT"
+            # 🔴🔴 v1.2.41：把结果**打到 stdout**（不是只进 debug.log）。
+            #   post_upgrade.sh 的后台体靠这一行判定「下发是否成功」⇒
+            #   缺了它，重试逻辑看不到任何成功标记 ⇒ 永远重试到耗尽。
+            #   ⚠️ 只在「自动下发」场景打印（FNSTYLE_APPLY_INTERNAL=1），
+            #      避免污染 apply_worker.sh 的正常输出。
+            if [ "${FNSTYLE_APPLY_INTERNAL:-0}" = "1" ]; then
+                printf 'FNSTYLE_APPLY_RESULT 生效 %s / 跳过 %s / 失败 %s\n' \
+                    "${APPLIED_COUNT:-0}" "${SKIPPED_COUNT:-0}" "${FAILED_COUNT:-0}"
+            fi
             exit 0
         fi
 

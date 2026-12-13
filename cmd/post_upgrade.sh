@@ -192,6 +192,16 @@ fi
 # 机制：调 index.cgi 的 /api/apply，用 **FNSTYLE_INTERNAL=1** 内部模式
 #   —— 该模式**同步**执行 apply_to_system 且**不输出 HTTP 响应**，
 #   正是「没有浏览器在场」时该用的路径。
+#
+# 🔴🔴🔴🔴 v1.2.41 根因修复：必须显式传 REQUEST_URI=/api/apply
+#   index.cgi 的路由靠 REQUEST_URI 定位分支：
+#       URI="${REQUEST_URI:-/}"   →   REL="$URI"   →   case "$REL" in ... /api/apply)
+#   ⚠️ 旧版后台体只传了 REQUEST_METHOD/QUERY_STRING/CONTENT_LENGTH 等
+#      **唯独没传 REQUEST_URI** ⇒ URI 落到默认的 "/" ⇒ REL="/" ⇒
+#      路由进**首页分支**，输出 "fnstyle: UI not found" ⇒
+#      **apply_to_system 从来没被执行过** ⇒ 升级后样式一直是原生的
+#      （老板 2026-12-13 实机反馈：「配置好了，软件一更新又自动恢复了」）。
+#   ⇒ 现在显式传 REQUEST_URI（并附 PATH_INFO 兼容不同 CGI 解析口径）。
 if [ "${FNSTYLE_AUTO_APPLY:-1}" != "1" ]; then
     log "升级后自动下发已关闭，跳过样式下发"
     log "========== 升级后自动收尾结束 =========="
@@ -203,6 +213,51 @@ if [ ! -f "$CGI" ]; then
     log "下发样式：找不到 index.cgi，跳过"
     log "========== 升级后自动收尾结束 =========="
     exit 0
+fi
+
+# 🔴🔴 v1.2.41：先等**卸载排程的延迟还原**跑完，再下发样式（消除竞态）
+#
+#   时序（实测推导）：
+#     T+0    卸载回调排程延迟还原（restore_deferred.sh，delay 默认 12s）
+#     T+6    本后台体开始（sleep FNSTYLE_PU_DELAY）
+#     T+6~36 等服务就绪（最多 30s）→ 下发样式
+#   ⚠️ 若下发发生在 T+12s **之后**，卸载排程的还原就会在**之后**执行，
+#      把刚下发的样式**又擦回原生** ⇒ 表现还是「升级后样式没了」。
+#   ⇒ 下发前必须确认还原已完成。
+#
+#   判据（两个都要，因为任一都可能漏判）：
+#     ① restore_pending 标记文件：uninstall_callback 排程时创建，
+#        restore_deferred.sh 跑完清除 ⇒ 标记在 = 还原还没结束（最权威）。
+#     ② 还原进程存活：pgrep 找 restore_deferred / restore_now。
+#     两个都满足「不存在」⇒ 认为还原已结束。
+#   ⚠️ 首次安装压根没排程还原 ⇒ 两个判据都不存在 ⇒ 立即通过 ✓
+WAIT_RESTORE="${FNSTYLE_WAIT_RESTORE:-40}"
+GUARD_DIR2="/usr/trim/share/.restore/fnstyle-guard"
+PENDING="${GUARD_DIR2}/restore_pending"
+log "下发样式：等待卸载的延迟还原完成（最多 ${WAIT_RESTORE}s）"
+rw=0
+while [ "$rw" -lt "$WAIT_RESTORE" ]; do
+    has_pending=0
+    [ -f "$PENDING" ] && has_pending=1
+    has_proc=0
+    if command -v pgrep >/dev/null 2>&1; then
+        pgrep -f "restore_deferred|restore_now" >/dev/null 2>&1 && has_proc=1
+    elif command -v ps >/dev/null 2>&1; then
+        # pgrep 缺失时的兜底（精简系统可能没有 procps 的 pgrep）
+        ps -ef 2>/dev/null | grep -E "restore_deferred|restore_now" | \
+            grep -v grep >/dev/null 2>&1 && has_proc=1
+    fi
+    if [ "$has_pending" -eq 0 ] && [ "$has_proc" -eq 0 ]; then
+        # 再等一小会儿，确保它的收尾写入（www.zip 重建）落盘
+        sleep 3
+        log "下发样式：延迟还原已结束（等待 ${rw}s）"
+        break
+    fi
+    sleep 1
+    rw=$((rw + 1))
+done
+if [ "$rw" -ge "$WAIT_RESTORE" ]; then
+    log "下发样式：等待延迟还原超时（${WAIT_RESTORE}s），仍继续下发（后发覆盖前发）"
 fi
 
 # 确保服务在跑
@@ -219,22 +274,75 @@ while [ "$waited" -lt 30 ]; do
     waited=$((waited + 1))
 done
 if [ ! -S "${FNSTYLE_APP_ROOT}/fnstyle.sock" ]; then
-    log "下发样式：等待服务就绪超时（30s），跳过"
-    log "========== 升级后自动收尾结束 =========="
-    exit 0
+    # 🔴🔴 v1.2.41：**不再因此跳过下发**（旧版在这里直接 exit 0）
+    #   样式下发走的是「直接执行 index.cgi 的内部模式」⇒ **压根不需要 socket**。
+    #   socket 只服务于网关短地址 /app/fnstyle（另一条路）。
+    #   ⚠️ 旧逻辑把「socket 没起来」当成「不能下发」⇒ 在 socket 迟迟不建的
+    #      机器上，升级后样式**永远**下发不了 —— 而这正是最该下发的场景。
+    #   ⇒ 降级为告警，继续下发。
+    log "下发样式：网关 socket 未就绪（${waited}s），但样式下发不依赖它，继续"
+else
+    log "下发样式：服务已就绪（等待 ${waited}s）"
 fi
-log "下发样式：服务已就绪（等待 ${waited}s）"
 
 # 🔴 内部模式：同步写 www/ 且不输出 HTTP 响应。
 #   本进程已是独立后台进程 ⇒ 写 www/ 不会切断任何在途连接。
-FNSTYLE_INTERNAL=1 \
-REQUEST_METHOD=POST \
-QUERY_STRING="" \
-CONTENT_LENGTH=0 \
-FNSTYLE_DATA_DIR="${FNSTYLE_DATA_DIR:-}" \
-FNSTYLE_UI_DIR="${FNSTYLE_UI_DIR:-}" \
-SCRIPT_NAME="/index.cgi" \
-    bash "$CGI" >> "$LOG" 2>&1 || log "提示：内部模式 apply 返回异常（不阻断升级）"
+#
+# 🔴🔴🔴 v1.2.41 根因修复：REQUEST_URI 必须显式给 /api/apply
+#   （index.cgi 靠它定位分支；缺了会落进首页分支 ⇒ apply_to_system 从不执行）
+#   ⚠️ PATH_INFO 一并给上：不同 CGI 解析口径下兼容。
+#
+# ⚠️ 另加 FNSTYLE_APPLY_INTERNAL=1：让 index.cgi 能识别「这是自动下发」
+#    ⇒ 输出更明确的下发结果（生效/跳过/失败计数），便于事后核对。
+run_apply() {
+    FNSTYLE_INTERNAL=1 \
+    FNSTYLE_APPLY_INTERNAL=1 \
+    REQUEST_URI="/api/apply" \
+    PATH_INFO="/api/apply" \
+    REQUEST_METHOD=POST \
+    QUERY_STRING="" \
+    CONTENT_LENGTH=0 \
+    FNSTYLE_DATA_DIR="${FNSTYLE_DATA_DIR:-}" \
+    FNSTYLE_UI_DIR="${FNSTYLE_UI_DIR:-}" \
+    SCRIPT_NAME="/index.cgi" \
+        bash "$CGI" 2>&1
+}
+
+# ★ 重试：下发可能因「服务刚起/系统盘繁忙」而失败 ⇒ 最多试 3 次。
+#   ⚠️ 不能因为一次失败就放弃 —— 这是用户唯一一次「不用手动点」的机会。
+attempt=1
+max_attempt=3
+APPLY_OUT=""
+while [ "$attempt" -le "$max_attempt" ]; do
+    log "下发样式：第 ${attempt}/${max_attempt} 次尝试"
+    APPLY_OUT="$(run_apply)"
+    printf '%s\n' "$APPLY_OUT" >> "$LOG" 2>/dev/null || true
+    # 成功判定：出现「生效 N」计数，或出现「✓」标记。
+    # ⚠️ 不看退出码（apply_to_system 内部各步都是容错的，退出码不可信）。
+    if printf '%s' "$APPLY_OUT" | grep -qE "生效[[:space:]]*[0-9]+|✓"; then
+        log "下发样式：第 ${attempt} 次成功"
+        break
+    fi
+    # 🔴 不可重试的错误直接停：权限不足 / 找不到 CGI / 配置不存在
+    #    ⇒ 重试再多次也不会成功，只是白等 3 轮。
+    if printf '%s' "$APPLY_OUT" | grep -q "未获得 root 权限"; then
+        log "下发样式：❌ 当前进程无 root 权限，无法写入系统目录（重试无意义，停止）"
+        break
+    fi
+    if printf '%s' "$APPLY_OUT" | grep -q "UI not found"; then
+        log "下发样式：❌ 路由未命中 /api/apply（REQUEST_URI 未生效，停止重试）"
+        break
+    fi
+    log "下发样式：第 ${attempt} 次未见成功标记，稍后重试"
+    attempt=$((attempt + 1))
+    [ "$attempt" -le "$max_attempt" ] && sleep 8
+done
+
+if [ "$attempt" -gt "$max_attempt" ]; then
+    log "下发样式：⚠️ ${max_attempt} 次尝试均未见成功标记（详见上方输出）"
+else
+    log "下发样式：完成"
+fi
 
 sleep 3
 log "下发样式：已触发并完成复查"
