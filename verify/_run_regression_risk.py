@@ -68,6 +68,13 @@ L1 = [
     # v1.2.49 新增：nginx 异步重建用**旧快照覆盖 www/** 的竞态
     #   （这才是「升级后除了登录页外个性化全废」的真正机制）
     "probe_rebuild_overwrite_race",
+    # v1.2.50 新增：包内前后端版本号打架
+    #   （前端读 manifest 注入的版本、后端读自己的常量 ⇒ 两个版本号）
+    "probe_version_consistency",
+    # v1.2.52 新增：自动更新「下载到了 API 端点而不是安装包」
+    #   （GitHub Release API 顶层 url 字段污染 ⇒ 下载到 6435 字节 JSON
+    #    ⇒ 校验失败 ⇒ 界面反复回到「发现新版本」横幅）
+    "probe_update_url_source",
 ]
 
 L2 = [

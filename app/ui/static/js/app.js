@@ -1606,11 +1606,30 @@
   var UPDATE_IGNORE_KEY = 'fnstyle_ignored_version_v1';
   var AUTOCHECK_KEY = 'fnstyle_autocheck_update_v1';
   var AUTOINSTALL_KEY = 'fnstyle_autoinstall_update_v1';
+
+  /* ★★ v1.2.52：下载 URL 有效性判据（**与后端 fnstyle_server.py 同源同规则**）。
+   * 实机事故（2026-12-13 22:52）：GitHub Release API 的 JSON **顶层就有一个 url 字段**，
+   * 值是 API 端点自己（https://api.github.com/repos/.../releases/<数字>），
+   * 不是文件下载直链 ⇒ 老代码把它当下载地址 ⇒ 下载回来的是 6435 字节 JSON ⇒
+   * 校验失败 ⇒ 自动更新中止 ⇒ 界面反复回到「发现新版本」横幅。
+   * ★ 这里做**前端最后一道闸**：URL 不像文件直链就不给点「立即更新」，
+   *   避免再次出现「点了永远没反应」。 */
+  function isValidDownloadUrl(u) {
+    if (!u || typeof u !== 'string') return false;
+    var s = u.trim();
+    if (!s) return false;
+    /* API 端点 / JSON 接口，不是安装包直链 */
+    if (s.indexOf('api.github.com') !== -1) return false;
+    if (/\/releases\/[0-9]+\/?$/.test(s)) return false;
+    /* 必须是 http(s) */
+    if (s.indexOf('http://') !== 0 && s.indexOf('https://') !== 0) return false;
+    return true;
+  }
   /* 当前版本号：与 manifest 的 version 保持一致。
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.51';
+  var APP_VERSION = '1.2.52';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -1704,7 +1723,21 @@
      之后前端轮询 /api/update/status 显示进度。 */
   function startUpdate(r) {
     r = r || pendingUpdate;
-    if (!r || !r.downloadUrl || !r.latest) return;
+    if (!r || !r.latest) return;
+    // ★★ v1.2.52：URL 闸（与后端同源）。这里再挡一层是因为 startUpdate 还有
+    //   「立即更新按钮」「自动安装」两条旁路都能进来，缺 URL 就直接拒，
+    //   不能把空/错误 URL 递给后端（后端虽有闸，但会返回 400，前端此前又把错误吞了）。
+    if (!isValidDownloadUrl(r.downloadUrl)) {
+      var badMsg = '下载地址无效（未取到安装包直链），无法开始更新，请稍后重试';
+      var btn0 = $('#tbCheckUpdate');
+      var status0 = $('#tbUpdateStatus');
+      if (btn0) { btn0.className = 'btn sm'; btn0.textContent = '更新失败，点此重试'; btn0.dataset.available = '1'; }
+      if (status0) status0.textContent = badMsg;
+      var ubStatus0 = $('#ubStatus');
+      if (ubStatus0) ubStatus0.textContent = badMsg;
+      if (updatePollTimer) { clearInterval(updatePollTimer); updatePollTimer = null; }
+      return;
+    }
     pendingUpdate = r;
     if (updatePollTimer) clearInterval(updatePollTimer);
     // 先把顶栏切到「更新中」状态，避免空窗
@@ -1714,9 +1747,27 @@
       version: r.latest,
       sha256: r.sha256 || ''
     }     }).then(function (resp) {
-      if (!resp || resp.success === false) {
-        // 启动失败（典型：409 已有更新任务进行中）：任务可能仍在跑，转入进度轮询
+      if (!resp) {
         pollUpdate();
+        return;
+      }
+      if (resp.success === false) {
+        // 🔴🔴🔴 v1.2.52：区分「真错误」与「任务已在跑」，别把错误提示吞掉。
+        //   ★ 实机事故（2026-12-13 22:52）：后端返回 400（下载地址无效）时，
+        //     老代码一律当作「409 已有任务在跑」⇒ 转去轮询 /api/update/status
+        //     ⇒ 而服务端的 UPDATE_STATE 是 idle ⇒ 轮询立刻拿到 idle
+        //     ⇒ 前端既不显示错误、也不重试 ⇒ 老板看到的现象就是
+        //     「反复弹出『发现新版本 v1.2.51』，点了永远没反应」。
+        //   ⇒ 现在：**有明确错误就显示出来**（并把按钮变成「重试」），
+        //     只有「任务进行中」才转去轮询。
+        var msg = resp.error || '更新启动失败';
+        var btn = $('#tbCheckUpdate');
+        var status = $('#tbUpdateStatus');
+        if (btn) { btn.className = 'btn sm'; btn.textContent = '更新失败，点此重试'; btn.dataset.available = '1'; }
+        if (status) status.textContent = msg;
+        var ubStatus = $('#ubStatus');
+        if (ubStatus) ubStatus.textContent = msg;
+        if (updatePollTimer) { clearInterval(updatePollTimer); updatePollTimer = null; }
         return;
       }
       pollUpdate();
@@ -1743,7 +1794,7 @@
           var btn = $('#tbCheckUpdate');
           var status = $('#tbUpdateStatus');
           if (btn) { btn.className = 'btn sm'; btn.textContent = '更新失败，点此重试'; btn.dataset.available = '1'; }
-          if (status) status.textContent = (st.error || '更新失败') + '（详见 /tmp/fnstyle_update.log）';
+          if (status) status.textContent = (st.error || '更新失败') + '（详见应用数据目录下的 fnstyle_update.log）';
         }
         // done/idle：服务可能正在重启，稍后自动重新检查版本
         setTimeout(function () { checkForUpdate({ silent: true }); }, 4000);
@@ -1816,6 +1867,20 @@
         if (statusEl && !opts.silent) statusEl.textContent = '已是最新（已忽略 v' + r.latest + '）';
         hideUpdateBanner();
         setTopbarUpdate('ignored', r);
+        return r;
+      }
+      // ★★ v1.2.52：下载地址无效（空 / 指向 API 端点）⇒ 不弹「立即更新」横幅、
+      //   不给「立即更新」按钮、不触发自动安装（点了也是白点），
+      //   改为明确告知，避免再次出现「点了永远没反应」。
+      if (!isValidDownloadUrl(r.downloadUrl)) {
+        hideUpdateBanner();
+        var badMsg = '检测到新版本 v' + r.latest + '，但下载地址无效（未取到安装包直链），请稍后重试或手动下载';
+        if (statusEl) statusEl.textContent = badMsg;
+        setTopbarUpdate('error', null, badMsg);
+        var ubBad = $('#ubStatus');
+        if (ubBad) ubBad.textContent = badMsg;
+        pendingUpdate = null;
+        autoUpdateStartedFor = r.latest;   // 防止自动安装反复触发
         return r;
       }
       showUpdateBanner(r);

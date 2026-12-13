@@ -2186,16 +2186,53 @@ except Exception:
 if not isinstance(d, dict):
     sys.exit(1)
 ver = d.get('version') or d.get('tag_name') or ''
-# ★ 同时认 downloadUrl 与 url（version.json 两个字段都写同一地址，
-#   但外部自托管清单可能只给其中一个）。
-url = d.get('downloadUrl') or d.get('url') or ''
 date = d.get('releaseDate') or d.get('published_at') or ''
 note = d.get('changelog') or d.get('body') or ''
 sha = d.get('sha256') or ''
-if not url and isinstance(d.get('assets'), list):
-    for a in d['assets']:
+
+# 🔴🔴🔴 v1.2.52：**按清单形状分派取下载 URL**（这是本版修的头号 bug）
+#
+# ★ 实机事故（2026-12-13 22:52，老板反馈「下载完了就如图这样了 · 不能自动更新」）：
+#   NAS 上 server.log 明确记录：
+#     下载失败 https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597 : timed out
+#     下载失败 https://ghfast.top/…/releases/480461597 : HTTP 403
+#     自动更新失败: 下载的安装包异常（仅 6435 字节），已中止（应用未卸载）
+#   ★ 取回 NAS 上那个「安装包」一看 —— **6435 字节的 JSON**，
+#     内容是 GitHub Release API 的响应体：
+#       {"url":"https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597", …}
+#
+# ★★ 根因（不是网络问题，是**取错字段**）：
+#   GitHub Release API 的 JSON **顶层就有一个 `url` 字段**，
+#   它的值是 **API 端点自己**（releases/480461597），不是文件下载直链。
+#   而老代码的取值顺序是：
+#       url = d.get('downloadUrl') or d.get('url') or ''
+#       if not url and isinstance(d.get('assets'), list):   ← 永远进不去
+#           url = a.get('browser_download_url', '')
+#   ⇒ `downloadUrl` 是**我们 version.json 独有**的字段，Release API 没有
+#     ⇒ 落到 `d.get('url')` ⇒ 拿到 API 端点 ⇒ **assets 分支永远不执行**
+#     ⇒ 下载 API 端点得到 JSON（6435 字节）⇒ 校验失败 ⇒ 自动更新中止。
+#
+# ★ 为什么以前没炸：GitHub API 是**兜底源**（候选列表第 1 位，但只有
+#   raw/CDN 源都不可达时才轮到它）⇒ 平时走 version.json（有 downloadUrl）
+#   一直是对的 ⇒ **版本号取对了、URL 取错了**，属"静默错源"。
+#   v1.2.41「多源取最大版本号」把 GitHub API 提到第 1 位后，
+#   一旦它可达就会**稳定复现**。
+#
+# ⇒ 正解：**按形状分派**，而不是靠字段名撞运气。
+#   · 有 `assets` 列表 ⇒ 这是 **GitHub Release API 形状** ⇒ 只能从 assets 取
+#   · 否则 ⇒ 这是 **version.json 形状** ⇒ 取 downloadUrl / url
+url = ''
+assets = d.get('assets')
+if isinstance(assets, list) and assets:
+    # ── 形状 A：GitHub Release API ──
+    # ⚠️ 这个形状下**绝不能**看顶层 `url`（那是 API 端点自己）。
+    for a in assets:
+        if not isinstance(a, dict):
+            continue
         if str(a.get('name', '')).endswith('.fpk'):
-            url = a.get('browser_download_url', '')
+            # ★ 只认 browser_download_url（真正的文件直链）；
+            #   asset 的 `url` 也是 API 端点（releases/assets/<id>）⇒ 同样不能用。
+            url = a.get('browser_download_url', '') or ''
             # 🔴🔴🔴 v1.2.42：GitHub Release API 的 asset 带 **digest** 字段
             #   （形如 "sha256:abc123…"）⇒ 这是**唯一**能在不读 version.json
             #   的情况下拿到校验和的来源 ⇒ 不取就白白浪费一个高质量源。
@@ -2203,6 +2240,22 @@ if not url and isinstance(d.get('assets'), list):
             if _dg.lower().startswith('sha256:'):
                 sha = _dg.split(':', 1)[1].strip()
             break
+    # ⚠️ 找不到 .fpk asset ⇒ 留空（⇒ 上层判为该源不可用，顺延到下一个源）
+    #   绝不能退化成顶层 url（那是 API 端点）。
+else:
+    # ── 形状 B：version.json（我们自己的清单）──
+    # 同时认 downloadUrl 与 url（version.json 两个字段都写同一地址，
+    # 但外部自托管清单可能只给其中一个）。
+    url = d.get('downloadUrl') or d.get('url') or ''
+
+# ★★ v1.2.52 安全网：**下载 URL 必须是文件直链**，不能是 API 端点 / JSON 接口。
+#   判定：GitHub 的 API 端点一定带 /api.github.com/ 或 /releases/<纯数字>。
+#   命中 ⇒ 直接判定该源**不可用**（返回空 URL ⇒ 上层顺延到下一个源），
+#   而不是把一个「下载下来是 JSON」的地址交给下载器。
+if url and ('api.github.com' in url
+            or ('/releases/' in url and url.rstrip('/').split('/')[-1].isdigit())):
+    sys.stderr.write('[parse_remote] 拒绝 API 端点当下载地址: %s\n' % url)
+    url = ''
 # 逐字段 base64（utf-8）⇒ 换行 / TAB / 引号都安全
 for v in (ver, url, date, note, sha):
     sys.stdout.write(base64.b64encode(str(v).encode('utf-8')).decode('ascii') + "\n")
@@ -2235,9 +2288,19 @@ parse_manifest() {
   # 仅接受形如 x.y.z 的版本号；远程若返回错误页/非 JSON（如代理拦截页），
   # 此处直接否决，避免把垃圾值带进 ver_compare 触发算术错误。
   case "$R_VERSION" in
-    [0-9]*.[0-9]*.[0-9]*) return 0 ;;
+    [0-9]*.[0-9]*.[0-9]*) : ;;
     *) return 1 ;;
   esac
+  # 🔴🔴🔴 v1.2.52 第二道防线：**下载 URL 必须有效**，否则该源判为不可用。
+  #   ★ 为什么必须在这里拦（不能只靠 parse_remote 内部）：
+  #     parse_remote 已能正确取 URL，但「取不到 .fpk asset」「URL 被安全网拒绝」
+  #     这两种情况仍会产出**空 URL**。
+  #     而老逻辑只校验版本号 ⇒ 一个「版本号对、URL 空」的源会被当成**有效源**，
+  #     甚至因为版本号最大而**胜出** ⇒ 最终 downloadUrl 是空的
+  #     ⇒ 前端点「立即更新」⇒ 服务端拿空 URL 去下载 ⇒ 必然失败。
+  #   ⇒ 这里**必须有 URL 才算该源可用** ⇒ 顺延到下一个源继续找。
+  [ -n "$R_URL" ] || return 1
+  return 0
 }
 
 # 拉取并解析单个远程清单（串行模式 / 自托管单源用）；成功返回 0

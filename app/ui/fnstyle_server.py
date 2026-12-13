@@ -489,13 +489,34 @@ def _update_set(**kw):
 
 
 def _download_any(urls, dest, progress_cb):
-    """依次尝试候选下载地址（任一成功即返回字节数）；失败时抛异常。"""
+    """依次尝试候选下载地址（任一成功即返回字节数）；失败时抛异常。
+
+    🔴🔴🔴 v1.2.52 加固（实机事故 2026-12-13 22:52）：
+       老实现只要 HTTP 200 就把响应体**原样写进 dest** ⇒ 下载到 API 端点时
+       写进去的是 **JSON**（6435 字节）⇒ 后面的大小校验拦住了（没造成卸载，
+       这要归功于 v1.2.45 的预检闸门）⇒ 但老板看到的只是「反复提示有新版、
+       点更新永远失败」，完全不知道发生了什么。
+    ⇒ 现在加三道：
+       ① **Content-Type 预检**：非二进制/JSON 的响应**直接跳过该源**；
+       ② **gzip 魔数预检**：下载完先验首 2 字节是不是 1f 8b，
+          不是 ⇒ 判定「下到的不是安装包」⇒ 换下一个源（而不是硬撑到后面）；
+       ③ **大小下限**：安装包至少 100KB（fpk 实测 1.7MB）。
+    """
     last_err = None
     for url in urls:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=60) as resp:
+                # ★ v1.2.52 ①：Content-Type 预检 —— JSON/HTML 一律不收
+                ctype = (resp.headers.get("Content-Type", "") or "").lower()
+                if ("application/json" in ctype or "text/html" in ctype
+                        or "application/xml" in ctype):
+                    raise RuntimeError(
+                        "该地址返回的是 %s（不是安装包），已跳过" % ctype)
                 total = int(resp.headers.get("Content-Length", "0") or "0")
+                # ★ v1.2.52 ③：体积上限 —— 远大于正常 fpk 的响应一律可疑
+                if total and total > 200 * 1024 * 1024:
+                    raise RuntimeError("响应体积异常（%d 字节），已跳过" % total)
                 got = 0
                 with open(dest, "wb") as f:
                     while True:
@@ -506,10 +527,25 @@ def _download_any(urls, dest, progress_cb):
                         got += len(chunk)
                         if total:
                             progress_cb(min(100, got * 100 // total))
-                return got
+            # ★ v1.2.52 ②：gzip 魔数预检 —— fpk 是 gzip 包（首两字节 1f 8b）
+            try:
+                with open(dest, "rb") as f:
+                    magic = f.read(2)
+            except Exception:
+                magic = b""
+            if magic != b"\x1f\x8b":
+                raise RuntimeError(
+                    "下载到的不是安装包（%d 字节，非 gzip），已跳过" % got)
+            if got < 100000:
+                raise RuntimeError("下载到的文件过小（%d 字节），已跳过" % got)
+            return got
         except Exception as e:
             last_err = e
             log("下载失败 %s : %s" % (url, e))
+            try:
+                os.remove(dest)
+            except Exception:
+                pass
     raise last_err or RuntimeError("所有下载地址均失败")
 
 
@@ -2113,6 +2149,22 @@ class Handler(BaseHTTPRequestHandler):
         sha256 = (payload.get("sha256") or "").strip()
         if not url or not version:
             self._send_json(400, {"success": False, "error": "缺少 downloadUrl 或 version"})
+            return True
+        # 🔴🔴🔴 v1.2.52 第三道防线：下载 URL **必须是文件直链**，不能是 API 端点。
+        #   ★ 实机事故（2026-12-13 22:52）：前端传来的 downloadUrl 是
+        #     https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597
+        #     （GitHub Release API 的**顶层 url** 字段 = API 端点自己）
+        #     ⇒ 下载它得到 **6435 字节的 JSON**（Release 响应体）
+        #     ⇒ 校验失败 ⇒ 自动更新中止 ⇒ 老板看到的现象是
+        #       「下载完了就如图这样了」（横幅反复出现、永远不装上）。
+        #   ⇒ 后端也必须独立校验：**不信任前端传进来的 URL**。
+        #     （前端已修，但后端是最后一道闸门，两边都要拦。）
+        if ("api.github.com" in url
+                or ("/releases/" in url
+                    and url.rstrip("/").split("/")[-1].isdigit())):
+            log("拒绝 API 端点当下载地址（v1.2.52 安全网）: %s" % url)
+            self._send_json(400, {"success": False,
+                                  "error": "下载地址无效（指向 API 接口而非安装包），请重新检查更新"})
             return True
         with _UPDATE_LOCK:
             if UPDATE_STATE["phase"] not in ("idle", "done", "error"):

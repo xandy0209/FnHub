@@ -112,9 +112,9 @@ FnStyle 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
 校验值（下载后可用 `sha256sum` 比对）：
 
 ```
-sha256  fa91a0843b380bfaf9491164e433ba8a0599a21acf7c63cf8e934a12e58465cb
-md5     b264e25af640646a1639eb40ce25d59e
-大小    1774777 字节
+sha256  6e59170313d50388f34f387ed5d2191b1e6bb94cdf1a9d54d6b97e29ab2fb46d
+md5     c9c7b2afc50c55f440b2d8777c85dd1c
+大小    1780248 字节
 ```
 
 ### 安装步骤
@@ -124,8 +124,8 @@ md5     b264e25af640646a1639eb40ce25d59e
 **方式 B · 命令行**（宿主上以 root 执行）：
 
 ```bash
-trim-cli app install-fpk fnstyle_1.2.51_all.fpk --dry-run --yes
-trim-cli app install-fpk fnstyle_1.2.51_all.fpk --yes
+trim-cli app install-fpk fnstyle_1.2.52_all.fpk --dry-run --yes
+trim-cli app install-fpk fnstyle_1.2.52_all.fpk --yes
 ```
 
 > ⚠️ **不支持覆盖安装**，升级需先卸载再装。卸载不会删除数据目录里的配置、主题与上传图片。
