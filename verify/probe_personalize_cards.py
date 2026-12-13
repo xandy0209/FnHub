@@ -220,21 +220,28 @@ def main():
         check("点标题文字后主题库卡片展开", s5.get("folded") is False, s5)
         check("点标题展开后 body 可见", s5.get("bodyDisplay") != "none", s5)
 
-        print("\n[D] 持久化")
+        print("\n[D] 刷新后回到默认收起（v1.2.51：折叠不持久化）")
+        # ⚠️ v1.2.51 语义变更：折叠状态**不再持久化**
+        #    ⇒ 刷新后恒回到卡片声明的默认态（收起）
+        #    ⇒ 这里**故意先让主题库保持展开**再刷新 ⇒ 验证不被记忆。
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(1200)
         s6 = card_state(page, "#personalizeCard")
         s7 = card_state(page, "#themesCard")
-        check("刷新后个性化卡片仍收起（用户上次收起）",
+        check("★ 刷新后个性化卡片回到收起态",
               s6.get("folded") is True, s6)
-        check("刷新后主题库卡片仍展开（用户上次展开）",
-              s7.get("folded") is False, s7)
-        check("个性化状态已写入 localStorage",
-              s6.get("stored") == "1", s6)
-        check("主题库状态已写入 localStorage",
-              s7.get("stored") == "0", s7)
+        check("★ 刷新后主题库卡片也回到收起态（手动展开不被记忆）",
+              s7.get("folded") is True, s7)
+        check("★ 个性化卡片无 localStorage 残留",
+              s6.get("stored") in (None, ""), s6)
+        check("★ 主题库卡片无 localStorage 残留",
+              s7.get("stored") in (None, ""), s7)
 
         print("\n[E] 主题库内容真实可见（展开后）")
+        # ⚠️ v1.2.51：刷新后回到默认收起 ⇒ 本段要验证可见性
+        #    ⇒ 必须**先重新展开**主题库卡片。
+        page.click('#themesCard [data-card-fold]')
+        page.wait_for_timeout(600)
         vis = page.evaluate("""() => {
           const g = document.querySelector('#themeGrid');
           const c = document.querySelector('#themesCard');

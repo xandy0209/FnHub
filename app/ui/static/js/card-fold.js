@@ -7,8 +7,12 @@
  * ----
  * 1. 纯 CSS 驱动：折叠态是 `.card.folded` → `.card.folded > .body { display:none }`
  *    ⇒ 收起后内容**不占高度**，也不会继续跑内部逻辑的布局。
- * 2. 状态存 **localStorage**（纯 UI 偏好，不进后端配置）：
- *    与 app.js 里「忽略的版本 / 自动检查更新」同一套存法（那边有 try/catch 兜底）。
+ * 2. ★★ v1.2.51：折叠状态**不再持久化**（不写 localStorage）——
+ *    **每次打开页面都是卡片声明的默认态**（当前全站 = 收起）。
+ *    老板 2026-12-13 明确决策「软件中所有卡片都默认收起显示」，
+ *    并选定「每次打开都收起（不记忆手动展开）」。
+ *    ⚠️ 原实现只在 localStorage 无记录时用默认值 ⇒ 存量会压制默认值
+ *    ⇒ 源码声明「默认收起」而实际显示展开（假绿）⇒ 已修。
  * 3. 事件委托：监听 document 上的 click，按 `[data-card-fold]` 找卡片。
  *    → 卡片列表将来可以动态增删，不用重新绑定。
  * 4. 任何带 `data-card-id` 的卡片都自动获得折叠能力，
@@ -33,12 +37,11 @@
    *    原来的实现里 readState() 读不到 localStorage 时返回 false
    *    ⇒ 默认**展开** ⇒ 不满足需求。
    *
-   * 判据（按优先级）：
+   * 判据（v1.2.51 起是**唯一**判据）：
    *   ① 卡片上的 data-card-default-folded="1" ⇒ 默认折叠
-   *   ② 否则默认展开（保持系统工具卡片等既有行为不变）
+   *   ② 否则默认展开
    *
-   * ★ 只有在 localStorage **没有**记录时才用默认值 ——
-   *   用户手动展开过的卡片，下次进来必须保持展开（不能被默认值覆盖）。
+   * ★ v1.2.51：折叠状态**不再持久化** ⇒ 本函数是折叠态的**唯一来源**。
    */
   function defaultFolded(card) {
     if (!card || !card.getAttribute) return false;
@@ -50,24 +53,34 @@
 
   function readState(id, card) {
     if (Object.prototype.hasOwnProperty.call(state, id)) return state[id];
-    var v = false;
-    var has = false;
-    try {
-      var raw = localStorage.getItem(key(id));
-      if (raw !== null && raw !== undefined) {
-        has = true;
-        v = raw === '1';
-      }
-    } catch (e) { has = false; }
-    /* ⚠️ 没有历史记录 ⇒ 用卡片声明的默认值 */
-    if (!has) v = defaultFolded(card);
+    /* ⚠️⚠️⚠️ v1.2.51（老板 2026-12-13 决策）：**每次打开都收起** ——
+     *   折叠状态**不再持久化**，恒取卡片声明的默认值。
+     *
+     * ★ 为什么改（实机取证）：
+     *   原实现只在 localStorage **没有记录**时才用默认值 ⇒
+     *   老板浏览器里存着历史记录（之前展开过）⇒ 卡片一直保持展开，
+     *   `data-card-default-folded="1"` **完全没起作用** ⇒
+     *   源码里写着「默认收起」、实际显示却是展开的（假绿）。
+     *   ★ 这正是老板抱怨的「每次自动检测都有问题」的同类毛病：
+     *     **默认值被存量压制 ⇒ 声明与实际不符**。
+     *
+     * ★ 老板原话：「软件中所有卡片都默认收起显示」+
+     *   明确选择「每次打开都收起（不记忆手动展开）」。
+     *
+     * ⚠️ 页面**内**的切换仍然有效（state 内存镜像）⇒
+     *    用户在当次会话里展开卡片是可用的，只是刷新后回到默认收起。
+     */
+    var v = defaultFolded(card);
     state[id] = v;
     return v;
   }
 
   function writeState(id, folded) {
+    /* ⚠️ v1.2.51：不再写 localStorage（折叠状态不持久化）。
+     *   只保留内存态，供当次会话内的切换使用。
+     *   ★ 仍保留 try/catch 语义：隐私模式下 localStorage 不可写不该报错。 */
     state[id] = !!folded;
-    try { localStorage.setItem(key(id), folded ? '1' : '0'); }
+    try { localStorage.removeItem(key(id)); }
     catch (e) { /* 隐私模式下写不进去 → 只保留内存态 */ }
   }
 

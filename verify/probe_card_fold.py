@@ -132,7 +132,9 @@ def main():
         check("箭头未旋转（展开态朝上）",
               s1.get("icoTransform") in (None, "none", "matrix(1, 0, 0, 1, 0, 0)"),
               s1.get("icoTransform"))
-        check("状态已写入 localStorage", s1.get("stored") == "0", s1.get("stored"))
+        check("★ 状态**不**写入 localStorage（v1.2.51：折叠不持久化）",
+              s1.get("stored") in (None, ""),
+              "stored=%r（期望 None/空）" % (s1.get("stored"),))
         check("列表内容确实在 DOM 里（只是被隐藏）",
               page.evaluate("() => !!document.querySelector('#dockerAppList')"))
 
@@ -148,15 +150,23 @@ def main():
         check("header 无下边框", s2.get("headerBorderBottom") == "0px",
               s2.get("headerBorderBottom"))
         check("aria-expanded=false", s2.get("ariaExpanded") == "false", s2)
-        check("localStorage 置回 1", s2.get("stored") == "1", s2.get("stored"))
+        check("★ localStorage 无残留（v1.2.51：折叠不持久化）",
+              s2.get("stored") in (None, ""),
+              "stored=%r（期望 None/空）" % (s2.get("stored"),))
 
-        print("\n[E] 持久化（刷新后仍是折叠态）")
+        print("\n[E] 刷新后回到默认态（v1.2.51：每次打开都收起）")
+        # ⚠️ v1.2.51 语义变更：折叠状态**不持久化** ⇒
+        #    刷新后**恒**回到卡片声明的默认态（收起）。
+        #    ⚠️ 这里**故意先展开再刷新** ⇒ 验证「手动展开不被记忆」。
+        page.click('#toolsDockerCard [data-card-fold]')
+        page.wait_for_timeout(400)
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         page.click('.tab[data-tab="tools"]')
         page.wait_for_timeout(600)
         s3 = card_state(page)
-        check("刷新后仍为折叠态", s3.get("folded") is True, s3)
+        check("★ 刷新后回到收起态（手动展开不被记忆）",
+              s3.get("folded") is True, s3)
         check("刷新后 body 仍隐藏", s3.get("bodyDisplay") == "none", s3)
         check("刷新后 aria-expanded=false", s3.get("ariaExpanded") == "false", s3)
 
@@ -258,7 +268,7 @@ def main():
             check("「%s」折叠态 aria-expanded=false" % label,
                   st.get("ariaExpanded") == "false", st)
 
-        # 展开一张卡片 ⇒ 应能展开，且状态被记住（不被默认值覆盖）
+        # 展开一张卡片 ⇒ 应能展开（页面内切换仍然有效）
         page.click('#monStoreCard [data-card-fold]')
         page.wait_for_timeout(400)
         st = page.evaluate("""() => {
@@ -273,7 +283,7 @@ def main():
         check("点击后「存储」卡片可展开", st.get("folded") is False, st)
         check("展开后 body 有高度", (st.get("bodyH") or 0) > 20, st)
 
-        # 刷新 ⇒ 展开状态被记住（不被「默认收缩」覆盖）
+        # 刷新 ⇒ v1.2.51：折叠不持久化 ⇒ 回到默认收起
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         page.click('.tab[data-tab="monitor"]')
@@ -282,8 +292,8 @@ def main():
           const c = document.querySelector('#monStoreCard');
           return {folded: c.classList.contains('folded')};
         }""")
-        check("刷新后「存储」卡片仍是展开态（默认值不覆盖用户选择）",
-              st.get("folded") is False, st)
+        check("★ 刷新后「存储」卡片回到收起态（v1.2.51：不记忆手动展开）",
+              st.get("folded") is True, st)
 
         # 复原：把四张卡片的状态清掉，回到默认收缩
         page.evaluate("""() => {
@@ -373,7 +383,7 @@ def main():
         check("三张卡片都在 DOM 里且高度均为 header 级（< 120px）",
               all(v is not None and v < 120 for v in all_h), all_h)
 
-        # 展开一张 ⇒ 可展开，且状态被记住（不被默认值覆盖）
+        # 展开一张 ⇒ 可展开（页面内切换仍有效）
         page.click('#toolsDockerCard [data-card-fold]')
         page.wait_for_timeout(400)
         st = page.evaluate("""() => {
@@ -388,7 +398,7 @@ def main():
         check("点击后「Docker 应用发布桌面」卡片可展开", st.get("folded") is False, st)
         check("展开后 body 有高度", (st.get("bodyH") or 0) > 20, st)
 
-        # 刷新 ⇒ 展开状态被记住（不被「默认收起」覆盖）
+        # 刷新 ⇒ v1.2.51：折叠不持久化 ⇒ 回到默认收起
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         page.click('.tab[data-tab="tools"]')
@@ -397,8 +407,8 @@ def main():
           const c = document.querySelector('#toolsDockerCard');
           return {folded: c.classList.contains('folded')};
         }""")
-        check("刷新后「Docker 应用发布桌面」卡片仍是展开态（默认值不覆盖用户选择）",
-              st.get("folded") is False, st)
+        check("★ 刷新后「Docker 应用发布桌面」卡片回到收起态（v1.2.51：不记忆手动展开）",
+              st.get("folded") is True, st)
 
         # 复原：清掉三张卡片的状态，回到默认收起
         page.evaluate("""() => {

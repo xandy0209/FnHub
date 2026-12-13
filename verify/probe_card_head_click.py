@@ -219,8 +219,9 @@ def main():
               s1.get("icoTransform") not in (None, "none",
                                              "matrix(1, 0, 0, 1, 0, 0)"),
               s1.get("icoTransform"))
-        check("★ 状态已写入 localStorage", s1.get("stored") == "1",
-              s1.get("stored"))
+        check("★ 状态**不**写入 localStorage（v1.2.51：折叠不持久化）",
+              s1.get("stored") in (None, ""),
+              "stored=%r（期望 None/空）" % (s1.get("stored"),))
 
         # ================================================================
         print("\n=== [C] 再点标题文字 ⇒ 展开 ===")
@@ -236,8 +237,9 @@ def main():
               "现在 %s vs 初始 %s" % (s2.get("cardH"), s0.get("cardH")))
         check("★ aria-expanded 回到 true",
               s2.get("ariaExpanded") == "true", s2.get("ariaExpanded"))
-        check("★ localStorage 置回 0", s2.get("stored") == "0",
-              s2.get("stored"))
+        check("★ localStorage 无残留（v1.2.51：折叠不持久化）",
+              s2.get("stored") in (None, ""),
+              "stored=%r（期望 None/空）" % (s2.get("stored"),))
 
         # ================================================================
         print("\n=== [D] 点标题栏空白区（spacer）⇒ 也能折叠 ===")
@@ -343,12 +345,12 @@ def main():
               via_head.get("folded") is False, via_head)
         # ⚠️ localStorage 本来就该**相反**（按钮收起存 '1'，标题展开存 '0'）
         #   ⇒ 这正是「两处共用同一份状态」的证据。
-        check("★ 两处操作后 localStorage 状态同步翻转（1 ↔ 0）",
-              via_btn.get("stored") == "1" and via_head.get("stored") == "0",
-              (via_btn.get("stored"), via_head.get("stored")))
+        check("★ 两处操作后状态同步翻转（1 ↔ 0）",
+              via_btn.get("folded") is True and via_head.get("folded") is False,
+              (via_btn.get("folded"), via_head.get("folded")))
 
         # ================================================================
-        print("\n=== [G] ★ 持久化（刷新后仍是折叠态）===")
+        print("\n=== [G] ★ 刷新后回到默认折叠（v1.2.51：不记忆手动展开）===")
         page.click('#toolsDockerCard [data-card-fold]')
         page.wait_for_timeout(350)
         page.reload(wait_until="networkidle")

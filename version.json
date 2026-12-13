@@ -1,11 +1,11 @@
 {
-  "version": "1.2.50",
-  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.50/fnstyle_1.2.50_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.50/fnstyle_1.2.50_all.fpk",
-  "changelog": "1.2.50：★★ 修「自动检测一直显示 v1.2.48 已是最新」——**fpk 包内前后端版本号打架**。① 【★ 实机症状（2026-12-13 19:13，老板截图）】顶栏版本胶囊显示 **v1.2.48「已是最新」**，而 NAS 上后端 CGI 已是 1.2.49、GitHub latest 也是 1.2.49 ⇒ 老板以为升级没生效。★ 实测：NAS 上 `/static/js/app.js` 的 APP_VERSION='1.2.48'、`index.html` 的 ver-pill=v1.2.48，**而 `/api/version` 返回 current=1.2.49** ⇒ 同一个应用里前端 1.2.48、后端 1.2.49。② 【★ 根因（时间线坐实，非猜测）】19:13:47 构建 fpk（此时 app.js 里还是 1.2.48）→ 19:13:51 才把 app.js 的 APP_VERSION 改成 1.2.49（**晚 4 秒**）→ 19:14:21 commit ⇒ **先构建、后改版本号** ⇒ fpk 里锁死了 1.2.48 的前端。③ 【★ 为什么探针没抓到】probe_version_consistency.py 的 B4 段只**在内存里**模拟注入 index.cgi，**从不打开真实产物** ⇒ app.js / index.html 在包内是什么版本它一个字都看不见 ⇒ 探针 20/20 全绿却漏掉了这次事故（探针盲区）。④ 【★ 修复 1：build.sh 把 app.js / index.html 纳入构建期注入】不再依赖人工改这两个文件；源码保留真实版本号（本地预览可读），构建时**无条件覆盖**成 manifest 的 version ⇒ 无论源码当时是什么版本，产出的包必然一致。⑤ 【★ 修复 2：build.sh 末尾加「包内版本一致性自检」构建闸门】解开刚产出的 fpk → 再解开 app.tgz → 逐层比对 index.cgi / app.js / index.html 三层版本号；任一不一致 ⇒ **删除产物并 exit 1** ⇒ 绝不产出前后端不一致的包。⑥ 【★ 修复 3：探针加 E 段（真产物断言）+ F 段（构建闸门契约）】E 段解开**真实 fpk** 查包内三层；F 段断言 build.sh 确有注入与闸门。⑦ 【★ 变异测试（防假绿）】(a) 把源码 app.js 故意改成 1.2.48、index.html 改成 1.2.47 后构建 ⇒ 产物三层**仍全为 1.2.50**，且 MD5/SHA256 与未变异时**完全一致**（可重复构建未破坏）；(b) 把注入正则故意改成匹配不到 ⇒ 构建**当场失败并删除产物**（退出码 1）⇒ 闸门真能拦住坏包。⑧ 【★ 顺带修了升版脚本的路径 bug】`_bump_version_json.py` 用相对路径读 version.json / manifest ⇒ 在不同 cwd 下行为不可预期 ⇒ 改为 ROOT 拼绝对路径。⑨ 【★ 影响范围】本次只动**构建链路**与**探针**，不碰任何个性化项的字段、样式与前端呈现逻辑；v1.2.46 的卡片化改造、v1.2.49 的三件套复查均保持原样不动。⑩ 【★ 回归】版本一致性探针 28 项全绿（原 20 项 + 新增 E/F 段）；L1 清单 20 个探针全绿。",
-  "sha256": "ac21632fe3a08f2d2fe23456a45756857a79ba05ed34da136dc2c85a80ee2b33",
-  "md5": "1f7ea246ac0dd41486e100f395c661f8",
-  "size": 1774652,
-  "releaseDate": "2026-12-13T12:38:22Z",
-  "publishedAt": "2026-12-13T12:38:22Z"
+  "version": "1.2.51",
+  "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk",
+  "changelog": "1.2.51：★★ 全站卡片**每次打开都默认收起**（老板 2026-12-13 决策）。① 【需求原话】「软件中所有卡片都默认收起显示。」+ 结构化选项确认「**每次打开都收起（不记忆手动展开）**」+「**6 个概览方块不动**」。② 【★ 穷举核查（真实 DOM，非源码猜测）】全站卡片状元素共 **16 个**：**9 张主卡片**（personalize-settings / personalize-themes / mon-store / mon-core / mon-thermal / mon-energy / tools-docker / tools-cleanup / tools-fnm，全部带 data-card-id，**可折叠**）；**6 个 .ov-metric 概览方块**（cpu/mem/disk/net/temp/pwr）⇒ 老板明确**不动**（其结构是 ov-m-top/main/sub/foot 的 grid，**无 header/body**，不套现有折叠机制）；**1 个 .mon-toolbar 工具条**（状态文字 + 立即刷新 + 自动刷新 + 配置齿轮）⇒ 老板确认**保持常驻**。③ 【★ 根因（不是「没写默认值」，是「默认值被存量压制」）】card-fold.js 的 readState() **优先读 localStorage**，仅在**无记录**时才用 data-card-default-folded ⇒ 老板浏览器里存着历史「展开」记录 ⇒ 9 张卡片**一直保持展开**，`data-card-default-folded=\"1\"` **完全没起作用** ⇒ 源码里写着「默认收起」、实际显示却是展开的（**假绿**）。★ 与 v1.2.50「自动检测一直显示 v1.2.48」是**同一类毛病**：**声明与实际不符**。④ 【★ 修复 1：折叠状态不再持久化】readState() 恒取卡片声明的默认值；writeState() 只改内存镜像并 **removeItem 清掉历史 key** ⇒ 每次打开页面都是默认收起态；页面**内**的手动展开仍然有效（state 内存镜像），只是刷新后回到默认收起。⑤ 【★ 修复 2：三个探针的持久化断言同步改写】probe_card_fold.py（C/D/E 段）、probe_personalize_cards.py（D/E 段）、probe_card_head_click.py（G 段与状态翻转断言）全部从「断言写入 localStorage / 刷新后仍是展开」改为「断言 **localStorage 无残留** / **刷新后回到收起态**」⇒ 探针与新语义对齐，不会拿旧语义当基线。⑥ 【★ 验证 1：存量场景实测】localStorage 预置 9 个 = '0' 后刷新 ⇒ 9 张卡片**全部** folded=是 / bodyH=0 ⇒ 存量压制问题确已消除。⑦ 【★ 验证 2：三个相关探针实跑】probe_card_fold **97/97**、probe_personalize_cards **55/55**、probe_card_head_click **41/41** 全绿。⑧ 【★ 验证 3：变异测试防假绿】把 readState/writeState **变异回旧 localStorage 行为** ⇒ probe_card_fold **90/97、7 项判红** ⇒ 证明探针真能抓住本次缺陷（不是恒真断言）；恢复后 **97/97**。⑨ 【★ 验证 4：L1 全量回归 20 个探针 PASS 20 / FAIL 0**。⑩ 【★ 影响范围】本次只动**折叠状态语义**与**对应探针断言**，不碰任何个性化项的字段、样式与前端呈现逻辑；v1.2.46 的卡片化改造、v1.2.47~v1.2.50 的修复均保持原样不动。⑪ 【★ 交付纪律】按老板 2026-12-13 明令，本轮**未对 NAS 执行任何安装/升级/卸载动作**，只出包 + 发 GitHub Release，由老板自己手动更新。",
+  "sha256": "fa91a0843b380bfaf9491164e433ba8a0599a21acf7c63cf8e934a12e58465cb",
+  "md5": "b264e25af640646a1639eb40ce25d59e",
+  "size": 1774777,
+  "releaseDate": "2026-12-13T13:40:19Z",
+  "publishedAt": "2026-12-13T13:40:19Z"
 }
