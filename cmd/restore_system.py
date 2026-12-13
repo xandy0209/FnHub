@@ -228,7 +228,7 @@ def reverse_patch(rel, data):
 
 class Restore:
     def __init__(self, data_dir, www, restore, guard=None, settle=5,
-                 skip_www=False):
+                 skip_www=False, verify_only=False):
         self.data = Path(data_dir)
         self.www = Path(www)
         self.restore = Path(restore)
@@ -246,6 +246,9 @@ class Restore:
         self.stats = {'zip_replaced': 0, 'zip_removed': 0,
                       'tree_replaced': 0, 'tree_removed': 0,
                       'reverse': 0, 'killed': 0, 'missing_native': []}
+        # 🔴🔴🔴 2026-12-13：--verify-only 模式下 stats 恒为初始值，
+        #   落盘时必须保留上一次真实还原的统计（见 write_status）。
+        self.verify_only = verify_only
         for d in (self.data, self.guard):
             try:
                 d.mkdir(parents=True, exist_ok=True)
@@ -424,6 +427,14 @@ class Restore:
 
             if not del_names and not upd:
                 self.log('www.zip 无需中和（未发现注入内容）')
+                # 🔴 2026-12-13：即使本次无需中和，也清掉历史遗留的
+                #   .restoring 备份（上一轮残留的 68MB 垃圾）。
+                try:
+                    if tmp.is_file():
+                        tmp.unlink()
+                        self.log('已清理历史遗留的临时备份 %s' % tmp.name)
+                except Exception:
+                    pass
                 return True
 
             # ---- ② 备份 ----
@@ -491,6 +502,19 @@ class Restore:
             self.stats['zip_replaced'] += replaced
             self.log('www.zip 已中和：剔除 %d 个图片条目、改写 %d 个条目内容，'
                      '加密条目原样保留' % (removed, replaced))
+            # 🔴🔴🔴 2026-12-13 修复：清理 68MB 的 .restoring 备份残留。
+            #   实机症状：卸载还原后 /usr/trim/share/.restore/www.zip.restoring
+            #   长期残留（68348010 字节），每次卸载都再存一份。
+            #   它只是「中和前的备份」，中和成功后就毫无价值；
+            #   长期占着系统还原点目录 68MB，还会误导排查
+            #   （有人会误以为 fnOS 从它重建 www/ —— 实测并非如此）。
+            #   ⇒ 中和成功后立即删除；失败路径已在 except 里删。
+            try:
+                if tmp.is_file():
+                    tmp.unlink()
+                    self.log('已清理临时备份 %s' % tmp.name)
+            except Exception:
+                pass
             return True
         except Exception as e:
             self.log('  ! www.zip 中和失败：%s' % e)
@@ -729,6 +753,29 @@ class Restore:
             'stats': {k: v for k, v in self.stats.items() if k != 'missing_native'},
             'missing_native': sorted(set(self.stats['missing_native']))[:20],
         }
+        # 🔴🔴🔴 2026-12-13 修复：--verify-only 是**独立进程**，
+        #   self.stats 全是初始值 0 ⇒ 若在这里直接落盘，会把上一次
+        #   真实还原的统计（zip 改写 6 / 目录改写 7 …）**覆盖成全 0**。
+        #   实机症状：restore_now.log 明明打印「统计：zip 剔除 0 / 改写 6，
+        #   目录改写 7 / 删除 0」，而 restore_status.json 里却是全 0，
+        #   排查时完全对不上。
+        #   ⇒ verify-only 落盘时**保留已有 stats**，只更新 ok/time/problems。
+        if self.verify_only:
+            prev = {}
+            for p in (self.guard / 'restore_status.json',
+                      self.data / 'restore_status.json'):
+                try:
+                    if p.is_file():
+                        prev = json.loads(p.read_text(encoding='utf-8'))
+                        break
+                except Exception:
+                    prev = {}
+            if isinstance(prev, dict) and isinstance(prev.get('stats'), dict):
+                status['stats'] = prev['stats']
+                status['missing_native'] = prev.get('missing_native', [])
+            else:
+                status['stats'] = {}
+                status['missing_native'] = []
         for p in (self.guard / 'restore_status.json',
                   self.data / 'restore_status.json'):
             try:
@@ -824,7 +871,7 @@ def main():
     a = ap.parse_args()
     try:
         r = Restore(a.data_dir, a.www, a.restore, a.guard, a.settle,
-                    a.skip_www)
+                    a.skip_www, bool(a.verify_only))
         ok = r.run(only_if_injected=a.only_if_injected,
                    verify_only=a.verify_only)
         return 0 if ok or not a.verify_only else 1

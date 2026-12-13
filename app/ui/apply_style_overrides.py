@@ -226,6 +226,16 @@ def ensure_index_html_tag(html_path):
 
     返回 (是否改动, 说明)
     ⚠️ 不动 /assets/，只动 index.html —— index.html 是 no-store，不受 immutable 影响。
+
+    🔴🔴🔴 2026-12-13 修复：标签重复插入（实测 index.html 里同时出现
+       `<script src="./fnstyle-login.js?v=...">` 和裸 `<script src="./fnstyle-login.js">`，
+       一共 3 个 fnstyle 标签）。
+       原因：这里的判定是 `LOGIN_JS_TAG in html`，而 LOGIN_JS_TAG 是**裸标签**，
+       与 index.cgi 注入的**带 ?v= 指纹标签**不匹配 ⇒ 判成"不存在" ⇒ 再插一个裸标签。
+       后果：
+         ① 同一个脚本被加载两次（浪费带宽 + 事件处理器重复绑定）；
+         ② 裸标签没有指纹 ⇒ 浏览器可能继续用旧缓存 ⇒ 「升级后没生效」。
+       ⇒ 判定改为：**只要存在任何指向该脚本的标签（带或不带指纹）就认为已存在**。
     """
     try:
         with open(html_path, 'r', encoding='utf-8', errors='replace') as f:
@@ -235,6 +245,14 @@ def ensure_index_html_tag(html_path):
 
     if LOGIN_JS_TAG in html:
         return False, "已存在（幂等）"
+
+    # 🔴 带指纹的标签也算「已存在」—— 不能因为字符串不完全匹配就再插一个裸标签
+    #   ⚠️ 正则不强制要求 </script> 闭合：index.cgi 注入的是
+    #      <script src="./fnstyle-login.js?v=..."></script>，
+    #      但部分中间态 html 里可能只有开标签 ⇒ 两种都要认出来。
+    if re.search(r'<script[^>]*src="\./%s(?:\?[^"]*)?"[^>]*>' % re.escape(LOGIN_JS_NAME),
+                 html):
+        return False, "已存在带指纹标签（幂等，不再插入裸标签）"
 
     # 插在主包 script 之前 —— 保证注入脚本先加载、能监听 DOM 变化
     m = re.search(r'<script[^>]*src="/assets/index-[^"]*\.js"[^>]*></script>', html)

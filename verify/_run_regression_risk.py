@@ -61,6 +61,10 @@ L1 = [
     # v1.2.47 新增：apply_index_html 在 nginx 重建空窗期失败
     #   （升级后除登录页外个性化全部不生效的根因 + 静默失败假绿）
     "probe_apply_index_html_blank",
+    # v1.2.48 新增：次生缺陷四件套
+    #   （指纹降级覆盖带 ?v= 标签 / 裸标签重复插入 /
+    #    --verify-only 覆盖还原统计 / 68MB .restoring 备份残留）
+    "probe_fingerprint_fallback",
 ]
 
 L2 = [

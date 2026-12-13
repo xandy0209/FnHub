@@ -1140,6 +1140,30 @@ rewrite_index_html() {
         if [ -f "$src_file" ] && command -v md5sum >/dev/null 2>&1; then
             rt_ver="$(md5sum "$src_file" 2>/dev/null | awk '{print $1}')"
         fi
+        # 🔴🔴🔴 2026-12-13 修复：指纹拿不到时**不得用裸标签覆盖已有标签**。
+        #   实机症状（容器内复现 / md5sum 或源文件不可用时）：
+        #     原生 index.html 里的 <script src="./fnstyle-runtime.js?v=<md5>">
+        #     被 sed 删掉，再插入裸标签 <script src="./fnstyle-runtime.js">；
+        #     ⇒ URL 不变 ⇒ 浏览器继续用旧缓存 ⇒ 「升级后桌面个性化没生效」
+        #     （内容其实已更新，浏览器拿不到）。
+        #   实测还观察到 index.html 里同时出现 3 个 fnstyle 标签
+        #   （runtime?v= + login?v= + 裸 login.js）⇒ 标签堆积、重复执行。
+        #
+        #   ⇒ 策略：**保留原有带指纹的标签，一个字节都不动**。
+        #      只有在能算出指纹、或 html 里本来就没有该标签时，才注入。
+        if [ -z "$rt_ver" ]; then
+            # 已有带 ?v= 的标签 ⇒ 保持原样（指纹仍能破除缓存）
+            if grep -q "src=\"\./${runtime_src}?v=" "$tmp" 2>/dev/null; then
+                log_debug "rewrite_index_html: ${runtime_src} 指纹不可用，保留原有带 ?v= 标签"
+                continue
+            fi
+            # 已有裸标签 ⇒ 也保持原样，避免引入「无指纹裸标签」这种弱引用
+            if grep -q "src=\"\./${runtime_src}\"" "$tmp" 2>/dev/null; then
+                log_debug "rewrite_index_html: ${runtime_src} 指纹不可用，保留原有裸标签"
+                continue
+            fi
+            log_debug "rewrite_index_html: ${runtime_src} 指纹不可用且无既有标签，注入裸标签"
+        fi
         local runtime_tag="<script src=\"./${runtime_src}\"></script>"
         if [ -n "$rt_ver" ]; then
             runtime_tag="<script src=\"./${runtime_src}?v=${rt_ver}\"></script>"
