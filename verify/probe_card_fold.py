@@ -102,7 +102,7 @@ def main():
                 return !!(b && h && h.contains(b));
               }"""))
 
-        print("\n[B] 初始态（展开）")
+        print("\n[B] 初始态（v1.2.44：默认折叠）")
         # 先清掉可能残留的状态
         page.evaluate("() => { try { localStorage.removeItem('fnstyle.cardfold.tools-docker'); } catch (e) {} }")
         page.reload(wait_until="networkidle")
@@ -110,55 +110,46 @@ def main():
         page.click('.tab[data-tab="tools"]')
         page.wait_for_timeout(700)
         s0 = card_state(page)
-        check("默认展开（无 folded 类）", s0.get("folded") is False, s0)
-        check("body 有高度", (s0.get("bodyH") or 0) > 20, s0)
-        check("body display=block", s0.get("bodyDisplay") == "block", s0)
-        check("aria-expanded=true", s0.get("ariaExpanded") == "true", s0)
-        check("箭头未旋转（展开态朝上）",
-              s0.get("icoTransform") in (None, "none", "matrix(1, 0, 0, 1, 0, 0)"),
+        check("默认折叠（带 folded 类）", s0.get("folded") is True, s0)
+        check("body display=none", s0.get("bodyDisplay") == "none", s0)
+        check("body 高度为 0", (s0.get("bodyH") or 0) == 0, s0)
+        check("aria-expanded=false", s0.get("ariaExpanded") == "false", s0)
+        check("箭头已旋转 180°",
+              s0.get("icoTransform") not in (None, "none",
+                                            "matrix(1, 0, 0, 1, 0, 0)"),
               s0.get("icoTransform"))
 
-        print("\n[C] 收起")
+        print("\n[C] 展开（点击后展开）")
         page.click('#toolsDockerCard [data-card-fold]')
         page.wait_for_timeout(500)
         s1 = card_state(page)
-        check("卡片加 folded 类", s1.get("folded") is True, s1)
-        check("body display=none", s1.get("bodyDisplay") == "none", s1)
-        check("body 高度为 0", (s1.get("bodyH") or 0) == 0, s1)
-        check("卡片高度塌缩", s1.get("cardH", 999) < s0.get("cardH", 0),
-              "收起后 %s < 展开后 %s" % (s1.get("cardH"), s0.get("cardH")))
-        check("卡片高度只剩 header", abs(s1.get("cardH", 0) - s1.get("headerH", 0)) < 3,
-              s1)
-        check("header 无下边框", s1.get("headerBorderBottom") == "0px",
-              s1.get("headerBorderBottom"))
-        check("aria-expanded=false", s1.get("ariaExpanded") == "false", s1)
-        check("aria-label 变为「展开」", s1.get("ariaLabel") == "展开", s1)
-        check("箭头已旋转 180°",
-              s1.get("icoTransform") not in (None, "none",
-                                            "matrix(1, 0, 0, 1, 0, 0)"),
+        check("folded 类已移除", s1.get("folded") is False, s1)
+        check("body 有高度", (s1.get("bodyH") or 0) > 20, s1)
+        check("body display=block", s1.get("bodyDisplay") == "block", s1)
+        check("aria-expanded=true", s1.get("ariaExpanded") == "true", s1)
+        check("aria-label 变为「收起」", s1.get("ariaLabel") == "收起", s1)
+        check("箭头未旋转（展开态朝上）",
+              s1.get("icoTransform") in (None, "none", "matrix(1, 0, 0, 1, 0, 0)"),
               s1.get("icoTransform"))
-        check("状态已写入 localStorage", s1.get("stored") == "1", s1.get("stored"))
+        check("状态已写入 localStorage", s1.get("stored") == "0", s1.get("stored"))
         check("列表内容确实在 DOM 里（只是被隐藏）",
               page.evaluate("() => !!document.querySelector('#dockerAppList')"))
 
-        print("\n[D] 展开")
+        print("\n[D] 收起")
         page.click('#toolsDockerCard [data-card-fold]')
         page.wait_for_timeout(500)
         s2 = card_state(page)
-        check("folded 类已移除", s2.get("folded") is False, s2)
-        check("body 恢复显示", s2.get("bodyDisplay") == "block", s2)
-        check("body 高度恢复到原值",
-              abs((s2.get("bodyH") or 0) - (s0.get("bodyH") or 0)) < 2,
-              "现在 %s vs 初始 %s" % (s2.get("bodyH"), s0.get("bodyH")))
-        check("卡片高度恢复到原值",
-              abs((s2.get("cardH") or 0) - (s0.get("cardH") or 0)) < 2,
-              "现在 %s vs 初始 %s" % (s2.get("cardH"), s0.get("cardH")))
-        check("aria-expanded=true", s2.get("ariaExpanded") == "true", s2)
-        check("localStorage 置回 0", s2.get("stored") == "0", s2.get("stored"))
+        check("卡片加 folded 类", s2.get("folded") is True, s2)
+        check("body display=none", s2.get("bodyDisplay") == "none", s2)
+        check("body 高度为 0", (s2.get("bodyH") or 0) == 0, s2)
+        check("卡片高度只剩 header", abs(s2.get("cardH", 0) - s2.get("headerH", 0)) < 3,
+              s2)
+        check("header 无下边框", s2.get("headerBorderBottom") == "0px",
+              s2.get("headerBorderBottom"))
+        check("aria-expanded=false", s2.get("ariaExpanded") == "false", s2)
+        check("localStorage 置回 1", s2.get("stored") == "1", s2.get("stored"))
 
         print("\n[E] 持久化（刷新后仍是折叠态）")
-        page.click('#toolsDockerCard [data-card-fold]')   # 收起
-        page.wait_for_timeout(400)
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         page.click('.tab[data-tab="tools"]')
@@ -167,10 +158,6 @@ def main():
         check("刷新后仍为折叠态", s3.get("folded") is True, s3)
         check("刷新后 body 仍隐藏", s3.get("bodyDisplay") == "none", s3)
         check("刷新后 aria-expanded=false", s3.get("ariaExpanded") == "false", s3)
-        # 复原
-        page.click('#toolsDockerCard [data-card-fold]')
-        page.wait_for_timeout(300)
-        check("可再次展开复原", card_state(page).get("folded") is False)
 
         print("\n[F] 布局一致性（系统工具 vs 其它标签页）")
         page.evaluate("() => { try { localStorage.removeItem('fnstyle.cardfold.tools-docker'); } catch (e) {} }")
@@ -307,6 +294,129 @@ def main():
         print("\n[I] 无 JS 错误（监控页折叠交互后）")
         real2 = [e for e in errors if "favicon" not in e.lower()]
         check("监控页折叠交互后仍无 JS 报错", not real2, real2[:5])
+
+        # ------------------------------------------------------------------
+        # [J] v1.2.44：系统工具页三张卡片「默认收起」
+        #   老板原话：「系统工具中的各个卡片默认都收起显示」
+        #   三张卡片：tools-docker / tools-cleanup / tools-fnm
+        # ------------------------------------------------------------------
+        print("\n[J] 系统工具页三张卡片默认收起（v1.2.44）")
+        TOOLS_CARDS = [
+            ("tools-docker", "#toolsDockerCard", "Docker 应用发布桌面"),
+            ("tools-cleanup", "#cleanupCard", "系统清理"),
+            ("tools-fnm", "#fnmCard", "Fn在线影视插件"),
+        ]
+        # 清掉三张卡片的 localStorage 状态 ⇒ 模拟「首次进入」
+        page.evaluate("""() => {
+            try {
+              ['tools-docker','tools-cleanup','tools-fnm']
+                .forEach(id => localStorage.removeItem('fnstyle.cardfold.' + id));
+            } catch (e) {}
+        }""")
+        page.reload(wait_until="networkidle")
+        page.wait_for_timeout(900)
+        page.click('.tab[data-tab="tools"]')
+        page.wait_for_timeout(900)
+
+        for cid, sel, label in TOOLS_CARDS:
+            st = page.evaluate("""(sel) => {
+              const c = document.querySelector(sel);
+              if (!c) return {err: 'NO_CARD'};
+              const body = c.querySelector(':scope > .body');
+              const btn = c.querySelector('[data-card-fold]');
+              const hr = c.querySelector(':scope > header');
+              const cr = c.getBoundingClientRect();
+              return {
+                id: c.getAttribute('data-card-id'),
+                defaultFoldedAttr: c.getAttribute('data-card-default-folded'),
+                folded: c.classList.contains('folded'),
+                bodyDisplay: body ? getComputedStyle(body).display : null,
+                cardH: +cr.height.toFixed(2),
+                headerH: hr ? +hr.getBoundingClientRect().height.toFixed(2) : null,
+                hasBtn: !!btn,
+                ariaExpanded: btn ? btn.getAttribute('aria-expanded') : null,
+                ariaLabel: btn ? btn.getAttribute('aria-label') : null,
+                btnTitle: btn ? btn.getAttribute('title') : null,
+                stored: (() => { try {
+                  return localStorage.getItem('fnstyle.cardfold.' + sel.replace('#',''));
+                } catch (e) { return null; } })(),
+              };
+            }""", sel)
+            check("「%s」卡片存在且带 data-card-id=%s" % (label, cid),
+                  st.get("id") == cid, st)
+            check("「%s」卡片声明了默认收起（data-card-default-folded=1）" % label,
+                  st.get("defaultFoldedAttr") == "1", st)
+            check("「%s」卡片有折叠按钮" % label, st.get("hasBtn") is True, st)
+            check("「%s」默认即为收起态" % label, st.get("folded") is True, st)
+            check("「%s」收起后 body display=none" % label,
+                  st.get("bodyDisplay") == "none", st)
+            check("「%s」收起后卡片高度只剩 header" % label,
+                  st.get("headerH") is not None
+                  and abs(st.get("cardH", 0) - st.get("headerH", 0)) < 3, st)
+            check("「%s」收起态 aria-expanded=false" % label,
+                  st.get("ariaExpanded") == "false", st)
+            check("「%s」收起态 aria-label=展开" % label,
+                  st.get("ariaLabel") == "展开", st)
+            check("「%s」收起态 title=展开" % label,
+                  st.get("btnTitle") == "展开", st)
+
+        # 三张卡片全部收起 ⇒ 页面高度应明显变短（不是「只收起一张」）
+        all_h = page.evaluate("""() => {
+          const ids = ['#toolsDockerCard','#cleanupCard','#fnmCard'];
+          return ids.map(s => {
+            const c = document.querySelector(s);
+            return c ? +c.getBoundingClientRect().height.toFixed(2) : null;
+          });
+        }""")
+        check("三张卡片都在 DOM 里且高度均为 header 级（< 120px）",
+              all(v is not None and v < 120 for v in all_h), all_h)
+
+        # 展开一张 ⇒ 可展开，且状态被记住（不被默认值覆盖）
+        page.click('#toolsDockerCard [data-card-fold]')
+        page.wait_for_timeout(400)
+        st = page.evaluate("""() => {
+          const c = document.querySelector('#toolsDockerCard');
+          const body = c.querySelector(':scope > .body');
+          return {
+            folded: c.classList.contains('folded'),
+            bodyDisplay: body ? getComputedStyle(body).display : null,
+            bodyH: body ? +body.getBoundingClientRect().height.toFixed(2) : 0,
+          };
+        }""")
+        check("点击后「Docker 应用发布桌面」卡片可展开", st.get("folded") is False, st)
+        check("展开后 body 有高度", (st.get("bodyH") or 0) > 20, st)
+
+        # 刷新 ⇒ 展开状态被记住（不被「默认收起」覆盖）
+        page.reload(wait_until="networkidle")
+        page.wait_for_timeout(900)
+        page.click('.tab[data-tab="tools"]')
+        page.wait_for_timeout(800)
+        st = page.evaluate("""() => {
+          const c = document.querySelector('#toolsDockerCard');
+          return {folded: c.classList.contains('folded')};
+        }""")
+        check("刷新后「Docker 应用发布桌面」卡片仍是展开态（默认值不覆盖用户选择）",
+              st.get("folded") is False, st)
+
+        # 复原：清掉三张卡片的状态，回到默认收起
+        page.evaluate("""() => {
+            try {
+              ['tools-docker','tools-cleanup','tools-fnm']
+                .forEach(id => localStorage.removeItem('fnstyle.cardfold.' + id));
+            } catch (e) {}
+        }""")
+        page.reload(wait_until="networkidle")
+        page.wait_for_timeout(900)
+        page.click('.tab[data-tab="tools"]')
+        page.wait_for_timeout(800)
+        st = page.evaluate("""() => {
+          const ids = ['#toolsDockerCard','#cleanupCard','#fnmCard'];
+          return ids.map(s => {
+            const c = document.querySelector(s);
+            return c ? c.classList.contains('folded') : null;
+          });
+        }""")
+        check("清空状态后三张卡片都回到默认收起", st == [True, True, True], st)
 
         page.screenshot(path="/tmp/card_fold_collapsed.png", full_page=True)
         browser.close()

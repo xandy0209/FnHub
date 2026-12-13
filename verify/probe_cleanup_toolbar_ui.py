@@ -32,6 +32,9 @@ import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _expand_tools_cards import expand_tools_cards  # noqa: E402
+
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 UI = os.path.join(ROOT, "app", "ui")
 sys.path.insert(0, UI)
@@ -201,6 +204,10 @@ def main():
         page.goto(url, wait_until="domcontentloaded")
         page.click('.tab[data-tab="tools"]')
         page.wait_for_timeout(400)
+        # ⚠️ v1.2.44：系统工具卡片改为**默认收起** ⇒ 卡片体内元素
+        #    offsetWidth/offsetHeight 全为 0 ⇒ 可见性/点击断言会假阴性。
+        #    ⇒ 测试前先把「系统清理」卡片展开（模拟用户点开）。
+        expand_tools_cards(page, ["#cleanupCard"])
         page.click("#btnCleanupScan")
         for _ in range(80):
             page.wait_for_timeout(200)

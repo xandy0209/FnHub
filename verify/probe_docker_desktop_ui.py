@@ -21,6 +21,9 @@ import threading
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _expand_tools_cards import expand_tools_cards  # noqa: E402
+
 def _safe_rmtree(path, ignore_errors=True):
     """删沙箱目录；**吞掉一切异常（含 SystemExit）**。
 
@@ -128,6 +131,9 @@ def main():
               page.eval_on_selector("#panel-tools", "e => e.classList.contains('active')"))
         check("系统工具模块已加载",
               page.evaluate("() => !!window.FnStyleDockerDesktop"))
+        # ⚠️ v1.2.44：系统工具卡片改为**默认收起** ⇒ 卡片体内元素不可见
+        #    ⇒ 后续要 wait_for_selector('.docker-item') 可见，必须先展开卡片。
+        expand_tools_cards(page, ["#toolsDockerCard"])
 
         print("\n[F3] 等待列表渲染")
         page.wait_for_selector(".docker-item", timeout=15000)

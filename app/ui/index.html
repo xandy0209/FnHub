@@ -26,7 +26,7 @@
          ⚠️ v1.1.104：原 #tbOpenExternal（「在新页面打开」↗ 箭头按钮）已删除 ——
             与窗口标题栏的「新标签页」功能重复（老板 2026-11-30 实机截图后要求去掉）。 -->
     <div class="topbar-right" id="topbarUpdate">
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.43</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.44</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -341,14 +341,14 @@
        而其他标签页的卡片被 .wrap 的 max-width:1180px 约束在 1135.22px
        ⇒ 「系统工具」的卡片宽度/排版与其它标签页对不上。 -->
   <div class="panel" id="panel-tools">
-    <div class="card tools-card" id="toolsDockerCard" data-card-id="tools-docker">
+    <div class="card tools-card" id="toolsDockerCard" data-card-id="tools-docker" data-card-default-folded="1">
       <header>
         <h2><span class="tools-ico" aria-hidden="true">🐳</span> Docker 应用发布桌面</h2>
         <span class="spacer"></span>
         <button class="btn sm" id="btnDockerRefresh" type="button">刷新列表</button>
         <button class="btn sm icon-btn card-fold" type="button"
-                data-card-fold="tools-docker" title="收起" aria-label="收起"
-                aria-expanded="true">
+                data-card-fold="tools-docker" title="展开" aria-label="展开"
+                aria-expanded="false">
           <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round"/>
@@ -371,7 +371,7 @@
     </div>
 
     <!-- ============ 系统清理 ============ -->
-    <div class="card tools-card" id="cleanupCard" data-card-id="tools-cleanup">
+    <div class="card tools-card" id="cleanupCard" data-card-id="tools-cleanup" data-card-default-folded="1">
       <header>
         <h2><span class="tools-ico" aria-hidden="true">🧹</span> 系统清理</h2>
         <span class="spacer"></span>
@@ -379,8 +379,8 @@
         <button class="btn sm" id="btnCleanupReset" type="button" hidden>清空勾选</button>
         <button class="btn sm danger" id="btnCleanupExec" type="button" disabled>清理选中项</button>
         <button class="btn sm icon-btn card-fold" type="button"
-                data-card-fold="tools-cleanup" title="收起" aria-label="收起"
-                aria-expanded="true">
+                data-card-fold="tools-cleanup" title="展开" aria-label="展开"
+                aria-expanded="false">
           <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round"/>
@@ -442,7 +442,7 @@
          能力：把 fnm-lite（飞牛影视轻量在线源插件）的一键安装 / 一键升级 /
                版本监测都收进 FnStyle 里，用户不必自己去应用中心手动装包。
          ⚠️ 依赖：官方「飞牛影视（trim.media）」必须已装且在运行，否则装不了。 -->
-    <div class="card tools-card" id="fnmCard" data-card-id="tools-fnm">
+    <div class="card tools-card" id="fnmCard" data-card-id="tools-fnm" data-card-default-folded="1">
       <header>
         <h2><span class="tools-ico" aria-hidden="true">🎬</span> Fn在线影视插件</h2>
         <span class="spacer"></span>
@@ -450,8 +450,8 @@
         <button class="btn sm primary" id="btnFnmInstall" type="button" hidden>一键安装</button>
         <button class="btn sm primary" id="btnFnmUpgrade" type="button" hidden>一键升级</button>
         <button class="btn sm icon-btn card-fold" type="button"
-                data-card-fold="tools-fnm" title="收起" aria-label="收起"
-                aria-expanded="true">
+                data-card-fold="tools-fnm" title="展开" aria-label="展开"
+                aria-expanded="false">
           <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
                   stroke-linecap="round" stroke-linejoin="round"/>

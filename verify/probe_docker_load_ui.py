@@ -26,6 +26,9 @@ import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _expand_tools_cards import expand_tools_cards  # noqa: E402
+
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 UI = os.path.join(ROOT, "app", "ui")
 sys.path.insert(0, UI)
@@ -134,6 +137,8 @@ def main():
         STATE["requests"] = 0
         page.goto(url, wait_until="domcontentloaded")
         page.click('.tab[data-tab="tools"]')
+        # ⚠️ v1.2.44：卡片默认收起 ⇒ 先展开，否则状态行不可见
+        expand_tools_cards(page, ["#toolsDockerCard"])
         # 等 2 秒：此时首个请求还在飞，但计时器已跑起来
         page.wait_for_timeout(2000)
         st = status_of(page)
@@ -163,6 +168,8 @@ def main():
         STATE["requests"] = 0
         page.goto(url, wait_until="domcontentloaded")
         page.click('.tab[data-tab="tools"]')
+        # ⚠️ v1.2.44：卡片默认收起 ⇒ 先展开
+        expand_tools_cards(page, ["#toolsDockerCard"])
         # 自动重试间隔 1.2s + 2.4s ⇒ 3 次请求在 ~4 秒内完成
         for _ in range(120):
             page.wait_for_timeout(250)
@@ -205,6 +212,8 @@ def main():
         page.click('.tab[data-tab="monitor"]')
         page.wait_for_timeout(300)
         page.click('.tab[data-tab="tools"]')
+        # ⚠️ v1.2.44：卡片默认收起 ⇒ 先展开
+        expand_tools_cards(page, ["#toolsDockerCard"])
         for _ in range(120):
             page.wait_for_timeout(250)
             if STATE["requests"] > 0:

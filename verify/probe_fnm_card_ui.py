@@ -26,6 +26,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _expand_tools_cards import expand_tools_cards  # noqa: E402
+
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 UI_DIR = os.path.join(ROOT, "app", "ui")
 SHOT_DIR = os.path.join(ROOT, "verify", "shots")
@@ -145,6 +148,10 @@ def main():
                 if (b) b.click();
             }""")
             page.wait_for_timeout(900)
+            # ⚠️ v1.2.44：系统工具卡片改为**默认收起** ⇒ 卡片体内元素
+            #    offsetWidth/offsetHeight 全为 0 ⇒ 可见性断言会假阴性。
+            #    ⇒ 测试前先把该卡片展开（模拟用户点开），断言才有意义。
+            expand_tools_cards(page, ["#fnmCard"])
 
             print("\n【%s】" % key)
             vis = lambda sel: page.eval_on_selector(

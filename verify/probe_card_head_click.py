@@ -35,6 +35,9 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _expand_tools_cards import expand_tools_cards  # noqa: E402
+
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 UI = os.path.join(ROOT, "app", "ui")
 
@@ -188,8 +191,12 @@ def main():
         page.wait_for_timeout(900)
         page.click('.tab[data-tab="tools"]')
         page.wait_for_timeout(700)
+        # ⚠️ v1.2.44：系统工具卡片改为**默认收起** ⇒ 本探针测的是
+        #    「点标题栏折叠/展开」交互，前提必须是**展开态**
+        #    ⇒ 先显式展开（等价于用户点开），再取初始基线。
+        expand_tools_cards(page, ["#toolsDockerCard"])
         s0 = card_state(page)
-        check("前置：初始为展开态", s0.get("folded") is False, s0)
+        check("前置：已展开（测试前显式展开卡片）", s0.get("folded") is False, s0)
         check("前置：body 有高度（几何真实，非 0）",
               (s0.get("bodyH") or 0) > 20, s0)
 
@@ -277,10 +284,9 @@ def main():
         st_before = card_state(page)
         check("前置：展开态", st_before.get("folded") is False, st_before)
         # 点标题栏里的「刷新列表」按钮 ⇒ 卡片**不该**折叠
-        page.click('#toolsDockerCard [data-card-fold]')  # 先收起再展开，确保状态干净
-        page.wait_for_timeout(300)
-        page.click('#toolsDockerCard [data-card-fold]')
-        page.wait_for_timeout(300)
+        # ⚠️ v1.2.44：卡片默认收起 ⇒ 这里用**幂等**的展开辅助，
+        #    不能再用「点两下折叠按钮」（默认收起时点两下 = 展开→收起，反了）
+        expand_tools_cards(page, ["#toolsDockerCard"])
         st_before = card_state(page)
         page.click('#btnDockerRefresh')
         page.wait_for_timeout(600)
@@ -295,10 +301,8 @@ def main():
               st_after.get("bodyDisplay"))
 
         # 系统清理卡片：点「开始扫描」也不该折叠
-        page.click('#cleanupCard [data-card-fold]')
-        page.wait_for_timeout(300)
-        page.click('#cleanupCard [data-card-fold]')
-        page.wait_for_timeout(300)
+        # ⚠️ v1.2.44：同上，清理卡片默认收起 ⇒ 用幂等展开辅助
+        expand_tools_cards(page, ["#cleanupCard"])
         cl_before = card_state(page, "cleanupCard")
         page.click('#btnCleanupScan')
         page.wait_for_timeout(800)
