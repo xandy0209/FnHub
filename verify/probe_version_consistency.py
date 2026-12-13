@@ -228,6 +228,99 @@ ck("[D6] 升版脚本能同步全部版本号点",
    and "sync_version_sites" in read(os.path.join(ROOT, "verify", "_bump_version_json.py")))
 
 print()
+print("=== E 段：★★ 真产物断言（解包真实 fpk，查包内三层版本号）===")
+# ★★★ v1.2.50 新增 —— 这是 2026-12-13 实机事故暴露的**探针盲区**：
+#
+#   事故：fpk 里 index.cgi=1.2.49 而 app.js/index.html=1.2.48
+#         ⇒ NAS 上顶栏胶囊显示 v1.2.48「已是最新」，后端却是 1.2.49。
+#   为什么 B4 段没抓到：B4 只在**内存里**模拟注入 index.cgi，
+#         **从不打开真实产物** ⇒ app.js / index.html 在包内是什么版本，
+#         它一个字都看不见。
+#   ⇒ 正解：探针必须**打开刚构建出来的 fpk**，逐层解开查真实值。
+#
+# ⚠️ 若产物不存在（还没构建）⇒ 本段跳过而不是判红
+#      （探针要在「没构建」的环境下也能跑 ⇒ 不该因缺产物而误报）
+FPK_NAME = "fnstyle_%s_all.fpk" % (manifest_ver or "unknown")
+FPK_PATH = os.path.join(ROOT, FPK_NAME)
+if not os.path.exists(FPK_PATH):
+    print("   ⚠️ 产物 %s 不存在 ⇒ E 段跳过（构建后重跑本探针才有意义）" % FPK_NAME)
+    ck("[E0] 产物存在时必须做包内版本检查", True,
+       "产物缺失，跳过（不算失败）")
+else:
+    try:
+        import subprocess
+        import tarfile
+        with tarfile.open(FPK_PATH, "r:gz") as tf:
+            members = {m.name: m for m in tf.getmembers()}
+            app_tgz = None
+            for name, m in members.items():
+                if name.endswith("app.tgz"):
+                    app_tgz = m
+                    break
+            ck("[E1] fpk 内含 app.tgz", app_tgz is not None)
+            if app_tgz is not None:
+                raw = tf.extractfile(app_tgz).read()
+                import io
+                with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as at:
+                    amap = {m.name: m for m in at.getmembers()}
+                    def _read_pkg(rel):
+                        for k, m in amap.items():
+                            if k == rel or k.endswith("/" + rel):
+                                return at.extractfile(m).read().decode("utf-8", "replace")
+                        return None
+                    pkg_cgi = _read_pkg("ui/index.cgi")
+                    pkg_js = _read_pkg("ui/static/js/app.js")
+                    pkg_html = _read_pkg("ui/index.html")
+
+                    v_cgi = None
+                    if pkg_cgi:
+                        m = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', pkg_cgi, re.M)
+                        v_cgi = m.group(1) if m else None
+                    v_js = None
+                    if pkg_js:
+                        m = re.search(r"var\s+APP_VERSION\s*=\s*'([^']+)'", pkg_js)
+                        v_js = m.group(1) if m else None
+                    v_html = None
+                    if pkg_html:
+                        m = re.search(r'id="verPill"[^>]*>\s*v([0-9][^<]*)<', pkg_html)
+                        v_html = m.group(1) if m else None
+
+                    print("   · 包内 index.cgi  = %r" % v_cgi)
+                    print("   · 包内 app.js     = %r" % v_js)
+                    print("   · 包内 index.html = %r" % v_html)
+
+                    ck("[E2] ★ 包内 index.cgi 的 APP_VERSION == manifest.version",
+                       v_cgi == manifest_ver,
+                       "包内=%r manifest=%r" % (v_cgi, manifest_ver))
+                    ck("[E3] ★ 包内 app.js 的 APP_VERSION == manifest.version",
+                       v_js == manifest_ver,
+                       "包内=%r manifest=%r" % (v_js, manifest_ver))
+                    ck("[E4] ★ 包内 index.html 的 ver-pill == manifest.version",
+                       v_html == manifest_ver,
+                       "包内=%r manifest=%r" % (v_html, manifest_ver))
+                    ck("[E5] ★ 包内三层版本号全部一致（前后端不得打架）",
+                       v_cgi == v_js == v_html,
+                       "cgi=%r js=%r html=%r" % (v_cgi, v_js, v_html))
+    except Exception as e:
+        ck("[E2/E5] 真产物包内版本检查", False, repr(e))
+
+print()
+print("=== F 段：构建闸门契约（build.sh 必须有包内自检）===")
+ck("[F1] ★ build.sh 有「包内版本一致性自检」段",
+   re.search(r'PKG_JS_VER|PKG_CGI_VER', build_sh) is not None,
+   "⚠️ 缺包内自检 ⇒ 「先构建后改版本号」会悄悄产出前后端不一致的包")
+ck("[F2] ★ build.sh 注入 app.js 的 APP_VERSION",
+   re.search(r'app\.js', build_sh) is not None
+   and re.search(r'var APP_VERSION', build_sh) is not None,
+   "⚠️ app.js 未被注入 ⇒ 前端版本号靠人工 ⇒ 正是本次事故的根因")
+ck("[F3] ★ build.sh 注入 index.html 的 ver-pill",
+   re.search(r'verPill', build_sh) is not None,
+   "⚠️ index.html 未被注入 ⇒ 顶栏胶囊版本号靠人工 ⇒ 正是本次事故的根因")
+ck("[F4] ★ build.sh 包内自检不通过时**删除产物**",
+   re.search(r'rm -f\s+"\$OUT"', build_sh) is not None,
+   "⚠️ 不删产物 ⇒ 旧包留在原地会被误当成新包发布")
+
+print()
 print("=" * 62)
 print("通过 %d / 失败 %d" % (PASS, FAIL))
 sys.exit(1 if FAIL else 0)

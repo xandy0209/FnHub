@@ -67,7 +67,8 @@ rm -f app.tgz
 # （privilege / resource），与官方发行包结构保持一致
 TMP_APP="$(mktemp -d)"
 TMP_OUT=""
-trap 'rm -rf "$TMP_APP" ${TMP_OUT:+"$TMP_OUT"}' EXIT
+VERIFY_DIR=""
+trap 'rm -rf "$TMP_APP" ${VERIFY_DIR:+"$VERIFY_DIR"} ${TMP_OUT:+"$TMP_OUT"}' EXIT
 # ⚠️⚠️ 必须用 `ditto --norsrc` 而不是 `cp -R`（2026-11-30 实测）：
 #    macOS 的 `cp -R` 会**自动生成 AppleDouble 资源叉文件**（`._*.png`），
 #    实测包内混进了 5 个 `seed/fnstyle/._*.png` —— 它们在源目录里并不存在，
@@ -147,6 +148,66 @@ else
     echo "[fail] 缺少 ui/index.cgi" >&2
     exit 1
 fi
+
+# 🔴🔴🔴🔴 v1.2.50：**前端静态资源的版本号也必须注入**（不能靠人工改）。
+#
+#   事故（2026-12-13 19:13 实机，老板截图）：顶栏胶囊显示 **v1.2.48「已是最新」**，
+#   而 NAS 上后端 CGI 已是 1.2.49、GitHub latest 也是 1.2.49 ⇒ 前后端版本打架。
+#
+#   ★ 根因（时间线坐实）：
+#       19:13:47  构建 fpk（此时 app.js 里还是 1.2.48）
+#       19:13:51  才把 app.js 的 APP_VERSION 改成 1.2.49  ← 晚 4 秒
+#       19:14:21  commit
+#     ⇒ **先构建、后改版本号** ⇒ fpk 里锁死了 1.2.48 的前端。
+#
+#   ★ 为什么探针没抓到：probe_version_consistency.py 只查**源码** 7 处一致，
+#     看不见**包内**是什么 ⇒ 这是探针的盲区（规则 103 同类问题）。
+#
+#   ⇒ 正解两条：
+#     ① 把 app.js / index.html 也纳入**构建期注入**（本段）——
+#        不再依赖人工改这两个文件。
+#     ② 构建**末尾**加「包内一致性自检」（见第 6 步）——
+#        即使漏注入，构建直接失败，**绝不产出前后端不一致的包**。
+#
+#   ⚠️ 源码里这两个位置**保留真实版本号**（本地预览可读），
+#      但构建时**无条件覆盖**成 manifest 的 version
+#      ⇒ 无论源码当时是什么版本，产出的包必然一致。
+inject_frontend_version() {
+    local rel="$1" file="$2" pat="$3" fmt="$4"
+    if [ ! -f "$file" ]; then
+        echo "[fail] 缺少 $rel" >&2
+        exit 1
+    fi
+    # ⚠️⚠️ 必须用**环境变量**传递替换串，不能直接插进 perl 表达式：
+    #    替换串里含双引号（id="verPill"）⇒ 直接插进 -e "s/$pat/$fmt/" 时
+    #    shell 会先把引号吃掉 ⇒ perl 报 "Bareword found where operator expected"。
+    #    ⇒ 走环境变量 + $ENV{...} 读取，绕开 shell 的引号解析。
+    FNSTYLE_PAT="$pat" FNSTYLE_FMT="$fmt" \
+        perl -pi -e 's/$ENV{FNSTYLE_PAT}/$ENV{FNSTYLE_FMT}/' "$file"
+    # ⚠️ 校验的是**注入后的新内容**，不是旧模式
+    #    （旧模式在替换成功后已经不匹配了 ⇒ 用旧模式校验必然误报失败）
+    #    用 `grep -F` 做**字面**匹配（`-F` 关掉正则元字符解释），
+    #    不用 perl -ne + exit —— 后者在 -p/-n 循环里退出码语义容易踩坑。
+    if ! grep -qF -- "$fmt" "$file"; then
+        echo "[fail] 版本号注入 $rel 失败（产物中找不到目标版本）" >&2
+        exit 1
+    fi
+    echo "      版本号已注入 $rel: $VERSION"
+}
+
+# ① app.js：var APP_VERSION = '任意版本号';
+inject_frontend_version \
+    "ui/static/js/app.js" "$TMP_APP/ui/static/js/app.js" \
+    "var APP_VERSION = '[^']*';" \
+    "var APP_VERSION = '${VERSION}';"
+
+# ② index.html：<span class="ver-pill" id="verPill" ...>v任意版本号</span>
+#    ⚠️ 替换串里含双引号 ⇒ 整串用**单引号**包住，版本号用 ${VERSION} 在单引号外拼接
+#       （实测写成 '"$VERSION"' 会被 shell 解析成变量名 VERSION' ⇒ unbound variable）
+inject_frontend_version \
+    "ui/index.html" "$TMP_APP/ui/index.html" \
+    'id="verPill"[^>]*>v[0-9][^<]*</span>' \
+    'id="verPill" title="当前版本">v'${VERSION}'</span>'
 
 # ⚠️⚠️ 必须让构建**可重复**（deterministic）！
 #
@@ -259,6 +320,48 @@ if [ ! -s "$OUT" ]; then
     echo "[fail] 产出的 fpk 为空" >&2
     exit 1
 fi
+
+# 🔴🔴🔴🔴 v1.2.50：**包内版本一致性自检**（构建闸门 —— 绝不产出前后端不一致的包）
+#
+#   事故（2026-12-13 19:13 实机）：fpk 里 index.cgi=1.2.49 而 app.js/index.html=1.2.48
+#   ⇒ NAS 上顶栏显示 v1.2.48「已是最新」，而后端已是 1.2.49 ⇒ 老板以为升级没生效。
+#
+#   ★ 为什么这里必须查「包内」而不是「源码」：
+#     probe_version_consistency.py 查的是**源码** 7 处一致，
+#     而事故恰恰是「源码已改对、但包是改之前构建的」⇒ 源码探针**永远抓不到**。
+#     ⇒ 闸门必须落在**产物**上。
+#
+#   ⚠️ 检查方法：解开刚产出的 fpk → 再解开里面的 app.tgz → 逐层比对 3 个版本号。
+#      不依赖任何外部工具链，纯 tar + grep。
+VERIFY_DIR="$(mktemp -d)"
+if ! tar -xzf "$OUT" -C "$VERIFY_DIR" 2>/dev/null; then
+    echo "[fail] 无法解开产出的 fpk（自检失败）" >&2
+    exit 1
+fi
+if ! tar -xzf "$VERIFY_DIR/app.tgz" -C "$VERIFY_DIR" 2>/dev/null; then
+    echo "[fail] 无法解开 app.tgz（自检失败）" >&2
+    exit 1
+fi
+
+PKG_CGI_VER="$(grep -o '^APP_VERSION="[^"]*"' "$VERIFY_DIR/ui/index.cgi" 2>/dev/null \
+    | head -1 | sed 's/^APP_VERSION="//; s/"$//')"
+PKG_JS_VER="$(grep -o "var APP_VERSION = '[^']*'" "$VERIFY_DIR/ui/static/js/app.js" 2>/dev/null \
+    | head -1 | sed "s/^var APP_VERSION = '//; s/'$//")"
+PKG_HTML_VER="$(grep -o 'id="verPill"[^>]*>v[0-9][^<]*</span>' "$VERIFY_DIR/ui/index.html" 2>/dev/null \
+    | head -1 | sed 's/.*>v//; s/<.*//')"
+
+echo "      包内版本：index.cgi=$PKG_CGI_VER  app.js=$PKG_JS_VER  index.html=$PKG_HTML_VER"
+if [ "$PKG_CGI_VER" != "$VERSION" ] || [ "$PKG_JS_VER" != "$VERSION" ] \
+   || [ "$PKG_HTML_VER" != "$VERSION" ]; then
+    # ⚠️⚠️ 必须**删掉产物**再退出：
+    #    否则上一版同名 fpk 会留在原地 ⇒ 可能被误当成新包发布
+    #    （实测：构建失败后 fnstyle_<ver>_all.fpk 仍是旧内容但 mtime 是新的）。
+    rm -f "$OUT"
+    echo "[fail] ★ 包内版本不一致（期望 $VERSION）⇒ 构建中止，已删除产物" >&2
+    exit 1
+fi
+echo "      ✅ 包内三层版本一致：$VERSION"
+
 SIZE="$(wc -c < "$OUT" | tr -d ' ')"
 MD5="$(md5 -q "$OUT")"
 SHA256="$(shasum -a 256 "$OUT" | cut -d' ' -f1)"

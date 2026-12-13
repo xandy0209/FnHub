@@ -1606,9 +1606,11 @@
   var UPDATE_IGNORE_KEY = 'fnstyle_ignored_version_v1';
   var AUTOCHECK_KEY = 'fnstyle_autocheck_update_v1';
   var AUTOINSTALL_KEY = 'fnstyle_autoinstall_update_v1';
-  /* 当前版本号：与 manifest 的 version 保持一致，发版时同步修改。
-     顶栏版本胶囊与「发现新版本」提示都基于它展示。 */
-  var APP_VERSION = '1.2.49';
+  /* 当前版本号：与 manifest 的 version 保持一致。
+     ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
+        （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
+        源码写实际值是为了本地预览可读。 */
+  var APP_VERSION = '1.2.50';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。

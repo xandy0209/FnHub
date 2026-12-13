@@ -132,7 +132,10 @@ def main():
         die("用法：python3 _bump_version_json.py <版本> <fpk>")
     ver, fpk = sys.argv[1], sys.argv[2]
 
-    p = "version.json"
+    # ⚠️⚠️ v1.2.50 修：必须用 ROOT 拼绝对路径。
+    #    原实现 `p = "version.json"` 是**相对当前工作目录**的 ⇒
+    #    在仓库根跑找不到、在 verify/ 跑读到的是另一个文件 ⇒ 行为不可预期。
+    p = os.path.join(ROOT, "version.json")
     raw = open(p, encoding="utf-8").read()
     data = json.loads(raw, object_pairs_hook=OrderedDict)
 
@@ -150,7 +153,7 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # changelog 从 manifest 读（唯一权威来源，避免两处写不同）
-    mf = open("manifest", encoding="utf-8").read()
+    mf = open(os.path.join(ROOT, "manifest"), encoding="utf-8").read()
     import re
     m = re.search(r"^changelog\s*=\s*(.*)$", mf, re.M)
     if not m:
