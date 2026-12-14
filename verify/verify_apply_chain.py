@@ -253,19 +253,19 @@ def verify(cfg, r):
         ('document.title="VerifyNas2026"', '网站标题 document.title'),
         ('content="/deskdata/fnhub/webFavicon.png"', 'favicon og:image'),
         ('href="/deskdata/fnhub/webFavicon.png"', 'favicon link'),
-        ('./fnstyle-runtime.js', '桌面运行时脚本注入'),
-        ('./fnstyle-login.js', '登录页运行时脚本注入'),
+        ('./fnhub-runtime.js', '桌面运行时脚本注入'),
+        ('./fnhub-login.js', '登录页运行时脚本注入'),
     ]
     for needle, label in checks:
         rec('index.html', label, needle in html, needle)
-    rec('index.html', '注入标签带内容指纹 ?v=', 'fnstyle-login.js?v=' in html,
+    rec('index.html', '注入标签带内容指纹 ?v=', 'fnhub-login.js?v=' in html,
         'URL 变化才能穿透浏览器缓存')
     rec('index.html', 'login.js 未被重复引入',
-        html.count('fnstyle-login.js') == 1,
-        '出现次数=%d' % html.count('fnstyle-login.js'))
+        html.count('fnhub-login.js') == 1,
+        '出现次数=%d' % html.count('fnhub-login.js'))
 
     # ③ 两个运行时脚本部署到三处
-    for js in ('fnstyle-runtime.js', 'fnstyle-login.js'):
+    for js in ('fnhub-runtime.js', 'fnhub-login.js'):
         src = md5(UI / 'static/js' / js)
         w = md5(WWW / js) if (WWW / js).exists() else 'MISSING'
         t = md5(TOW / js) if (TOW / js).exists() else 'MISSING'
@@ -278,22 +278,22 @@ def verify(cfg, r):
             '源=%s www=%s tow=%s zip=%s' % (src, w, t, z))
 
     # ④ 每个字段的消费者审计（静态，确认有代码真正读它）
-    loginjs = (UI / 'static/js/fnstyle-login.js').read_text(encoding='utf-8')
-    runjs = (UI / 'static/js/fnstyle-runtime.js').read_text(encoding='utf-8')
+    loginjs = (UI / 'static/js/fnhub-login.js').read_text(encoding='utf-8')
+    runjs = (UI / 'static/js/fnhub-runtime.js').read_text(encoding='utf-8')
     cgi = (UI / 'index.cgi').read_text(encoding='utf-8')
     consumers = {
-        'appTitle': (loginjs, 'fnstyle-login.js（MutationObserver 守标题）'),
+        'appTitle': (loginjs, 'fnhub-login.js（MutationObserver 守标题）'),
         'web_desc': (cgi, 'index.cgi（og:description）'),
-        'loginOpacity': (loginjs, 'fnstyle-login.js'),
-        'nasNameDisplay': (runjs, 'fnstyle-runtime.js'),
-        'fndeskLoginVW': (loginjs, 'fnstyle-login.js'),
-        'fndeskLoginVH': (loginjs, 'fnstyle-login.js'),
-        'Fndesk_taskbar': (runjs, 'fnstyle-runtime.js'),
-        'FndeskGlass': (loginjs, 'fnstyle-login.js'),
-        'loginBackground': (loginjs, 'fnstyle-login.js'),
-        'loginLogo': (loginjs, 'fnstyle-login.js'),
-        'deviceLogo': (loginjs, 'fnstyle-login.js'),
-        'desktopWallpaper': (runjs, 'fnstyle-runtime.js'),
+        'loginOpacity': (loginjs, 'fnhub-login.js'),
+        'nasNameDisplay': (runjs, 'fnhub-runtime.js'),
+        'fndeskLoginVW': (loginjs, 'fnhub-login.js'),
+        'fndeskLoginVH': (loginjs, 'fnhub-login.js'),
+        'Fndesk_taskbar': (runjs, 'fnhub-runtime.js'),
+        'FndeskGlass': (loginjs, 'fnhub-login.js'),
+        'loginBackground': (loginjs, 'fnhub-login.js'),
+        'loginLogo': (loginjs, 'fnhub-login.js'),
+        'deviceLogo': (loginjs, 'fnhub-login.js'),
+        'desktopWallpaper': (runjs, 'fnhub-runtime.js'),
         'webFavicon': (cgi, 'index.cgi（link rel=icon）'),
     }
     for k, (code, who) in consumers.items():

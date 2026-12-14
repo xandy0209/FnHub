@@ -99,7 +99,7 @@ log "index.cgi 内部模式退出码=$RC"
 #      旧代码固定 `sleep 4` ⇒ 复查时重建**还没结束** ⇒ 复查到的是半成品。
 #
 #   ② 旧代码只复查 $LIST 里的**图片资源**，
-#      **完全没查 fnstyle-runtime.js / fnstyle-login.js / index.html**
+#      **完全没查 fnhub-runtime.js / fnhub-login.js / index.html**
 #      —— 而这三个恰恰是被重建覆盖掉的文件！
 #      实测症状：post_upgrade.log 报「生效 11 / 失败 0」（假绿），
 #      但 www/ 里 runtime.js=727(NOOP)、index.html=4817(裸标签、无指纹)，
@@ -132,7 +132,7 @@ rebuild_consistent() {
     local z="$FNHUB_ZIP"
     local w="$FNHUB_WWW"
     [ -f "$z" ] || return 1
-    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+    for rel in fnhub-runtime.js fnhub-login.js index.html; do
         [ -f "$w/$rel" ] || return 1
         unzip -p "$z" "$rel" 2>/dev/null | cmp -s - "$w/$rel" 2>/dev/null || return 1
     done
@@ -193,12 +193,12 @@ fi
 # 🔴🔴🔴 三件套专项复查（2026-12-13 新增）
 #
 # 背景：上面那个循环只遍历 $LIST（图片资源），
-#   **完全没检查 fnstyle-runtime.js / fnstyle-login.js / index.html**
+#   **完全没检查 fnhub-runtime.js / fnhub-login.js / index.html**
 #   —— 而这三个恰恰是「升级后除了登录页外个性化全废」时被覆盖掉的文件。
 #
 #   实机症状（2026-12-13 18:33 一轮完整升级）：
 #     post_upgrade.log 报「生效 11 / 跳过 0 / 失败 0」（假绿）
-#     www/fnstyle-runtime.js = 727 字节（NOOP 占位符）
+#     www/fnhub-runtime.js = 727 字节（NOOP 占位符）
 #     www/index.html         = 4817 字节（只有裸 login 标签、无指纹）
 #     而 tow/ 与 www.zip 内**完全正确**（46047 / 4955 双指纹标签）
 #   ⇒ 说明：zip 是对的，tow 是对的，**只有 www/ 被 nginx 的重建覆盖了**。
@@ -212,7 +212,7 @@ WWW_DIR2="${FNHUB_WWW:-/usr/trim/www}"
 if [ -f "$ZIP_FILE" ] && [ -d "$WWW_DIR2" ]; then
     log "复查三件套（runtime.js / login.js / index.html）…"
     triple_fixed=0
-    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+    for rel in fnhub-runtime.js fnhub-login.js index.html; do
         # 从 zip 取真内容（zip 是唯一还原源）
         tmpf="/tmp/.fnhub_chk.$$.${rel}"
         if ! unzip -p "$ZIP_FILE" "$rel" > "$tmpf" 2>/dev/null; then

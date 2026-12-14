@@ -5,7 +5,7 @@ FnHub「任务栏沉底 → 右下角图标弹出浮层」帧级验证（v15）
 
 用户反馈：点右下角图标后「先弹出浮动窗，再移动位置」，视觉上是两次弹出。
 
-本用例用真实 fnstyle-runtime.js + 与 fnOS 同构的最小桌面 DOM，
+本用例用真实 fnhub-runtime.js + 与 fnOS 同构的最小桌面 DOM，
 按 Semi UI 的真实时序**分帧**挂载 popover，并用 requestAnimationFrame
 逐帧采样浮层的位置 / 可见性 / 内联定位值，量化「错误位置是否被绘制过」。
 
@@ -73,7 +73,7 @@ HTML = r"""<!doctype html>
   .semi-popover-wrapper.semi-popover-wrapper-show{opacity:1;transform:none;}
   .semi-popover-wrapper[data-fnhub-wide]{width:356px;height:100vh;}
 </style>
-<script src="./fnstyle-runtime.js"></script>
+<script src="./fnhub-runtime.js"></script>
 </head><body>
 <div class="fixed inset-y-0 left-0 z-[1]" style="width:66px">
  <div class="box-border size-full"><div class="h-full rounded-md">
@@ -252,8 +252,8 @@ def main():
     (WWW / 'deskdata' / 'fnhub.json').write_text(
         json.dumps(CFG, ensure_ascii=False), encoding='utf-8')
     (WWW / 'index.html').write_text(HTML, encoding='utf-8')
-    shutil.copy(str(ROOT / 'app/ui/static/js/fnstyle-runtime.js'),
-                str(WWW / 'fnstyle-runtime.js'))
+    shutil.copy(str(ROOT / 'app/ui/static/js/fnhub-runtime.js'),
+                str(WWW / 'fnhub-runtime.js'))
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WWW))
     httpd = socketserver.TCPServer(('127.0.0.1', 0), handler)

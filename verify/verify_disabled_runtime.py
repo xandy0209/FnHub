@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 验证「还原后自禁用」：把 deskdata/fnhub.json 换成还原脚本写的空配置，
-用真实浏览器加载真实的 fnstyle-runtime.js / fnstyle-login.js，确认
+用真实浏览器加载真实的 fnhub-runtime.js / fnhub-login.js，确认
   · 不会注入自定义壁纸 / 样式
   · 已打开的页面最多自动刷新一次（不会死循环）
   · 无 JS 异常
@@ -54,8 +54,8 @@ DOM = """
 # 解坏成「Invalid regular expression: missing /」——那是测试页的问题，不是产品缺陷。
 HTML = """<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">
 <title>飞牛 fnOS</title>
-<script src="./fnstyle-runtime.js"></script>
-<script src="./fnstyle-login.js"></script>
+<script src="./fnhub-runtime.js"></script>
+<script src="./fnhub-login.js"></script>
 </head><body><div id="root"></div>%s</body></html>""" % DOM
 
 results = []
@@ -75,7 +75,7 @@ def build():
     (WWW / 'index.html').write_text(HTML, encoding='utf-8')
     (WWW / 'deskdata/fnhub.json').write_text(
         json.dumps(NEUTRAL), encoding='utf-8')
-    for name in ('fnstyle-runtime.js', 'fnstyle-login.js'):
+    for name in ('fnhub-runtime.js', 'fnhub-login.js'):
         shutil.copy2(str(ROOT / 'app/ui/static/js' / name), str(WWW / name))
 
 

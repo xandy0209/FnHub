@@ -1,5 +1,5 @@
 /*!
- * fnstyle-login.js —— FN定制化配置：登录页运行时注入（v2 架构）
+ * fnhub-login.js —— FN定制化配置：登录页运行时注入（v2 架构）
  *
  * ══════════════════════════════════════════════════════════════════════
  * 一、为什么是这个文件（v1 → v2 的架构级修正）
@@ -34,10 +34,10 @@
  *
  * 【v2 的做法（本文件）】
  *   ① **完全不碰 /assets/ 下的任何文件**
- *   ② 把本脚本放到 /assets/ 之外（/fnstyle-login.js）
+ *   ② 把本脚本放到 /assets/ 之外（/fnhub-login.js）
  *      —— 该路径**不带 immutable 头**（实测 404 时由 fallback 处理，
  *         正常部署时走 nginx 默认，无 max-age=1209600）
- *   ③ 由 index.html 以 <script src="./fnstyle-login.js"> 引入
+ *   ③ 由 index.html 以 <script src="./fnhub-login.js"> 引入
  *   ④ 用 DOM API 在运行时设置：
  *        · 登录页 LOGO    → 替换 <img> 的 src
  *        · 登录页背景    → 注入 <style> 覆盖 body 背景
@@ -45,7 +45,7 @@
  *      ⇒ 全部走「独立 URL + 运行时 DOM」，**不违反任何缓存契约**
  *
  * 【为什么这样能生效且不会反复】
- *   · 本脚本自身 URL 固定（/fnstyle-login.js），但它**不带 immutable**，
+ *   · 本脚本自身 URL 固定（/fnhub-login.js），但它**不带 immutable**，
  *     浏览器每次都会重新验证 ⇒ 改配置后刷新即生效
  *   · 它读的配置是 deskdata/fnhub.json?v=<时间戳>（动态时间戳）
  *   · 它设置的图片 URL 也带 ?v=<时间戳> ⇒ 换图必生效

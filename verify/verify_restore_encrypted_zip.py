@@ -101,12 +101,17 @@ def build_zip(path):
     """造一个模拟 fnOS www.zip 的结构：含注入条目 + 应用图片 + 普通资源。"""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("index.html",
-                   b"<html><head><script src=\"fnstyle-runtime.js\"></script>"
+                   b"<html><head><script src=\"fnhub-runtime.js\"></script>"
+                   b"<script src=\"./fnstyle-runtime.js\"></script>"
                    b"</head><body>fn</body></html>")
-        z.writestr("fnstyle-runtime.js",
+        # ★ v1.2.54 方案 B：**新旧两个注入脚本名都造**
+        #   （老板系统里可能同时存在旧文件与新文件 ⇒ 还原必须两个都中和）
+        z.writestr("fnhub-runtime.js",
                    b"(function(){var s=document.createElement('style');"
                    b"s.id='fnhub_login-style';})();")
-        z.writestr("fnstyle-login.js", b"(function(){/*login*/})();")
+        z.writestr("fnhub-login.js", b"(function(){/*login*/})();")
+        z.writestr("fnstyle-runtime.js", b"(function(){/*legacy*/})();")
+        z.writestr("fnstyle-login.js", b"(function(){/*legacy*/})();")
         z.writestr("deskdata/fnhub.json", b'{"appTitle":"MyNas"}\n')
         z.writestr("deskdata/fnhub/desktopWallpaper.jpg", b"\xff\xd8\xff\xe0IMG")
         z.writestr("assets/a.js", b"console.log(1);")
@@ -178,16 +183,23 @@ def main():
         with zipfile.ZipFile(zip_path) as z:
             names = z.namelist()
             check("注入脚本条目仍在（未被删除，保留占位）",
+                  "fnhub-runtime.js" in names, str(names[:12]))
+            check("★ 旧名注入脚本条目也在（未被删除，保留占位）",
                   "fnstyle-runtime.js" in names, str(names[:12]))
             check("应用图片条目已删除",
                   not any(n.startswith("deskdata/fnhub/") for n in names),
                   str([n for n in names if n.startswith("deskdata/fnhub/")]))
             # 读回内容
             try:
-                rt = z.read("fnstyle-runtime.js")
+                rt = z.read("fnhub-runtime.js")
                 check("注入脚本已中和为 stub", mod.is_stub(rt), repr(rt[:80]))
             except Exception as e:
                 check("注入脚本已中和为 stub", False, str(e))
+            try:
+                lrt = z.read("fnstyle-runtime.js")
+                check("★ 旧名注入脚本已中和为 stub", mod.is_stub(lrt), repr(lrt[:80]))
+            except Exception as e:
+                check("★ 旧名注入脚本已中和为 stub", False, str(e))
             try:
                 cfg = z.read("deskdata/fnhub.json")
                 check("配置已中和为中性内容", mod.is_neutral(cfg), repr(cfg[:80]))

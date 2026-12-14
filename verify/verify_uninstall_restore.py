@@ -81,6 +81,10 @@ APPLIED_HTML = (
     '<meta name="description" content="我的 NAS">'
     '<link rel="icon" href="/deskdata/fnhub/webFavicon.png">'
     '<script src="/assets/index-abc.js"></script>'
+    # ★ v1.2.54 方案 B：新名 + 旧名标签同时存在
+    #   （真实场景：老板系统里旧标签还在，新版又注入了新标签）
+    '<script src="./fnhub-runtime.js?v=abc"></script>'
+    '<script src="./fnhub-login.js?v=def"></script>'
     '<script src="./fnstyle-runtime.js?v=abc"></script>'
     '<script src="./fnstyle-login.js?v=def"></script>'
     '<script src="./fnstyle-login.js"></script>'
@@ -143,6 +147,7 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
         (raw_dir / 'fndesk.js').write_bytes(NATIVE_FNDESK)
         if raw_polluted:
             (raw_dir / 'deskdata/fnhub').mkdir(parents=True, exist_ok=True)
+            (raw_dir / 'fnhub-runtime.js').write_bytes(b'/* injected runtime */')
             (raw_dir / 'fnstyle-runtime.js').write_bytes(b'/* injected runtime */')
             (raw_dir / 'deskdata/fnhub.json').write_bytes(CFG)
             (raw_dir / 'deskdata/fnhub/bg.png').write_bytes(b'\x89PNG')
@@ -164,6 +169,9 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
         (base / 'index.html').write_bytes(APPLIED_HTML)
         (base / 'assets/index-abc.js').write_bytes(APPLIED_BUNDLE)
         (base / 'fndesk.js').write_bytes(APPLIED_FNDESK)
+        # ★ v1.2.54 方案 B：新旧两个注入脚本名都造（还原必须都中和）
+        (base / 'fnhub-login.js').write_bytes(b'/* injected login */')
+        (base / 'fnhub-runtime.js').write_bytes(b'/* injected runtime */')
         (base / 'fnstyle-login.js').write_bytes(b'/* injected login */')
         (base / 'fnstyle-runtime.js').write_bytes(b'/* injected runtime */')
         (base / 'deskdata/fnhub.json').write_bytes(CFG)
@@ -177,6 +185,8 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
         z.writestr('assets/index-abc.js', APPLIED_BUNDLE)
         z.writestr('fndesk.js', APPLIED_FNDESK)
         z.writestr('deskdata/', b'')
+        z.writestr('fnhub-login.js', b'/* injected */')
+        z.writestr('fnhub-runtime.js', b'/* injected */')
         z.writestr('fnstyle-login.js', b'/* injected */')
         z.writestr('fnstyle-runtime.js', b'/* injected */')
         z.writestr('deskdata/fnhub.json', CFG)
@@ -214,8 +224,10 @@ def check_round(name, expect_native_html):
         z_html = z.read('index.html')
         z_bundle = z.read('assets/index-abc.js')
         z_fndesk = z.read('fndesk.js')
-        z_login = z.read('fnstyle-login.js')
-        z_runtime = z.read('fnstyle-runtime.js')
+        z_login = z.read('fnhub-login.js')
+        z_runtime = z.read('fnhub-runtime.js')
+        z_legacy_login = z.read('fnstyle-login.js')
+        z_legacy_runtime = z.read('fnstyle-runtime.js')
         z_cfg = z.read('deskdata/fnhub.json')
 
     rec(name, 'zip 已剔除应用图片条目',
@@ -246,6 +258,8 @@ def check_round(name, expect_native_html):
             OLD_R3 in bundle and b'deskdata/fnhub.json?v=' not in bundle)
         rec(name, '%s/fndesk.js 恢复' % base_name, OLD_FD in fd and NEW_FD not in fd)
         rec(name, '%s 注入脚本已中和为 stub' % base_name,
+            is_stub((base / 'fnhub-login.js').read_bytes()) and
+            is_stub((base / 'fnhub-runtime.js').read_bytes()) and
             is_stub((base / 'fnstyle-login.js').read_bytes()) and
             is_stub((base / 'fnstyle-runtime.js').read_bytes()))
         rec(name, '%s 配置已中和' % base_name,
@@ -274,6 +288,8 @@ def check_rebuilt_tree(name, base):
     rec(name, '重建后 assets 主包 R3 为原生',
         OLD_R3 in (base / 'assets/index-abc.js').read_bytes())
     rec(name, '重建后注入脚本是 stub',
+        is_stub((base / 'fnhub-runtime.js').read_bytes()) and
+        is_stub((base / 'fnhub-login.js').read_bytes()) and
         is_stub((base / 'fnstyle-runtime.js').read_bytes()) and
         is_stub((base / 'fnstyle-login.js').read_bytes()))
     rec(name, '重建后配置为空（读不出任何样式）',
@@ -323,6 +339,8 @@ def main():
         try:
             (www / 'index.html').write_bytes(APPLIED_HTML)
             (www / 'assets/index-abc.js').write_bytes(APPLIED_BUNDLE)
+            (www / 'fnhub-runtime.js').write_bytes(b'/* injected runtime */')
+            (www / 'fnhub-login.js').write_bytes(b'/* injected login */')
             (www / 'fnstyle-runtime.js').write_bytes(b'/* injected runtime */')
             (www / 'fnstyle-login.js').write_bytes(b'/* injected login */')
             (www / 'deskdata/fnhub.json').write_bytes(CFG)
@@ -339,6 +357,8 @@ def main():
     rec('round7', '还原脚本退出码为 0', r.returncode == 0,
         (r.stdout + r.stderr)[-200:])
     rec('round7', '延时写回已被第二轮重新中和',
+        is_stub((www / 'fnhub-runtime.js').read_bytes()) and
+        is_stub((www / 'fnhub-login.js').read_bytes()) and
         is_stub((www / 'fnstyle-runtime.js').read_bytes()) and
         is_neutral((www / 'deskdata/fnhub.json').read_bytes()) and
         b'fnhub-' not in (www / 'index.html').read_bytes())
@@ -352,6 +372,7 @@ def main():
     r, out = run_restore(d8)
     rec('round8', '还原脚本退出码为 0', r.returncode == 0, out[-200:])
     rec('round8', 'raw/ 注入脚本已中和',
+        is_stub((d8 / 'raw/fnhub-runtime.js').read_bytes()) and
         is_stub((d8 / 'raw/fnstyle-runtime.js').read_bytes()))
     rec('round8', 'raw/ 配置已中和',
         is_neutral((d8 / 'raw/deskdata/fnhub.json').read_bytes()))
@@ -387,8 +408,8 @@ def main():
     rec('callbacks', '还原核心含两轮执行与延时等待', 'settle' in core and '第 %d 轮' in core)
     rec('callbacks', '还原核心含空配置自禁用标记',
         '__fnstyleDisabled' in core and 'kill_lingering_workers' in core)
-    rt = (ROOT / 'app/ui/static/js/fnstyle-runtime.js').read_text(encoding='utf-8')
-    lg = (ROOT / 'app/ui/static/js/fnstyle-login.js').read_text(encoding='utf-8')
+    rt = (ROOT / 'app/ui/static/js/fnhub-runtime.js').read_text(encoding='utf-8')
+    lg = (ROOT / 'app/ui/static/js/fnhub-login.js').read_text(encoding='utf-8')
     rec('callbacks', '桌面运行时支持卸载后自禁用', '__fnstyleDisabled' in rt and 'CFG_TTL' in rt)
     rec('callbacks', '登录运行时支持卸载后自禁用', '__fnstyleDisabled' in lg and 'CFG_TTL' in lg)
 

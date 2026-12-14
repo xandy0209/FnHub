@@ -140,8 +140,8 @@ def build(mutate=None):
         '<meta property="og:site_name" content="飞牛 fnOS">'
         '<meta property="og:description" content="飞牛私有云存储系统">'
         '<link rel="icon" href="/favicon.ico">'
-        '<script src="./fnstyle-runtime.js?v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">'
-        '<script src="./fnstyle-login.js?v=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb">'
+        '<script src="./fnhub-runtime.js?v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">'
+        '<script src="./fnhub-login.js?v=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb">'
         '</head><body><div id="root"></div>'
         '<script src="/assets/index-D1auxRov.js"></script>'
         '</body></html>', encoding='utf-8')
@@ -212,19 +212,19 @@ def group_d(mutate=None):
     r = run_rewrite_index_html()
     html = (WWW / 'index.html').read_text(encoding='utf-8')
 
-    has_finger = re.search(r'src="\./fnstyle-runtime\.js\?v=[0-9a-f]+"', html)
-    has_bare = re.search(r'src="\./fnstyle-runtime\.js"', html)
-    n_rt = len(re.findall(r'src="\./fnstyle-runtime\.js[^"]*"', html))
+    has_finger = re.search(r'src="\./fnhub-runtime\.js\?v=[0-9a-f]+"', html)
+    has_bare = re.search(r'src="\./fnhub-runtime\.js"', html)
+    n_rt = len(re.findall(r'src="\./fnhub-runtime\.js[^"]*"', html))
 
     prefix = "D(变异)" if mutate else "D"
     check("%s1 指纹不可用时原有带 ?v= 的 runtime 标签**被保留**" % prefix,
           bool(has_finger),
-          "index.html: %s" % re.findall(r'src="\./fnstyle-runtime\.js[^"]*"', html))
+          "index.html: %s" % re.findall(r'src="\./fnhub-runtime\.js[^"]*"', html))
     check("%s2 指纹不可用时没有退化成裸标签" % prefix, not has_bare)
     check("%s3 runtime 标签**不重复**（只有 1 个）" % prefix, n_rt == 1,
           "实际 %d 个" % n_rt)
 
-    n_lg = len(re.findall(r'src="\./fnstyle-login\.js[^"]*"', html))
+    n_lg = len(re.findall(r'src="\./fnhub-login\.js[^"]*"', html))
     check("%s4 login 标签也不重复（只有 1 个）" % prefix, n_lg == 1,
           "实际 %d 个" % n_lg)
     return all(c[1] for c in CHECKS)
@@ -247,17 +247,17 @@ def group_e(mutate=None):
         return False
 
     html = (WWW / 'index.html').read_text(encoding='utf-8')
-    n_before = len(re.findall(r'src="\./fnstyle-login\.js[^"]*"', html))
+    n_before = len(re.findall(r'src="\./fnhub-login\.js[^"]*"', html))
     changed, msg = aso.ensure_index_html_tag(str(WWW / 'index.html'))
     html2 = (WWW / 'index.html').read_text(encoding='utf-8')
-    n_after = len(re.findall(r'src="\./fnstyle-login\.js[^"]*"', html2))
+    n_after = len(re.findall(r'src="\./fnhub-login\.js[^"]*"', html2))
 
     prefix = "E(变异)" if mutate else "E"
     check("%s1 已有带指纹标签时**不改动**文件" % prefix, changed is False, msg)
     check("%s2 login 标签数量不变（%d → %d）" % (prefix, n_before, n_after),
           n_before == n_after)
     check("%s3 没有多出裸标签" % prefix,
-          not re.search(r'src="\./fnstyle-login\.js"', html2))
+          not re.search(r'src="\./fnhub-login\.js"', html2))
     return all(c[1] for c in CHECKS)
 
 
@@ -301,8 +301,8 @@ def group_f(mutate=None):
 
     # 先让 zip 里带上"注入内容"，使中和逻辑真的会改写条目
     with zipfile.ZipFile(ZIP, 'a') as z:
-        z.writestr('fnstyle-runtime.js', 'REAL_RUNTIME_' + 'x' * 100)
-        z.writestr('fnstyle-login.js', 'REAL_LOGIN_' + 'x' * 100)
+        z.writestr('fnhub-runtime.js', 'REAL_RUNTIME_' + 'x' * 100)
+        z.writestr('fnhub-login.js', 'REAL_LOGIN_' + 'x' * 100)
 
     r1 = run_restore('full', script=script)
     out1 = r1.stdout.decode('utf-8', 'replace')
@@ -370,8 +370,8 @@ def group_g(mutate=None):
             return False
 
     with zipfile.ZipFile(ZIP, 'a') as z:
-        z.writestr('fnstyle-runtime.js', 'REAL_RUNTIME_' + 'x' * 100)
-        z.writestr('fnstyle-login.js', 'REAL_LOGIN_' + 'x' * 100)
+        z.writestr('fnhub-runtime.js', 'REAL_RUNTIME_' + 'x' * 100)
+        z.writestr('fnhub-login.js', 'REAL_LOGIN_' + 'x' * 100)
 
     r = run_restore('full', script=script)
     out = r.stdout.decode('utf-8', 'replace')

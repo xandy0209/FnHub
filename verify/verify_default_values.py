@@ -14,8 +14,8 @@
   ─────────────────────────────────────────────────────────────
   ① 前端 UI 回填（点"默认"） app/ui/static/js/app.js       DEFAULTS
   ② 前端 UI null 兜底        app/ui/static/js/app.js       nullValue
-  ③ 前端登录页运行时         app/ui/static/js/fnstyle-login.js  num()
-  ④ 前端桌面运行时           app/ui/static/js/fnstyle-runtime.js num()
+  ③ 前端登录页运行时         app/ui/static/js/fnhub-login.js  num()
+  ④ 前端桌面运行时           app/ui/static/js/fnhub-runtime.js num()
   ⑤ 后端样式覆盖             app/ui/apply_style_overrides.py    map_values()
   ⑥ 后端 null 归一化         app/ui/index.cgi                SWITCH_NULL_DEFAULTS
   ⑦ 首次安装播种             app/seed/fnhub.json
@@ -112,8 +112,8 @@ def main():
              mm is not None and mm.group(1) == "2",
              "实际=%s" % (mm.group(1) if mm else "未找到"))
 
-    # ③ fnstyle-login.js
-    loginjs = read("app/ui/static/js/fnstyle-login.js")
+    # ③ fnhub-login.js
+    loginjs = read("app/ui/static/js/fnhub-login.js")
     mm = re.search(r"num\(cfg\.FndeskGlass,\s*(-?\d+)\)", loginjs)
     ck.check("③ login.js num(cfg.FndeskGlass, 8)",
              mm is not None and mm.group(1) == "8",
@@ -123,8 +123,8 @@ def main():
              mm is not None and mm.group(1) == "60",
              "实际=%s" % (mm.group(1) if mm else "未找到"))
 
-    # ④ fnstyle-runtime.js
-    rtjs = read("app/ui/static/js/fnstyle-runtime.js")
+    # ④ fnhub-runtime.js
+    rtjs = read("app/ui/static/js/fnhub-runtime.js")
     mm = re.search(r"num\(cfg\.nasNameDisplay,\s*(-?\d+)\)", rtjs)
     ck.check("④ runtime.js num(cfg.nasNameDisplay, 2) → 隐藏",
              mm is not None and mm.group(1) == "2",
@@ -210,8 +210,8 @@ console.log(JSON.stringify({
         r = subprocess.run(
             ["node", "-e", node_script,
              os.path.join(ROOT, "app/ui/static/js/app.js"),
-             os.path.join(ROOT, "app/ui/static/js/fnstyle-login.js"),
-             os.path.join(ROOT, "app/ui/static/js/fnstyle-runtime.js")],
+             os.path.join(ROOT, "app/ui/static/js/fnhub-login.js"),
+             os.path.join(ROOT, "app/ui/static/js/fnhub-runtime.js")],
             capture_output=True, text=True, timeout=30)
         d = json.loads(r.stdout.strip().splitlines()[-1])
         ck.check("DEFAULTS.fndeskLoginVW = 60", d["def_vw"] == "60", str(d))
@@ -225,7 +225,7 @@ console.log(JSON.stringify({
 
     # ---- 关键行为：login.js 不再跳过注入 ----
     ck = Checker("D. 关键行为：默认配置也会真正注入（不跳过）")
-    loginjs = read("app/ui/static/js/fnstyle-login.js")
+    loginjs = read("app/ui/static/js/fnhub-login.js")
     # ⚠️ 必须**剥掉注释**再判断 —— 解释性注释里会引用原代码字符串
     #    （"glass === -1 && opacity === 10 && vw === 0 && vh === 0"），
     #    直接全文 grep 会误判成"短路还在"。

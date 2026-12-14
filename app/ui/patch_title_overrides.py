@@ -367,12 +367,12 @@ def main():
         log("⚠ /assets/ 下 %d 个文件仍含 FnDesk 时代的标题硬编码:" % len(hits))
         for n in hits:
             log("    %s" % n)
-        log("  v4 架构下标题由 fnstyle-login.js 运行时接管，")
+        log("  v4 架构下标题由 fnhub-login.js 运行时接管，")
         log("  ⇒ 建议从 /usr/trim/share/.restore/raw/ 纯净基线回退这些文件。")
     else:
         log("✓ /assets/ 下无标题硬编码残留（纯净）")
 
-    log("v4：标题统一已交由 fnstyle-login.js 运行时处理，本脚本不再改写 bundle。")
+    log("v4：标题统一已交由 fnhub-login.js 运行时处理，本脚本不再改写 bundle。")
     return 0
 
 

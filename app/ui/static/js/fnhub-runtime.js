@@ -1,5 +1,5 @@
 /*!
- * fnstyle-runtime.js —— FnHub 桌面运行时（注入到 fnOS 桌面页）
+ * fnhub-runtime.js —— FnHub 桌面运行时（注入到 fnOS 桌面页）
  *
  * ══════════════════════════════════════════════════════════════════════
  * 一、为什么需要这个文件
@@ -20,7 +20,7 @@
  * 二、注入方式
  * ══════════════════════════════════════════════════════════════════════
  * 由 apply 阶段写进 /usr/trim/www/ 并在 index.html 里以
- *     <script src="./fnstyle-runtime.js"></script>
+ *     <script src="./fnhub-runtime.js"></script>
  * 引入（放在主包 script 之前，先加载以便监听 DOM 变化）。
  *
  * 幂等：重复注入只会覆盖同名 style 元素，不会叠加副作用。

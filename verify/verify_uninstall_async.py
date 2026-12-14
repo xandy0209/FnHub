@@ -82,6 +82,9 @@ def build_state(auto_restore=None):
         (base / 'index.html').write_bytes(V.APPLIED_HTML)
         (base / 'assets/index-abc.js').write_bytes(V.APPLIED_BUNDLE)
         (base / 'fndesk.js').write_bytes(V.APPLIED_FNDESK)
+        # ★ v1.2.54 方案 B：新旧两个注入脚本名都造（还原必须都中和）
+        (base / 'fnhub-login.js').write_bytes(b'/* injected */')
+        (base / 'fnhub-runtime.js').write_bytes(b'/* injected */')
         (base / 'fnstyle-login.js').write_bytes(b'/* injected */')
         (base / 'fnstyle-runtime.js').write_bytes(b'/* injected */')
         (base / 'deskdata/fnhub.json').write_bytes(V.CFG)
@@ -92,6 +95,8 @@ def build_state(auto_restore=None):
         z.writestr('assets/index-abc.js', V.APPLIED_BUNDLE)
         z.writestr('fndesk.js', V.APPLIED_FNDESK)
         z.writestr('deskdata/', b'')
+        z.writestr('fnhub-login.js', b'/* injected */')
+        z.writestr('fnhub-runtime.js', b'/* injected */')
         z.writestr('fnstyle-login.js', b'/* injected */')
         z.writestr('fnstyle-runtime.js', b'/* injected */')
         z.writestr('deskdata/fnhub.json', V.CFG)
@@ -144,8 +149,10 @@ def zip_state():
     with zipfile.ZipFile(str(ZIP)) as z:
         return {
             'cfg': z.read('deskdata/fnhub.json'),
-            'login': z.read('fnstyle-login.js'),
-            'runtime': z.read('fnstyle-runtime.js'),
+            'login': z.read('fnhub-login.js'),
+            'runtime': z.read('fnhub-runtime.js'),
+            'legacy_login': z.read('fnstyle-login.js'),
+            'legacy_runtime': z.read('fnstyle-runtime.js'),
             'html': z.read('index.html'),
         }
 
@@ -205,6 +212,7 @@ def async_phase_a():
     rec('A', '还原源 www.zip 配置已中和', V.is_neutral(z_after['cfg']))
     rec('A', '还原源 www.zip 首页恢复原生', z_after['html'] == V.NATIVE_HTML)
     rec('A', 'tow/ 注入脚本已中和',
+        V.is_stub((TOW / 'fnhub-login.js').read_bytes()) and
         V.is_stub((TOW / 'fnstyle-login.js').read_bytes()))
     rec('A', 'tow/ 配置已中和',
         V.is_neutral((TOW / 'deskdata/fnhub.json').read_bytes()))
@@ -227,6 +235,8 @@ def async_phase_b(before):
     rec('B', '后台阶段 assets 主包恢复原生 R3',
         V.OLD_R3 in (WWW / 'assets/index-abc.js').read_bytes())
     rec('B', '后台阶段注入脚本变为 no-op stub',
+        V.is_stub((WWW / 'fnhub-login.js').read_bytes()) and
+        V.is_stub((WWW / 'fnhub-runtime.js').read_bytes()) and
         V.is_stub((WWW / 'fnstyle-login.js').read_bytes()) and
         V.is_stub((WWW / 'fnstyle-runtime.js').read_bytes()))
     rec('B', '后台阶段配置被中和（读不出任何样式）',

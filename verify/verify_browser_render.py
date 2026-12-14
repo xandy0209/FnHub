@@ -4,7 +4,7 @@
 FnHub「配置是否真的呈现」浏览器验证
 
 serve 仿真 apply 之后的系统 www/ 目录，用真实 index.html（已由 apply 改写），
-加载真实的 fnstyle-login.js / fnstyle-runtime.js，注入与 fnOS 同构的最小 DOM，
+加载真实的 fnhub-login.js / fnhub-runtime.js，注入与 fnOS 同构的最小 DOM，
 再逐项读取 DOM 结果，确认每项配置确实兑现。
 """
 import atexit
@@ -88,7 +88,7 @@ CFG_ON = dict(BASE, **{
 # 这里 CFG_OFF 模拟的是「用户什么都没配」⇒ 取**出厂默认值**。
 # 旧值 (nasNameDisplay:1, fndeskLoginVW:0, FndeskGlass:-1) 已不再是出厂默认。
 #
-# ⚠️ 连带的行为变化：fnstyle-login.js 里原本有个
+# ⚠️ 连带的行为变化：fnhub-login.js 里原本有个
 #   「三项都是默认值 ⇒ 不注入覆盖 ⇒ 保持飞牛原生」的短路，
 #   它当时安全是因为旧默认值恰好等于原生外观。
 #   新默认的 vw=60 **不是**原生外观（原生居中 vw=0），

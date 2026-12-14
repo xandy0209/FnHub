@@ -23,15 +23,15 @@ v1.2.47 修的是「apply_index_html 撞在 nginx 重建空窗期直接失败」
 
   实测症状（2026-12-13 18:33 完整实机升级）：
       post_upgrade.log 报「生效 11 / 跳过 0 / 失败 0」  ← **假绿**
-      www/fnstyle-runtime.js = 727 字节（NOOP 占位符）
+      www/fnhub-runtime.js = 727 字节（NOOP 占位符）
       www/index.html         = 4817 字节（只有裸 login 标签、无指纹）
       而 tow/ 与 www.zip 内**完全正确**（46047 / 4955 双指纹标签）
     ⇒ zip 是对的、tow 是对的，**只有 www/ 被覆盖了**。
 
   为什么只有登录页还正常？
-    fnstyle-login.js 由 apply_style_overrides 单独部署，
+    fnhub-login.js 由 apply_style_overrides 单独部署，
     它的 20649 字节真内容**恰好 R1 的旧快照里也有**；
-    而 fnstyle-runtime.js 的 46047 字节真内容**只有最新 zip 里才有**
+    而 fnhub-runtime.js 的 46047 字节真内容**只有最新 zip 里才有**
     （R1 的旧快照里它是 727 的 NOOP）⇒ 桌面端个性化全废。
 
 ★ 旧代码为什么没兜住
@@ -177,11 +177,11 @@ def build(mutate=None):
         z.write(WWW / 'assets/index-D1auxRov.js', 'assets/index-D1auxRov.js')
         # 🔴🔴🔴 关键：初始 zip 里必须带**NOOP 占位符**版的三件套，
         #    这正是「卸载还原态」的真实 www.zip（restore_system.clean_zip 会把
-        #    fnstyle-runtime.js / fnstyle-login.js 写成 727 字节的 NOOP）。
+        #    fnhub-runtime.js / fnhub-login.js 写成 727 字节的 NOOP）。
         #    ⇒ 重建快照里才有 runtime.js（NOOP 727 字节），
         #    覆盖后 www/runtime.js 才会变成 727 ⇒ 与实机症状完全一致。
-        z.writestr('fnstyle-runtime.js', NOOP_JS)
-        z.writestr('fnstyle-login.js', NOOP_JS)
+        z.writestr('fnhub-runtime.js', NOOP_JS)
+        z.writestr('fnhub-login.js', NOOP_JS)
     shutil.copytree(WWW, TOW, dirs_exist_ok=True)
 
     shutil.copyfile(SRC / 'app/seed/fnhub.json', SHARE / 'fnhub.json')
@@ -240,7 +240,7 @@ class AsyncRebuildSimulator:
         try:
             with zipfile.ZipFile(str(ZIP), 'r') as z:
                 names = set(z.namelist())
-                for rel in ('fnstyle-runtime.js', 'fnstyle-login.js', 'index.html'):
+                for rel in ('fnhub-runtime.js', 'fnhub-login.js', 'index.html'):
                     if rel in names:
                         snap[rel] = z.read(rel)
         except Exception:
@@ -405,11 +405,11 @@ def group_r(mutate=None):
 
     prefix = "R(变异)" if mutate else "R"
 
-    rt = WWW / 'fnstyle-runtime.js'
-    lg = WWW / 'fnstyle-login.js'
+    rt = WWW / 'fnhub-runtime.js'
+    lg = WWW / 'fnhub-login.js'
     idx = WWW / 'index.html'
-    z_rt = zip_read('fnstyle-runtime.js')
-    z_lg = zip_read('fnstyle-login.js')
+    z_rt = zip_read('fnhub-runtime.js')
+    z_lg = zip_read('fnhub-login.js')
     z_idx = zip_read('index.html')
 
     if mutate:

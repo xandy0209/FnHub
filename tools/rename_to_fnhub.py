@@ -41,9 +41,6 @@ FORM_MAP = [
 # ---------------------------------------------------------------------------
 # ② 兼容保留清单：这些字符串**必须原样保留**（旧数据/旧系统里已存在）
 #
-#    · fnstyle-login.js / fnstyle-runtime.js
-#      ⇒ 注入到系统 /usr/trim/www/ 的文件名。老板的系统里已有这些文件，
-#        卸载还原脚本要能认出并中和它们 ⇒ 认新旧两个名字。
 #    · fnstyle_wallpaper / fnstyle-login-bg
 #      ⇒ localStorage 键（壁纸、登录页背景）。老板浏览器里已有 ⇒ 改名后读不到。
 #    · fnstyle-login-style / fnstyle_wallpaper / fnstyle-
@@ -51,10 +48,15 @@ FORM_MAP = [
 #    · fnstyle.mode / fnstyle.port / fnstyle.title / fnstyle.path / fnstyle.external
 #      ⇒ 用户手动配的 Docker labels（docker run -l fnstyle.port=5244）。
 #        老板已发布的容器带旧标签 ⇒ 新标签读不到 ⇒ 必须双读。
+#
+# ★ v1.2.54 方案 B：`fnstyle-login.js` / `fnstyle-runtime.js` **移出**本清单
+#   —— 注入脚本名彻底改名。
+#   ⚠️ 但**卸载还原链**（cmd/restore_system.py / cmd/restore_deferred.sh /
+#     cmd/uninstall_callback）里仍须出现旧名 ⇒ 那是「认旧名做中和」，
+#     不是「保留旧标识做注入」，性质不同。
+#     ⇒ 还原链文件不走本脚本的替换（见 KEEP_LEGACY_REFERENCES）。
 # ---------------------------------------------------------------------------
 COMPAT_TOKENS = [
-    "fnstyle-login.js",
-    "fnstyle-runtime.js",
     "fnstyle-login-style",
     "fnstyle_wallpaper",
     "fnstyle-login-bg",
@@ -66,6 +68,16 @@ COMPAT_TOKENS = [
     "__fnstyleDisabled",
     "__FNSTYLE_RESTORED_NOOP__",
 ]
+
+# ★★ v1.2.54 方案 B：卸载还原链**必须继续认旧名**
+#   （老板系统里已写入旧文件 + 旧版 zip 里也有旧条目 ⇒ 不认就卸不干净）
+#   ⇒ 这些文件里的旧脚本名一律保留，不参与替换。
+KEEP_LEGACY_REFERENCES = (
+    "cmd/restore_system.py",
+    "cmd/restore_deferred.sh",
+    "cmd/uninstall_callback",
+    "cmd/uninstall_init",
+)
 
 # ---------------------------------------------------------------------------
 # ②bis ★★ 仓库地址保护：`xandy0209/Fnstyle` 是 **GitHub 仓库名**，不是软件标识
@@ -106,23 +118,21 @@ EXTRA_SCAN = (
 RENAME_FILES = {
     "app/ui/fnstyle_server.py": "app/ui/fnhub_server.py",
     "app/seed/fnstyle.json": "app/seed/fnhub.json",
+    # ★ v1.2.54 方案 B：注入脚本源文件名**也改名**
+    #   （源名 == 注入名 == fnhub-*，三者一致）
+    "app/ui/static/js/fnstyle-runtime.js": "app/ui/static/js/fnhub-runtime.js",
+    "app/ui/static/js/fnstyle-login.js": "app/ui/static/js/fnhub-login.js",
 }
 
-# ★★ v1.2.53 修正：注入脚本**源文件名不改成新名**！
-#   `app/ui/static/js/fnstyle-login.js` / `fnstyle-runtime.js` 会被复制到
-#   系统 /usr/trim/www/ 根目录，注入到 fnOS 桌面页 / 登录页。
-#   ★ 这些文件名**已经存在于老板的系统里**（旧版注入时写进去的），
-#     且 index.html 里的 <script src="./fnstyle-runtime.js"> 也在引用它。
-#   ⇒ 若改名：
-#     ① 注入源文件找不到（源名变成 fnhub-*，而 index.cgi 仍按旧名取源）
-#     ② 旧的 fnstyle-runtime.js 残留在 www/ 里且仍被 index.html 引用
-#        ⇒ 旧脚本继续跑 ⇒ 新旧两份同时注入 ⇒ 样式打架
-#   ⇒ **包内源文件名与注入文件名保持一致（都用旧名）**，
-#     只把内容里的配置路径改成新的 /deskdata/fnhub/。
-KEEP_OLD_NAME = (
-    "app/ui/static/js/fnstyle-runtime.js",
-    "app/ui/static/js/fnstyle-login.js",
-)
+# ★★ v1.2.53 → v1.2.54：注入脚本源文件名**已改为新名**（方案 B）
+#   v1.2.53 时刻意保留旧名（源名 == 注入名 == fnstyle-*），
+#   因为旧名已在老板系统里且 index.html 仍在引用。
+#   ★ v1.2.54 方案 B 走彻底路线：
+#     ① 源名 → fnhub-*.js
+#     ② 注入名 → fnhub-*.js
+#     ③ apply 时**剥离旧标签 + 删除旧文件**（www / tow / www.zip 三处）
+#   ⇒ KEEP_OLD_NAME 现在为空。
+KEEP_OLD_NAME = ()
 
 
 def iter_files():
@@ -137,11 +147,17 @@ def iter_files():
                 yield p, rel
 
 
-def apply_text(text):
+def apply_text(text, rel=None):
     """对文本做主体改名；命中兼容清单的片段**保护不改**。
 
     做法：先把兼容片段换成占位符，改完再还原。
+
+    ★ v1.2.54：卸载还原链文件（KEEP_LEGACY_REFERENCES）里的
+      旧脚本名**必须原样保留**（认旧名做中和）⇒ 这些文件整份跳过替换。
     """
+    if rel in KEEP_LEGACY_REFERENCES:
+        return text
+
     protected = {}
 
     def protect(m):
@@ -170,7 +186,7 @@ def main():
     total_hits = 0
     for p, rel in iter_files():
         raw = open(p, encoding="utf-8").read()
-        new = apply_text(raw)
+        new = apply_text(raw, rel)
         if new == raw:
             continue
         n = sum(raw.count(o) for o, _ in FORM_MAP)

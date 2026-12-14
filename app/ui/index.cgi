@@ -1043,7 +1043,7 @@ rewrite_index_html() {
         title="$title2"
     fi
     # ⚠️ 两个都空时**不能**直接失败 —— 标题只是锦上添花，
-    #   而这一段还负责注入 fnstyle-runtime.js / fnstyle-login.js 的
+    #   而这一段还负责注入 fnhub-runtime.js / fnhub-login.js 的
     #   <script> 标签（桌面端个性化的加载入口）⇒ 失败 = 功能不可用。
     #   改为用占位标题继续，让脚本标签照常注入。
     if [ -z "$title" ]; then
@@ -1119,8 +1119,17 @@ rewrite_index_html() {
     #   ⇒ 必须自己注入等价实现。
     #
     # 两个脚本的分工（v4 架构）：
-    #   fnstyle-runtime.js → 桌面侧（壁纸/音效/任务栏/图标）
-    #   fnstyle-login.js    → 登录页侧（LOGO/背景/卡片样式/标题/设备LOGO）
+    #   fnhub-runtime.js → 桌面侧（壁纸/音效/任务栏/图标）
+    #   fnhub-login.js    → 登录页侧（LOGO/背景/卡片样式/标题/设备LOGO）
+    #
+    # ★ v1.2.54 方案 B：注入脚本名**彻底改名**（fnstyle-* → fnhub-*）。
+    #   ⇒ 必须同时做三件事，缺一不可：
+    #     ① 注入新名标签；
+    #     ② **剥离 index.html 里的旧名标签**（带 ?v= 与裸标签都要剥）；
+    #     ③ **删除 www/ 里的旧名文件**（见 cleanup_legacy_runtime）。
+    #   ⚠️ 只做 ① 而不做 ②③ ⇒ 旧 fnstyle-*.js 残留且仍被引用
+    #     ⇒ **新旧两份同时注入** ⇒ 事件处理器重复绑定 + 样式打架
+    #     ⇒ 桌面个性化表现不稳定。
     #
     # ⚠️ 关键：两个脚本都放在 /assets/ **之外**（www 根目录）。
     #   因为 fnOS 对 /assets/* 下发 "max-age=1209600, immutable"，
@@ -1134,7 +1143,26 @@ rewrite_index_html() {
     #   页面也感知不到。带上 ?v=<md5> 后内容一变 URL 就变 ⇒ 任何一次页面
     #   加载（无需强刷）都必然拉到最新文件。
     #   幂等：先删掉旧标签（带或不带 ?v= 都算旧），再插入带新指纹的标签。
-    for runtime_src in fnstyle-runtime.js fnstyle-login.js; do
+    # ★ v1.2.54 方案 B：**先剥离旧名标签**（fnstyle-runtime.js / fnstyle-login.js）
+    #   —— 旧标签在老板系统里存在（v1.2.53 之前注入的），
+    #   而旧脚本文件也会被 cleanup_legacy_runtime 删除
+    #   ⇒ 不剥离就是「标签指向已删除文件」⇒ 浏览器 404 + 新旧两份并存风险。
+    #   剥离两种形态：带 ?v=<md5> 指纹的、裸的。
+    for legacy_src in fnstyle-runtime.js fnstyle-login.js; do
+        sed -E -e "s#<script src=\"\./${legacy_src}\?v=[0-9a-f]+\"></script>##" \
+               -e "s#<script src=\"\./${legacy_src}\"></script>##" \
+               "$tmp" > "$tmp.lg" 2>/dev/null
+        # ⚠️ 用退出码判断 sed 是否成功（不能用 `-s` 判断非空）：
+        #   若 index.html 里只有那一个旧标签，剥离后内容为空 ⇒ `-s` 为假
+        #   ⇒ 剥离被丢弃 ⇒ 旧标签仍留着。
+        if [ $? -eq 0 ] && [ -f "$tmp.lg" ]; then
+            mv -f "$tmp.lg" "$tmp"
+        else
+            rm -f "$tmp.lg" 2>/dev/null
+        fi
+    done
+
+    for runtime_src in fnhub-runtime.js fnhub-login.js; do
         local src_file="${UI_DIR}/static/js/${runtime_src}"
         local rt_ver=""
         if [ -f "$src_file" ] && command -v md5sum >/dev/null 2>&1; then
@@ -1200,16 +1228,16 @@ rewrite_index_html() {
 #   fnOS 的 ngx_http_trim_recover 在 www/ 任何文件被改动时：
 #       stop nginx → 从 www.zip 重建整个 www/ → start nginx
 #   实测（200ms 采样，容器挂载宿主 www/）：**重建期间整个 www/ 目录被清空**，
-#   index.html / fnstyle-runtime.js / fnstyle-login.js **全部消失约 3 秒**。
+#   index.html / fnhub-runtime.js / fnhub-login.js **全部消失约 3 秒**。
 #
 #   apply_to_system 的执行顺序：
 #       第 0 步 apply_style_overrides  写 zip → 触发重建（空窗开始）
 #       第 1 步 stage_zip_resources    写 zip → 触发重建
 #       第 2 步 apply_index_html       ← ⚠️ 正好撞在空窗里
 #   ⇒ 旧代码第 1161 行 `[ -f "$src_html" ] || return 2` 直接失败，
-#     **index.html 从未被注入 <script src="./fnstyle-runtime.js">** ⇒
+#     **index.html 从未被注入 <script src="./fnhub-runtime.js">** ⇒
 #     桌面端个性化（壁纸/音效/图标/任务栏）**全部不生效**；
-#     而登录页走**独立脚本** fnstyle-login.js（由 apply_style_overrides 单独部署）
+#     而登录页走**独立脚本** fnhub-login.js（由 apply_style_overrides 单独部署）
 #     ⇒ 登录页正常 ⇒ 完全吻合老板「除了登录页被下发，其他都没有」的现象。
 #
 #   ⚠️ 更糟的是它**静默失败**：`if apply_index_html; then ... fi` 没有 else，
@@ -1332,9 +1360,9 @@ apply_index_html() {
 #
 #   【v4 的做法】
 #     ① **完全不碰 /assets/ 下的任何文件**
-#     ② 把 fnstyle-login.js 部署到 www 根目录（**不在 /assets/ 下**）
+#     ② 把 fnhub-login.js 部署到 www 根目录（**不在 /assets/ 下**）
 #        —— 该路径不带 immutable 头，可被浏览器重新拉取
-#     ③ 由 index.html 以 <script src="./fnstyle-login.js"> 引入
+#     ③ 由 index.html 以 <script src="./fnhub-login.js"> 引入
 #     ④ 脚本运行时用 DOM API 设置 LOGO / 背景 / 卡片样式 / 标题
 #     ⇒ 不违反任何缓存契约；改配置刷新即生效；卸载后刷新即恢复原生
 #
@@ -1392,7 +1420,7 @@ apply_style_overrides() {
 #   但 assets/* 是 immutable 的 ⇒ 浏览器 14 天不重拉 ⇒
 #   「改了没反应」+「卸载后仍显示旧值」。
 #
-#   v4 改为：**标题统一由 fnstyle-login.js 运行时接管**
+#   v4 改为：**标题统一由 fnhub-login.js 运行时接管**
 #     · MutationObserver 监听 <title> 变化，原生 R3() 改了就改回来
 #     · visibilitychange 时也维持配置值
 #   ⇒ 完全不碰 assets/。
@@ -1576,7 +1604,7 @@ apply_one_resource() {
 # 部署 FnHub 运行时脚本到三处（www / tow / www.zip）
 #
 # 运行时脚本放在应用的 static/js/ 下（随 fpk 一起分发），
-# apply 时复制到 www/ 根目录（index.html 里用 ./fnstyle-runtime.js 引用）。
+# apply 时复制到 www/ 根目录（index.html 里用 ./fnhub-runtime.js 引用）。
 #
 # ⚠️ 三处必须同改：
 #   www.zip 是唯一还原源，sysrestore_service 每秒把它解压回 www/。
@@ -1593,7 +1621,7 @@ deploy_runtime() {
     local rel
     local failed=0
 
-    for rel in fnstyle-runtime.js fnstyle-login.js; do
+    for rel in fnhub-runtime.js fnhub-login.js; do
         local src="${UI_DIR}/static/js/${rel}"
         if [ ! -f "$src" ]; then
             log_debug "运行时脚本不存在，跳过: $src"
@@ -1674,6 +1702,87 @@ deploy_runtime() {
 }
 
 # ---------------------------------------------------------------------------
+# ★ v1.2.54 方案 B：清理旧名注入脚本（fnstyle-*.js）
+#
+# 为什么必须清（不是"顺手"）：
+#   老板系统里已经存在 v1.2.53 之前注入的 fnstyle-runtime.js / fnstyle-login.js。
+#   v1.2.54 起注入名改成 fnhub-*.js ⇒ 三处会同时出现新旧两份：
+#     www/    旧文件仍在（nginx 从旧 www.zip 重建回来）
+#     tow/    旧副本仍在
+#     www.zip 旧条目仍在（**唯一还原源** ⇒ 不删它，nginx 重建会把旧文件放回来）
+#   ⇒ 旧标签（若 index.html 里没剥干净）+ 旧文件 ⇒ 新旧两份同时注入
+#     ⇒ 事件处理器重复绑定（壁纸闪两次、音效双响）+ 样式互相覆盖
+#     ⇒ 桌面个性化表现不稳定，且极难排查。
+#
+# ★ 三处都要清，缺一不可：
+#   www.zip 删条目 ⇒ 用 `zip -d`（**不能重打包**，见 restore_system.py 的取证：
+#             www.zip 有 1404 个加密条目，zipfile 读一个就崩）
+#   tow/ 与 www/ 删文件
+#
+# ⚠️ 顺序：必须**在 deploy_runtime 之后**执行（先写新的，再删旧的），
+#   避免删除动作触发 nginx 重建时把新文件也带没了。
+#   ⚠️ 删 www/ 下的文件**同样会触发 ngx_http_trim_recover 重建**（13 秒），
+#   所以清理放在最后，等三件套复查之前。
+# ---------------------------------------------------------------------------
+cleanup_legacy_runtime() {
+    local legacy="fnstyle-runtime.js fnstyle-login.js"
+    local rel n=0
+
+    # ---- ① www.zip 删条目（唯一还原源，最关键）----
+    if [ -f "$RESTORE_ZIP" ] && command -v zip >/dev/null 2>&1; then
+        # ⚠️ 条目名可能是 `fnstyle-runtime.js` 也可能是 `./fnstyle-runtime.js`
+        #   （restore_system.py 的 norm_entry 就是为此而生）
+        #   ⇒ 先用 unzip -l 探测**实际条目名**，再按实际名删除。
+        #   ⚠️ unzip -l 对加密条目也能列出（不解压）⇒ 安全。
+        local listing entry
+        listing="$(unzip -l "$RESTORE_ZIP" 2>/dev/null)" || listing=""
+        local delnames=""
+        for rel in $legacy; do
+            entry="$(printf '%s\n' "$listing" | awk -v r="$rel" '$NF ~ r"$" {print $NF}' | head -1)"
+            [ -z "$entry" ] && continue
+            # 删除后复核（zip -d 对不存在的条目返回非 0，但其余仍会删
+            #   ⇒ 不能用退出码判成败 ⇒ 事后重列确认）
+            ( cd "$RESTORE_DIR" && zip -q -d "$RESTORE_ZIP" "$entry" ) >/dev/null 2>&1
+            if unzip -l "$RESTORE_ZIP" 2>/dev/null | awk -v r="$rel" '$NF ~ r"$" {f=1} END{exit f?0:1}'; then
+                log_debug "cleanup_legacy_runtime: www.zip 里 ${rel} 仍存在，删除失败"
+            else
+                n=$((n + 1))
+            fi
+        done
+    else
+        log_debug "cleanup_legacy_runtime: www.zip 不存在或无 zip 命令，跳过 zip 清理"
+    fi
+
+    # ---- ② tow/ 工作副本 ----
+    if [ -d "$RESTORE_TOW" ]; then
+        for rel in $legacy; do
+            if [ -f "${RESTORE_TOW}/${rel}" ]; then
+                rm -f "${RESTORE_TOW}/${rel}" 2>/dev/null && n=$((n + 1))
+            fi
+        done
+    fi
+
+    # ---- ③ www/ 生效目录 ----
+    # ⚠️ 必须等目录存在（nginx 重建空窗期）。
+    local w=0
+    while [ ! -d "$SYS_WWW" ]; do
+        [ "$w" -ge 30 ] && break
+        sleep 1
+        w=$((w + 1))
+    done
+    if [ -d "$SYS_WWW" ]; then
+        for rel in $legacy; do
+            if [ -f "${SYS_WWW}/${rel}" ]; then
+                rm -f "${SYS_WWW}/${rel}" 2>/dev/null && n=$((n + 1))
+            fi
+        done
+    fi
+
+    log_debug "cleanup_legacy_runtime: 已清理旧名注入脚本 ${n} 处"
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # 🔴🔴🔴 三件套复查与修复（2026-12-13 新增）
 #
 # ★ 为什么必须有这一步（实机取证，非猜测）
@@ -1695,15 +1804,15 @@ deploy_runtime() {
 #
 #   实测症状（2026-12-13 18:33 一轮完整实机升级）：
 #     post_upgrade.log 报「生效 11 / 跳过 0 / 失败 0」（**假绿**）
-#     www/fnstyle-runtime.js = 727 字节（NOOP 占位符）
+#     www/fnhub-runtime.js = 727 字节（NOOP 占位符）
 #     www/index.html         = 4817 字节（只有裸 login 标签、无指纹）
 #     而 tow/ 与 www.zip 内**完全正确**（46047 / 4955 双指纹标签）
 #   ⇒ zip 是对的、tow 是对的，**只有 www/ 被 nginx 的重建覆盖了**。
 #
 #   为什么只有登录页还正常？
-#     fnstyle-login.js 由 apply_style_overrides 单独部署到 www/ 根目录，
+#     fnhub-login.js 由 apply_style_overrides 单独部署到 www/ 根目录，
 #     它的 20649 字节内容**恰好是 R1 快照里也有的**（登录页脚本更早被部署）；
-#     而 fnstyle-runtime.js 的 46047 字节真内容只有最新 zip 里才有
+#     而 fnhub-runtime.js 的 46047 字节真内容只有最新 zip 里才有
 #     （R1 的旧快照里它是 727 的 NOOP）。
 #
 # ★ 旧代码为什么没兜住
@@ -1731,7 +1840,7 @@ triple_matches_zip() {
     local rel
     [ -f "$z" ] || return 1
     [ -d "$w" ] || return 1
-    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+    for rel in fnhub-runtime.js fnhub-login.js index.html; do
         [ -f "$w/$rel" ] || return 1
         unzip -p "$z" "$rel" 2>/dev/null | cmp -s - "$w/$rel" 2>/dev/null || return 1
     done
@@ -1758,7 +1867,7 @@ repair_triple_from_zip() {
     local w="$SYS_WWW"
     local rel tmpf
     local fixed=0
-    for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
+    for rel in fnhub-runtime.js fnhub-login.js index.html; do
         tmpf="/tmp/.fnhub_chk.$$.${rel}"
         unzip -p "$RESTORE_ZIP" "$rel" > "$tmpf" 2>/dev/null || {
             rm -f "$tmpf" 2>/dev/null; continue; }
@@ -1935,7 +2044,7 @@ apply_to_system() {
     # 不做这一步，用户改了「网站标题」也不会有任何可见变化。
     #
     # ⚠️⚠️ v1.2.47：这一项**同时负责注入两个运行时脚本的 <script> 标签**
-    #   （fnstyle-runtime.js / fnstyle-login.js，带 ?v=<md5> 指纹）。
+    #   （fnhub-runtime.js / fnhub-login.js，带 ?v=<md5> 指纹）。
     #   ⇒ 它失败 = 桌面端个性化**整体失效**（登录页走独立脚本，所以还正常）。
     #   ⇒ 失败必须计入 failed（否则下发日志报「生效 10 / 失败 0」假绿）。
     HTML_OK=0
@@ -1952,7 +2061,7 @@ apply_to_system() {
     #
     # 桌面壁纸 / 隐藏登录框名字 / 图标排序 / 点击音效 / 任务栏置底 /
     # 隐藏系统图标 —— 这些项在 fnOS 原生代码里没有任何消费端，
-    # 由本应用自带的 fnstyle-runtime.js 兑现（替代已被删除的 fndesk.js）。
+    # 由本应用自带的 fnhub-runtime.js 兑现（替代已被删除的 fndesk.js）。
     #
     # ⚠️ 排在资源写入之后：它会写 www.zip，触发 nginx 从 zip 重建 www/。
     #   若排在前面，重建期间 assets/ 是空的，
@@ -1966,6 +2075,18 @@ apply_to_system() {
         failed=$((failed + 1))
         [ "$verbose" = "1" ] && printf '  ✗ FnHub 运行时（部署失败，见 debug.log）\n' >&2
     fi
+
+    # ---- 第 2.6 步：★ v1.2.54 清理旧名注入脚本（fnstyle-*.js）----
+    #
+    # 方案 B：注入名改成 fnhub-*.js 后，老板系统里还留着旧的
+    #   fnstyle-runtime.js / fnstyle-login.js（文件 + index.html 标签）。
+    #   ⇒ 不清 ⇒ 新旧两份同时注入 ⇒ 事件处理器重复绑定 + 样式打架。
+    #
+    # ⚠️ 排在 deploy_runtime 之后（先写新的再删旧的）；
+    #   ⚠️ 删 www/ 下的文件**同样会触发 nginx 重建**（13 秒），
+    #   所以后台复查（verify_and_repair_triple）能覆盖到这次重建。
+    cleanup_legacy_runtime
+    [ "$verbose" = "1" ] && printf '  ✓ 旧版注入脚本已清理（fnstyle-*.js）\n' >&2
 
     # ---- 第 3 步：资源缓存时间戳刷新（破浏览器缓存）----
     #

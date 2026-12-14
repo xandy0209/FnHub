@@ -164,14 +164,22 @@ def group_a():
 def group_b():
     print("\n=== B 组：★ 兼容保留清单（旧标识必须仍在）===")
 
-    # 注入脚本名：源文件名与注入名必须一致（改名最易漏）
+    # ★ v1.2.54 方案 B：注入脚本名**彻底改名**
+    #   v1.2.53 是「源名保持旧名」；v1.2.54 走彻底路线 ⇒ 源名 = 注入名 = 新名。
+    for name in ("fnhub-login.js", "fnhub-runtime.js"):
+        p = os.path.join(UI, "static", "js", name)
+        check("B1 注入脚本源文件已改新名: %s" % name, os.path.isfile(p), p)
     for name in ("fnstyle-login.js", "fnstyle-runtime.js"):
         p = os.path.join(UI, "static", "js", name)
-        check("B1 注入脚本源文件保持旧名: %s" % name, os.path.isfile(p), p)
+        check("B1b 旧名源文件已消失: %s" % name, not os.path.exists(p), p)
 
     cgi = read("app/ui/index.cgi")
-    for name in ("fnstyle-login.js", "fnstyle-runtime.js"):
-        check("B2 index.cgi 仍按旧名取注入源", name in cgi, name)
+    for name in ("fnhub-login.js", "fnhub-runtime.js"):
+        check("B2 index.cgi 按新名取注入源", name in cgi, name)
+    # ★ 方案 B：index.cgi 必须**剥离旧名标签 + 清理旧名文件**
+    check("B2b index.cgi 剥离旧名标签", "legacy_src" in cgi and "fnstyle-runtime.js" in cgi)
+    check("B2c index.cgi 有 cleanup_legacy_runtime 清理函数",
+          "cleanup_legacy_runtime" in cgi)
 
     # 双认：restore_system / restore_deferred 都要认新旧
     rs = read("cmd/restore_system.py")
@@ -192,8 +200,8 @@ def group_b():
     # localStorage / DOM 键
     for tok in ("fnstyle_wallpaper", "fnstyle-login-bg", "fnstyle-login-style"):
         check("B7 保留 localStorage/DOM 键 %s" % tok,
-              tok in rs or tok in rd or tok in read("app/ui/static/js/fnstyle-login.js")
-              or tok in read("app/ui/static/js/fnstyle-runtime.js"))
+              tok in rs or tok in rd or tok in read("app/ui/static/js/fnhub-login.js")
+              or tok in read("app/ui/static/js/fnhub-runtime.js"))
 
     # Docker labels 双读
     dd = read("app/ui/docker_desktop.py")
@@ -476,6 +484,115 @@ def group_c2():
 
 
 # ════════════════════════════════════════════════════════════════════
+# C3 组：★★ v1.2.54 方案 B —— 旧名注入脚本清理（行为级）
+#
+# 为什么这组最重要：
+#   注入名改成 fnhub-*.js 后，老板系统里还留着旧的 fnstyle-*.js
+#   （文件 + www.zip 条目 + index.html 标签）。
+#   ⇒ 不清理 ⇒ **新旧两份同时注入** ⇒ 事件处理器重复绑定 + 样式打架
+#     ⇒ 桌面个性化表现不稳定，且极难排查。
+#
+# ★ 必须验证三处都清：
+#   www/（生效目录）+ tow/（工作副本）+ www.zip（唯一还原源）
+#   ⇒ 少清 www.zip 一处 ⇒ nginx 重建会把旧文件放回来 ⇒ 清理等于没做。
+# ════════════════════════════════════════════════════════════════════
+def group_c3():
+    print("\n=== C3 组：★★ v1.2.54 方案 B 旧名注入脚本清理 ===")
+
+    tmp = tempfile.mkdtemp(prefix="fnhub_legacy_clean_")
+    www = os.path.join(tmp, "www")
+    restore = os.path.join(tmp, "restore")
+    tow = os.path.join(restore, "tow")
+    zpath = os.path.join(restore, "www.zip")
+    os.makedirs(www)
+    os.makedirs(tow)
+
+    # ---- 造「老板系统里的旧状态」----
+    # www/ 里：新旧两个脚本都在（新版部署完但旧的没清）
+    for n in ("fnstyle-runtime.js", "fnstyle-login.js",
+              "fnhub-runtime.js", "fnhub-login.js"):
+        with open(os.path.join(www, n), "wb") as f:
+            f.write(b"/* injected */")
+    # tow/ 里：同上
+    for n in ("fnstyle-runtime.js", "fnstyle-login.js",
+              "fnhub-runtime.js", "fnhub-login.js"):
+        with open(os.path.join(tow, n), "wb") as f:
+            f.write(b"/* injected */")
+    # www.zip 里：旧条目在（唯一还原源 ⇒ 不删它 nginx 重建会把旧文件放回来）
+    import zipfile
+    with zipfile.ZipFile(zpath, "w") as z:
+        z.writestr("index.html", b"<html><head></head><body>fn</body></html>")
+        for n in ("fnstyle-runtime.js", "fnstyle-login.js",
+                  "fnhub-runtime.js", "fnhub-login.js"):
+            z.writestr(n, b"/* injected */")
+        z.writestr("assets/index-abc.js", b"console.log(1);")
+
+    # index.html：新旧标签都在（真实场景：旧标签没剥 + 新标签注入了）
+    html_path = os.path.join(www, "index.html")
+    with open(html_path, "w", encoding="utf-8") as f:
+        f.write('<!doctype html><html><head><title>T</title>'
+                '<script src="./fnhub-runtime.js?v=aaaa"></script>'
+                '<script src="./fnhub-login.js?v=bbbb"></script>'
+                '<script src="./fnstyle-runtime.js?v=cccc"></script>'
+                '<script src="./fnstyle-login.js"></script>'
+                '<script src="/assets/index-abc.js"></script>'
+                '</head><body><div id="root"></div></body></html>')
+
+    sys.path.insert(0, UI)
+    import apply_style_overrides as aso
+    orig_restore = aso.RESTORE_DIR
+    aso.RESTORE_DIR = restore
+    try:
+        # ---- ① 清理旧文件（www/）----
+        n_www, lst_www = aso.cleanup_legacy_js(www)
+        check("C3-1 ★ 旧名脚本从 www/ 删除", n_www == 2, "删了 %d 个：%s" % (n_www, lst_www))
+        check("C3-2 ★ 新名脚本保留在 www/",
+              os.path.isfile(os.path.join(www, "fnhub-runtime.js")) and
+              os.path.isfile(os.path.join(www, "fnhub-login.js")))
+        check("C3-3 ★ 旧名脚本确已从 www/ 消失",
+              not os.path.exists(os.path.join(www, "fnstyle-runtime.js")) and
+              not os.path.exists(os.path.join(www, "fnstyle-login.js")))
+
+        # ---- ② 清理 tow/ 与 www.zip ----
+        n_zt, lst_zt = aso.remove_from_zip_and_tow(aso.LEGACY_JS_NAMES)
+        check("C3-4 ★ 旧名脚本从 tow/ 删除",
+              not os.path.exists(os.path.join(tow, "fnstyle-runtime.js")) and
+              not os.path.exists(os.path.join(tow, "fnstyle-login.js")))
+        with zipfile.ZipFile(zpath, "r") as z:
+            names = z.namelist()
+        check("C3-5 ★ 旧名条目从 www.zip 删除",
+              "fnstyle-runtime.js" not in names and
+              "fnstyle-login.js" not in names, str(names))
+        check("C3-6 ★ 新名条目在 www.zip 里保留",
+              "fnhub-runtime.js" in names and "fnhub-login.js" in names)
+        check("C3-7 ★ 其它条目未受影响",
+              "index.html" in names and "assets/index-abc.js" in names)
+
+        # ---- ③ 剥离旧标签 ----
+        changed, msg = aso.ensure_index_html_tag(html_path)
+        with open(html_path, "r", encoding="utf-8") as f:
+            html = f.read()
+        check("C3-8 ★ 旧名标签被剥离",
+              "fnstyle-runtime.js" not in html and "fnstyle-login.js" not in html,
+              html[:200])
+        check("C3-9 ★ 新名标签保留", "fnhub-runtime.js" in html and
+              "fnhub-login.js" in html)
+
+        # ---- ④ 幂等：再跑一次不应报错 ----
+        n2, _ = aso.cleanup_legacy_js(www)
+        check("C3-10 ★ 清理幂等（第二次 0 个）", n2 == 0, "删了 %d" % n2)
+        ch2, _ = aso.ensure_index_html_tag(html_path)
+        check("C3-11 ★ 标签处理幂等", ch2 is False, "changed=%r" % (ch2,))
+    finally:
+        aso.RESTORE_DIR = orig_restore
+        try:
+            sys.path.remove(UI)
+        except ValueError:
+            pass
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ════════════════════════════════════════════════════════════════════
 # D 组：★ Docker labels 双读（真跑）
 # ════════════════════════════════════════════════════════════════════
 def group_d():
@@ -556,7 +673,7 @@ def group_e():
               "%s -> %s" % (m3.group(1), src))
 
     # E7 前端注入脚本里读的配置路径必须是新名
-    for js in ("fnstyle-login.js", "fnstyle-runtime.js"):
+    for js in ("fnhub-login.js", "fnhub-runtime.js"):
         txt = read("app/ui/static/js/%s" % js)
         check("E7 %s 读 deskdata/fnhub.json" % js, "deskdata/fnhub.json" in txt)
         check("E8 %s 不再读 deskdata/fnstyle.json" % js,
@@ -567,6 +684,15 @@ def group_e():
     vals = [v for v in seed.values() if isinstance(v, str) and "deskdata" in v]
     check("E9 seed 配置的 deskdata 路径全是 /deskdata/fnhub/",
           vals and all("/deskdata/fnhub/" in v for v in vals), str(vals[:3]))
+
+    # E10 ★ v1.2.54 方案 B：三件套复查名单必须是新名
+    aw = read("app/ui/apply_worker.sh")
+    check("E10 apply_worker.sh 三件套用新名",
+          "fnhub-runtime.js fnhub-login.js index.html" in aw
+          and "fnstyle-runtime.js fnstyle-login.js index.html" not in aw)
+    check("E10b index.cgi 三件套复查用新名",
+          "for rel in fnhub-runtime.js fnhub-login.js index.html; do" in cgi
+          and "for rel in fnstyle-runtime.js fnstyle-login.js index.html; do" not in cgi)
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -602,7 +728,7 @@ def group_f():
           "'deskdata/fnstyle.json'" in rs)
 
     # F8 前端 runtime/login 的 style 清理双前缀
-    for js in ("fnstyle-login.js", "fnstyle-runtime.js"):
+    for js in ("fnhub-login.js", "fnhub-runtime.js"):
         txt = read("app/ui/static/js/%s" % js)
         check("F8 %s 清理双前缀 style" % js,
               'id^="fnhub"' in txt and 'id^="fnstyle"' in txt)
@@ -807,6 +933,137 @@ def group_g():
             if m == "fnhub_paths":
                 del sys.modules[m]
 
+    # ---- G10 变异：把 cleanup_legacy_js 的删除逻辑去掉 ⇒ C3-1/3 必须判红 ----
+    aso_path = os.path.join(UI, "apply_style_overrides.py")
+    backup5 = aso_path + ".mutbak5"
+    shutil.copy2(aso_path, backup5)
+    orig5 = io.open(aso_path, encoding="utf-8").read()
+    try:
+        mutated5 = orig5.replace(
+            """            if os.path.isfile(p):
+                os.remove(p)
+                removed.append(name)""",
+            """            if False:
+                os.remove(p)
+                removed.append(name)""")
+        check("G10 变异成功（去掉旧名文件删除）", mutated5 != orig5)
+        if mutated5 != orig5:
+            io.open(aso_path, "w", encoding="utf-8").write(mutated5)
+            for m in list(sys.modules.keys()):
+                if m == "apply_style_overrides":
+                    del sys.modules[m]
+            sys.path.insert(0, UI)
+            import apply_style_overrides as aso5
+            importlib.reload(aso5)
+            tmp5 = tempfile.mkdtemp(prefix="fnhub_mut5_")
+            w5 = os.path.join(tmp5, "www")
+            os.makedirs(w5)
+            for n in ("fnstyle-runtime.js", "fnstyle-login.js"):
+                with open(os.path.join(w5, n), "wb") as f:
+                    f.write(b"/* injected */")
+            aso5.cleanup_legacy_js(w5)
+            still_there = os.path.isfile(os.path.join(w5, "fnstyle-runtime.js"))
+            check("G11 变异后旧名文件未被删除（探针会判红）", still_there,
+                  "fnstyle-runtime.js 存在=%s" % still_there)
+            shutil.rmtree(tmp5, ignore_errors=True)
+            del sys.modules["apply_style_overrides"]
+    finally:
+        shutil.copy2(backup5, aso_path)
+        os.remove(backup5)
+        for m in list(sys.modules.keys()):
+            if m == "apply_style_overrides":
+                del sys.modules[m]
+
+    # ---- G12 变异：把 www.zip 条目删除去掉 ⇒ C3-5 必须判红 ----
+    #   （www.zip 是唯一还原源 ⇒ 不删它 ⇒ nginx 重建会把旧文件放回来 ⇒ 清理等于没做）
+    backup6 = aso_path + ".mutbak6"
+    shutil.copy2(aso_path, backup6)
+    orig6 = io.open(aso_path, encoding="utf-8").read()
+    try:
+        mutated6 = orig6.replace(
+            """                subprocess.run(['zip', '-q', '-d', restore_zip, entry],
+                               cwd=RESTORE_DIR, capture_output=True)""",
+            """                pass""")
+        check("G12 变异成功（去掉 www.zip 条目删除）", mutated6 != orig6)
+        if mutated6 != orig6:
+            io.open(aso_path, "w", encoding="utf-8").write(mutated6)
+            for m in list(sys.modules.keys()):
+                if m == "apply_style_overrides":
+                    del sys.modules[m]
+            sys.path.insert(0, UI)
+            import apply_style_overrides as aso6
+            importlib.reload(aso6)
+            tmp6 = tempfile.mkdtemp(prefix="fnhub_mut6_")
+            r6 = os.path.join(tmp6, "restore")
+            os.makedirs(os.path.join(r6, "tow"))
+            zp6 = os.path.join(r6, "www.zip")
+            import zipfile as _zf
+            with _zf.ZipFile(zp6, "w") as z:
+                z.writestr("fnstyle-runtime.js", b"/* injected */")
+                z.writestr("index.html", b"<html></html>")
+            aso6.RESTORE_DIR = r6
+            aso6.remove_from_zip_and_tow(aso6.LEGACY_JS_NAMES)
+            with _zf.ZipFile(zp6, "r") as z:
+                names6 = z.namelist()
+            zip_kept = "fnstyle-runtime.js" in names6
+            check("G13 变异后 www.zip 旧条目未被删除（探针会判红）", zip_kept,
+                  "条目=%s" % names6)
+            shutil.rmtree(tmp6, ignore_errors=True)
+            del sys.modules["apply_style_overrides"]
+    finally:
+        shutil.copy2(backup6, aso_path)
+        os.remove(backup6)
+        for m in list(sys.modules.keys()):
+            if m == "apply_style_overrides":
+                del sys.modules[m]
+
+    # ---- G14 变异：把旧标签剥离去掉 ⇒ C3-8 必须判红 ----
+    backup7 = aso_path + ".mutbak7"
+    shutil.copy2(aso_path, backup7)
+    orig7 = io.open(aso_path, encoding="utf-8").read()
+    try:
+        mutated7 = orig7.replace(
+            """    for name in LEGACY_JS_NAMES:
+        html = re.sub(r'<script[^>]*src="\\./%s(?:\\?[^"]*)?"[^>]*>\\s*</script>'
+                      r'|<script[^>]*src="\\./%s(?:\\?[^"]*)?"[^>]*>' % (
+                          re.escape(name), re.escape(name)),
+                      '', html)""",
+            """    for name in ():
+        html = re.sub(r'<script[^>]*src="\\./%s(?:\\?[^"]*)?"[^>]*>\\s*</script>'
+                      r'|<script[^>]*src="\\./%s(?:\\?[^"]*)?"[^>]*>' % (
+                          re.escape(name), re.escape(name)),
+                      '', html)""")
+        check("G14 变异成功（去掉旧标签剥离）", mutated7 != orig7)
+        if mutated7 != orig7:
+            io.open(aso_path, "w", encoding="utf-8").write(mutated7)
+            for m in list(sys.modules.keys()):
+                if m == "apply_style_overrides":
+                    del sys.modules[m]
+            sys.path.insert(0, UI)
+            import apply_style_overrides as aso7
+            importlib.reload(aso7)
+            tmp7 = tempfile.mkdtemp(prefix="fnhub_mut7_")
+            h7 = os.path.join(tmp7, "index.html")
+            with open(h7, "w", encoding="utf-8") as f:
+                f.write('<html><head><title>T</title>'
+                        '<script src="./fnstyle-runtime.js?v=a"></script>'
+                        '<script src="/assets/index-abc.js"></script>'
+                        '</head><body></body></html>')
+            aso7.ensure_index_html_tag(h7)
+            with open(h7, "r", encoding="utf-8") as f:
+                h7txt = f.read()
+            kept = "fnstyle-runtime.js" in h7txt
+            check("G15 变异后旧标签未被剥离（探针会判红）", kept,
+                  "残留=%s" % ("fnstyle-runtime.js" in h7txt))
+            shutil.rmtree(tmp7, ignore_errors=True)
+            del sys.modules["apply_style_overrides"]
+    finally:
+        shutil.copy2(backup7, aso_path)
+        os.remove(backup7)
+        for m in list(sys.modules.keys()):
+            if m == "apply_style_overrides":
+                del sys.modules[m]
+
 
 def main():
     print("╔═══════════════════════════════════════════════════════════╗")
@@ -817,6 +1074,7 @@ def main():
     group_b()
     group_c()
     group_c2()
+    group_c3()
     group_d()
     group_e()
     group_f()

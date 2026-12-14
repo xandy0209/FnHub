@@ -12,7 +12,7 @@ fnOS 的 ngx_http_trim_recover 用 inotify 监控 /usr/trim/www/，
 任何文件被改动就：stop nginx → **从 www.zip 重建整个 www/** → start nginx。
 
 实测（容器挂载宿主 www/，200ms 采样）：**重建期间整个 www/ 目录被清空**，
-index.html / fnstyle-runtime.js / fnstyle-login.js 全部消失约 **3 秒**。
+index.html / fnhub-runtime.js / fnhub-login.js 全部消失约 **3 秒**。
 
 apply_to_system 的执行顺序：
     第 0 步 apply_style_overrides  写 zip → 触发重建（空窗开始）
@@ -26,9 +26,9 @@ apply_to_system 的执行顺序：
         ...
     }
 
-⇒ index.html 从未被注入 <script src="./fnstyle-runtime.js"> ⇒
+⇒ index.html 从未被注入 <script src="./fnhub-runtime.js"> ⇒
   **桌面端个性化（壁纸/音效/图标/任务栏）全部不生效**；
-  而登录页走**独立脚本** fnstyle-login.js（由 apply_style_overrides 单独部署）
+  而登录页走**独立脚本** fnhub-login.js（由 apply_style_overrides 单独部署）
   ⇒ 登录页正常 ⇒ 完全吻合老板「除了登录页，其他都没有」的现象。
 
 ⚠️ 更糟的是它**静默失败**：`if apply_index_html; then ... fi` 没有 else，
@@ -42,8 +42,8 @@ apply_to_system 的执行顺序：
   A 组（模拟升级后）：把 www/index.html 删掉（模拟重建空窗），
       然后跑 apply ⇒ 断言：
         A1 index.html 最终**重新出现**（等到了重建完成）
-        A2 index.html 里**有** fnstyle-runtime.js 的 <script> 标签
-        A3 index.html 里**有** fnstyle-login.js 的 <script> 标签
+        A2 index.html 里**有** fnhub-runtime.js 的 <script> 标签
+        A3 index.html 里**有** fnhub-login.js 的 <script> 标签
         A4 下发计数里 index.html 这一项**算成功**（不是被静默吞掉）
   B 组（对照组）：www/index.html 存在 ⇒ 断言同样成功
   C 组（变异测试）：把沙箱里的修复代码**改回旧写法** ⇒ 断言 A 组断言**必须失败**
@@ -378,8 +378,8 @@ def group_a(mutate_to_old):
     idx = WWW / 'index.html'
     exists = idx.is_file()
     html = idx.read_text(encoding='utf-8', errors='replace') if exists else ''
-    has_rt = 'fnstyle-runtime.js' in html
-    has_lg = 'fnstyle-login.js' in html
+    has_rt = 'fnhub-runtime.js' in html
+    has_lg = 'fnhub-login.js' in html
 
     # 下发计数里必须有 index.html 这一项为「成功」
     ok_html_line = bool(re.search(r'✓\s*index\.html', out))
@@ -406,9 +406,9 @@ def group_a(mutate_to_old):
     else:
         check("A1 www/index.html 重新出现（等到了 nginx 重建完成）",
               exists, "" if exists else "文件仍不存在")
-    check("%s2 index.html 含 fnstyle-runtime.js 的 <script> 标签" % prefix,
+    check("%s2 index.html 含 fnhub-runtime.js 的 <script> 标签" % prefix,
           has_rt, "" if has_rt else "标签缺失 ⇒ 桌面端个性化不会生效", invert=mutate_to_old)
-    check("%s3 index.html 含 fnstyle-login.js 的 <script> 标签" % prefix,
+    check("%s3 index.html 含 fnhub-login.js 的 <script> 标签" % prefix,
           has_lg, "" if has_lg else "标签缺失", invert=mutate_to_old)
     check("%s4 下发明细里 index.html 记为 ✓（未被静默吞掉）" % prefix,
           ok_html_line, "" if ok_html_line else "下发明细无 index.html 成功项", invert=mutate_to_old)
@@ -427,13 +427,13 @@ def group_b():
     idx = WWW / 'index.html'
     exists = idx.is_file()
     html = idx.read_text(encoding='utf-8', errors='replace') if exists else ''
-    has_rt = 'fnstyle-runtime.js' in html
-    has_lg = 'fnstyle-login.js' in html
+    has_rt = 'fnhub-runtime.js' in html
+    has_lg = 'fnhub-login.js' in html
     ok_html_line = bool(re.search(r'✓\s*index\.html', out))
 
     check("B1 www/index.html 存在", exists)
-    check("B2 index.html 含 fnstyle-runtime.js 标签", has_rt)
-    check("B3 index.html 含 fnstyle-login.js 标签", has_lg)
+    check("B2 index.html 含 fnhub-runtime.js 标签", has_rt)
+    check("B3 index.html 含 fnhub-login.js 标签", has_lg)
     check("B4 下发明细里 index.html 记为 ✓", ok_html_line)
 
     # 三处同改：zip 里的 index.html 也必须有 runtime.js 标签
@@ -445,18 +445,18 @@ def group_b():
         except Exception as e:
             print("   （读 zip 失败: %r）" % e)
     check("B5 www.zip 里的 index.html 也含 runtime.js 标签（还原源同改）",
-          'fnstyle-runtime.js' in zipped)
+          'fnhub-runtime.js' in zipped)
 
-    # zip 里的 fnstyle-runtime.js 必须是真内容，不是 NOOP 占位符
+    # zip 里的 fnhub-runtime.js 必须是真内容，不是 NOOP 占位符
     rt = ''
     if ZIP.is_file():
         try:
             with zipfile.ZipFile(ZIP) as z:
-                rt = z.read('fnstyle-runtime.js').decode('utf-8', 'replace')
+                rt = z.read('fnhub-runtime.js').decode('utf-8', 'replace')
         except Exception:
             pass
-    check("B6 www.zip 里的 fnstyle-runtime.js 不是 NOOP 占位符",
-          'fnstyle-runtime.js' in rt and '__FNSTYLE_RESTORED_NOOP__' not in rt)
+    check("B6 www.zip 里的 fnhub-runtime.js 不是 NOOP 占位符",
+          'fnhub-runtime.js' in rt and '__FNSTYLE_RESTORED_NOOP__' not in rt)
 
     return exists and has_rt and has_lg and ok_html_line
 

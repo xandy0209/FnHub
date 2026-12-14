@@ -38,7 +38,7 @@ patch_cache_bust.py —— FN定制化配置：资源 URL 缓存处理（v4 架�
 
 【v4 的做法】
   ① **完全不碰 /assets/ 下的任何文件**
-  ② 资源 URL 的缓存破除交给 **fnstyle-login.js**（部署在 /assets/ 之外）：
+  ② 资源 URL 的缓存破除交给 **fnhub-login.js**（部署在 /assets/ 之外）：
      它读配置时带 `?v=<时间戳>`，设置图片 src 时也带 `?v=<时间戳>`
      ⇒ 换图必生效，且不需要改任何 bundle
   ③ 因此本脚本在 v4 里**退化为「校验 + 报告」**：
@@ -511,7 +511,7 @@ def main():
                      "fnhub_cache_state.json")
     write_state(state_path, fingerprint)
 
-    log("v4：资源缓存破除已交由 fnstyle-login.js 运行时处理，本脚本不再改写 assets。", logfile)
+    log("v4：资源缓存破除已交由 fnhub-login.js 运行时处理，本脚本不再改写 assets。", logfile)
     return 0
 
 
