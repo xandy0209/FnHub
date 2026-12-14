@@ -17,7 +17,7 @@
 --------------------------------------------------------------------------
   ① 必须**行为断言**：打桩后真跑函数，看它是否**两侧都刷**。
   ② 必须有**反向验证**：只刷一侧时必须被探针抓到。
-  ③ 必须**范围收窄**：默认只碰 `fnstyle-dk-*`，官方应用与主应用零影响。
+  ③ 必须**范围收窄**：默认只碰 `fnhub-dk-*`，官方应用与主应用零影响。
 """
 
 import ast
@@ -151,7 +151,7 @@ def main():
     dd = _load_dd()
     stub = _Stub(svc_type="iframe", ent_type="iframe")
     with _StubFinder(stub):
-        res = dd._wait_and_fix_open_type("fnstyle-dk-openlist", timeout=6, interval=1)
+        res = dd._wait_and_fix_open_type("fnhub-dk-openlist", timeout=6, interval=1)
     ck(res.get("fixed") is True,
        "app_service 与 entry 都是 iframe 时，判定为需修复并修好了", res)
     kinds = [c[0] for c in stub.calls]
@@ -163,7 +163,7 @@ def main():
     # ★ 关键：只刷一侧 ⇒ 探针必须能抓到（反向验证）
     only_entry = _Stub(svc_type="iframe", ent_type="url")
     with _StubFinder(only_entry):
-        res2 = dd._wait_and_fix_open_type("fnstyle-dk-openlist", timeout=6, interval=1)
+        res2 = dd._wait_and_fix_open_type("fnhub-dk-openlist", timeout=6, interval=1)
     kinds2 = [c[0] for c in only_entry.calls]
     ck("svc" in kinds2,
        "反向验证：entry 已是 url 但 app_service 不是 ⇒ 仍必须刷 app_service",
@@ -173,7 +173,7 @@ def main():
     section("D 行为：两侧都已是 url ⇒ 不重复写（幂等）")
     ok_stub = _Stub(svc_type="url", ent_type="url")
     with _StubFinder(ok_stub):
-        res3 = dd._wait_and_fix_open_type("fnstyle-dk-openlist", timeout=6, interval=1)
+        res3 = dd._wait_and_fix_open_type("fnhub-dk-openlist", timeout=6, interval=1)
     ck(res3.get("fixed") is True, "两侧已是 url ⇒ 判定稳定", res3)
     ck(len(ok_stub.calls) == 0,
        "两侧已一致时**不重复写**（幂等，不产生 UPDATE）", ok_stub.calls)
@@ -181,7 +181,7 @@ def main():
     section("E 行为：行尚未落地 ⇒ 等待而非误判成功")
     missing = _Stub(svc_type="", ent_type="")
     with _StubFinder(missing):
-        res4 = dd._wait_and_fix_open_type("fnstyle-dk-newapp", timeout=5, interval=1)
+        res4 = dd._wait_and_fix_open_type("fnhub-dk-newapp", timeout=5, interval=1)
     ck(res4.get("fixed") is False,
        "行不存在时不得误判为成功", res4)
     ck("落地" in (res4.get("message") or "") or "等待" in (res4.get("message") or ""),
@@ -191,7 +191,7 @@ def main():
     # ★ 模拟「刷了但没生效」（写库被拒 / 被 appcenter 立即回写）
     never = _Stub(svc_type="iframe", ent_type="iframe", repair_effective=False)
     with _StubFinder(never):
-        res5 = dd._wait_and_fix_open_type("fnstyle-dk-x", timeout=6, interval=2)
+        res5 = dd._wait_and_fix_open_type("fnhub-dk-x", timeout=6, interval=2)
     ck(res5.get("fixed") is False, "持续异常时按超时返回（不无限循环）", res5)
 
     section("G 反向验证：不得调用危险操作")

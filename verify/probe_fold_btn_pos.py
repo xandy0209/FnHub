@@ -18,7 +18,7 @@
       本探针因此先切到系统监控页、展开全部卡片、逐张滚入视口再量。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_fold_btn_pos.py
+    FNHUB_PORT=19931 python3 verify/probe_fold_btn_pos.py
 """
 import os
 import sys
@@ -81,7 +81,7 @@ def check(name, cond, extra=""):
 
 def main():
     from playwright.sync_api import sync_playwright
-    port = int(os.environ.get("FNSTYLE_PORT", "19931"))
+    port = int(os.environ.get("FNHUB_PORT", "19931"))
     base = "http://127.0.0.1:%d" % port
 
     with sync_playwright() as pw:

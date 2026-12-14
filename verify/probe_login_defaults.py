@@ -110,7 +110,7 @@ def main():
 
     c = connect()
     try:
-        # 切到「Fnstyle个性化设置」标签
+        # 切到「Fnhub个性化设置」标签
         c.js("(function(){var b=document.querySelector('[data-tab=personalize]');"
              "if(b)b.click();return 'ok';})()")
         c.pump(2.5)

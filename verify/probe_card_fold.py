@@ -16,7 +16,7 @@
    （只查「源码里有没有某个函数名」会假绿）。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_card_fold.py
+    FNHUB_PORT=19931 python3 verify/probe_card_fold.py
 """
 import json
 import os
@@ -62,7 +62,7 @@ def card_state(page):
         foldIco: !!ico,
         icoTransform: ico ? getComputedStyle(ico).transform : null,
         stored: (() => { try {
-          return localStorage.getItem('fnstyle.cardfold.tools-docker');
+          return localStorage.getItem('fnhub.cardfold.tools-docker');
         } catch (e) { return null; } })(),
       };
     }""")
@@ -71,7 +71,7 @@ def card_state(page):
 def main():
     from playwright.sync_api import sync_playwright
 
-    port = int(os.environ.get("FNSTYLE_PORT", "19931"))
+    port = int(os.environ.get("FNHUB_PORT", "19931"))
     url = "http://127.0.0.1:%d/" % port
 
     with sync_playwright() as pw:
@@ -86,7 +86,7 @@ def main():
         page.click('.tab[data-tab="tools"]')
         page.wait_for_timeout(700)
         check("折叠模块已加载",
-              page.evaluate("() => !!window.FnStyleCardFold"))
+              page.evaluate("() => !!window.FnHubCardFold"))
         check("工具卡片带 data-card-id",
               page.evaluate("""() => {
                 const c = document.querySelector('#toolsDockerCard');
@@ -105,7 +105,7 @@ def main():
 
         print("\n[B] 初始态（v1.2.44：默认折叠）")
         # 先清掉可能残留的状态
-        page.evaluate("() => { try { localStorage.removeItem('fnstyle.cardfold.tools-docker'); } catch (e) {} }")
+        page.evaluate("() => { try { localStorage.removeItem('fnhub.cardfold.tools-docker'); } catch (e) {} }")
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         page.click('.tab[data-tab="tools"]')
@@ -171,7 +171,7 @@ def main():
         check("刷新后 aria-expanded=false", s3.get("ariaExpanded") == "false", s3)
 
         print("\n[F] 布局一致性（系统工具 vs 其它标签页）")
-        page.evaluate("() => { try { localStorage.removeItem('fnstyle.cardfold.tools-docker'); } catch (e) {} }")
+        page.evaluate("() => { try { localStorage.removeItem('fnhub.cardfold.tools-docker'); } catch (e) {} }")
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(900)
         widths = {}
@@ -223,7 +223,7 @@ def main():
         page.evaluate("""() => {
             try {
               ['mon-store','mon-core','mon-thermal','mon-energy']
-                .forEach(id => localStorage.removeItem('fnstyle.cardfold.' + id));
+                .forEach(id => localStorage.removeItem('fnhub.cardfold.' + id));
             } catch (e) {}
         }""")
         page.reload(wait_until="networkidle")
@@ -250,7 +250,7 @@ def main():
                 ariaExpanded: btn ? btn.getAttribute('aria-expanded') : null,
                 ariaLabel: btn ? btn.getAttribute('aria-label') : null,
                 stored: (() => { try {
-                  return localStorage.getItem('fnstyle.cardfold.' + sel.replace('#',''));
+                  return localStorage.getItem('fnhub.cardfold.' + sel.replace('#',''));
                 } catch (e) { return null; } })(),
               };
             }""", sel)
@@ -299,7 +299,7 @@ def main():
         page.evaluate("""() => {
             try {
               ['mon-store','mon-core','mon-thermal','mon-energy']
-                .forEach(id => localStorage.removeItem('fnstyle.cardfold.' + id));
+                .forEach(id => localStorage.removeItem('fnhub.cardfold.' + id));
             } catch (e) {}
         }""")
 
@@ -322,7 +322,7 @@ def main():
         page.evaluate("""() => {
             try {
               ['tools-docker','tools-cleanup','tools-fnm']
-                .forEach(id => localStorage.removeItem('fnstyle.cardfold.' + id));
+                .forEach(id => localStorage.removeItem('fnhub.cardfold.' + id));
             } catch (e) {}
         }""")
         page.reload(wait_until="networkidle")
@@ -350,7 +350,7 @@ def main():
                 ariaLabel: btn ? btn.getAttribute('aria-label') : null,
                 btnTitle: btn ? btn.getAttribute('title') : null,
                 stored: (() => { try {
-                  return localStorage.getItem('fnstyle.cardfold.' + sel.replace('#',''));
+                  return localStorage.getItem('fnhub.cardfold.' + sel.replace('#',''));
                 } catch (e) { return null; } })(),
               };
             }""", sel)
@@ -414,7 +414,7 @@ def main():
         page.evaluate("""() => {
             try {
               ['tools-docker','tools-cleanup','tools-fnm']
-                .forEach(id => localStorage.removeItem('fnstyle.cardfold.' + id));
+                .forEach(id => localStorage.removeItem('fnhub.cardfold.' + id));
             } catch (e) {}
         }""")
         page.reload(wait_until="networkidle")

@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
-SERVER = os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+SERVER = os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 
 # ★ 假 CGI：O_APPEND 追加一行 ⇒ 计数绝对可靠
 FAKE_CGI = r"""#!/bin/bash
@@ -52,8 +52,8 @@ FNM_PATHS = [
 
 SHAPE_SUFFIXES = [
     ("裸路径", ""),
-    ("带 CGI 前缀", "/cgi/ThirdParty/fnstyle/index.cgi"),
-    ("带网关前缀", "/app/fnstyle"),
+    ("带 CGI 前缀", "/cgi/ThirdParty/fnhub/index.cgi"),
+    ("带网关前缀", "/app/fnhub"),
     ("尾斜杠", ""),
 ]
 
@@ -128,7 +128,7 @@ def run_blackbox():
 
         ui = os.path.join(tmp, "ui")
         os.makedirs(ui, exist_ok=True)
-        shutil.copy(SERVER, os.path.join(ui, "fnstyle_server.py"))
+        shutil.copy(SERVER, os.path.join(ui, "fnhub_server.py"))
         shutil.copy(cgi, os.path.join(ui, "index.cgi"))
         os.chmod(os.path.join(ui, "index.cgi"), 0o755)
         # ⚠️ 必须把 fnm_plugin.py 一起复制过去 —— 否则模块 import 失败会返 503，
@@ -139,13 +139,13 @@ def run_blackbox():
 
         port = _free_port()
         env = dict(os.environ)
-        env["FNSTYLE_UI_DIR"] = ui
-        env["FNSTYLE_PORT"] = str(port)
-        env["FNSTYLE_BIND"] = "127.0.0.1"
-        env["FNSTYLE_SERVER_LOG"] = os.path.join(tmp, "srv.log")
+        env["FNHUB_UI_DIR"] = ui
+        env["FNHUB_PORT"] = str(port)
+        env["FNHUB_BIND"] = "127.0.0.1"
+        env["FNHUB_SERVER_LOG"] = os.path.join(tmp, "srv.log")
         env.pop("TRIM_DATA_SHARE_PATHS", None)
         proc = subprocess.Popen([sys.executable,
-                                 os.path.join(ui, "fnstyle_server.py")],
+                                 os.path.join(ui, "fnhub_server.py")],
                                 env=env, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL)
         if not _wait_port(port):

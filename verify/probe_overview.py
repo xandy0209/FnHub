@@ -378,10 +378,10 @@ def main():
     #    值本来就会变（实测 CPU 28% vs 21.8%、功耗 29.0 vs 31.0），
     #    那是**采样时差**，不是 bug。
     #    正解：在**页面内同一帧**里同时取「概览渲染用的数据源」
-    #    （window.FnStyleMonitor.lastData()）与「DOM 上显示的大数字值」，
+    #    （window.FnHubMonitor.lastData()）与「DOM 上显示的大数字值」，
     #    两者必然同源 → 逐项核对。
     same = c.js("""(function(){
-      var d = window.FnStyleMonitor.lastData();
+      var d = window.FnHubMonitor.lastData();
       if (!d) return JSON.stringify({err:'NO_DATA'});
       var host = document.getElementById('monOverview');
       function a(s){ var e = host.querySelector(s);

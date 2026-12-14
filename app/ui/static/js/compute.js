@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 处理器 / 内存 / 显卡 卡片与详情抽屉
+   FnHub —— 处理器 / 内存 / 显卡 卡片与详情抽屉
    --------------------------------------------------------------------------
    按「飞牛监控 fnmonitor」（MIT License）的处理器·内存·显卡板块 1:1 还原。
 
@@ -96,7 +96,7 @@
         而 cpuWarn / cpuCrit 是**告警门限**（判「繁忙 / 高负载」文案），
         两者语义不同，不要混用。
         ⚠️ 必须走函数调用 —— 常量快照会导致配置异步回来后不生效。 */
-  var THRESHOLDS = window.FnStyleThresholds || null;
+  var THRESHOLDS = window.FnHubThresholds || null;
 
   function th(key, fallback) {
     if (THRESHOLDS && typeof THRESHOLDS.get === 'function') {
@@ -644,7 +644,7 @@
             series:[{m:'temp',label:'CPU',color:M.temp,fmt:fDeg},
                     {m:'temp_mb',label:'主板',color:M.temp2,fmt:fDeg}] }
         → 一张图两条线（CPU + 主板），指标名分别是 temp 与 temp_mb。
-        之前 FnStyle 拆成「CPU 温度」「主板温度」两张图，与 fnmonitor 不一致。
+        之前 FnHub 拆成「CPU 温度」「主板温度」两张图，与 fnmonitor 不一致。
         阈值虚线与峰值标注作用在整张图上（fnmonitor 的 peak 未设，仅 thresholds）。 */
   var TEMP_CHARTS = [
     {
@@ -745,7 +745,7 @@
      板块级趋势图（温度和散热 / 能耗板块用）
      ---------------------------------------------------------------------
      与抽屉里的 chartsHtml 同构，但挂在**板块容器**上而不是抽屉 body 上：
-     温度/能耗在 FnStyle 是直接展开的板块（没有抽屉），趋势图就跟在
+     温度/能耗在 FnHub 是直接展开的板块（没有抽屉），趋势图就跟在
      板块内容后面，用独立的数据属性避免和抽屉里的 [data-charts] 冲突。
 
      段控件放在图表组顶部居中 —— 与处理器/内存抽屉保持一致的观感。 */
@@ -802,7 +802,7 @@
     var wrap = (box.getAttribute && box.getAttribute('data-pcharts') === groupKey)
       ? box
       : box.querySelector('[data-pcharts="' + groupKey + '"]');
-    if (!wrap || !window.FnStyleChart) return;
+    if (!wrap || !window.FnHubChart) return;
 
     var grp = CHART_GROUPS[groupKey] || CHART_GROUPS.cpu;
     var defs = grp.defs;
@@ -834,7 +834,7 @@
       var host = wrap.querySelector('[data-pch="' + i + '"]');
       var legend = wrap.querySelector('[data-pleg="' + i + '"]');
       if (!host) return null;
-      return new window.FnStyleChart.LineChart(host, {
+      return new window.FnHubChart.LineChart(host, {
         series: d.series, yMin: d.yMin, yMax: d.yMax, yTick: d.yTick,
         peak: d.peak, thresholds: d.thresholds,
         height: 180, legend: legend,
@@ -853,7 +853,7 @@
     panelChartStates[groupKey] = st;
 
     if (segHost) {
-      segHost.appendChild(window.FnStyleChart.makeRangeSeg(range, function (r) {
+      segHost.appendChild(window.FnHubChart.makeRangeSeg(range, function (r) {
         loadPanelCharts(st, r);
       }));
     }
@@ -918,7 +918,7 @@
   function drawPanelCharts(st) {
     if (!st || !st.res) return;
     var res = st.res;
-    var span = window.FnStyleChart.RANGE_SEC[st.range] || 0;
+    var span = window.FnHubChart.RANGE_SEC[st.range] || 0;
     st.defs.forEach(function (d, i) {
       var c = st.charts[i];
       if (!c) return;
@@ -1054,7 +1054,7 @@
   function initCharts(body) {
     destroyCharts();
     var wrap = body.querySelector('[data-charts]');
-    if (!wrap || !window.FnStyleChart) return;
+    if (!wrap || !window.FnHubChart) return;
 
     var groupKey = wrap.getAttribute('data-charts') || 'cpu';
     var grp = CHART_GROUPS[groupKey] || CHART_GROUPS.cpu;
@@ -1070,7 +1070,7 @@
       var host = body.querySelector('[data-cch="' + i + '"]');
       var legend = body.querySelector('[data-cleg="' + i + '"]');
       if (!host) return null;
-      return new window.FnStyleChart.LineChart(host, {
+      return new window.FnHubChart.LineChart(host, {
         series: d.series,
         yMin: d.yMin,
         yMax: d.yMax,
@@ -1093,7 +1093,7 @@
     };
 
     if (segHost) {
-      segHost.appendChild(window.FnStyleChart.makeRangeSeg(range, function (r) {
+      segHost.appendChild(window.FnHubChart.makeRangeSeg(range, function (r) {
         loadCharts(r);
       }));
     }
@@ -1116,7 +1116,7 @@
   function drawCharts() {
     if (!chartState || !chartState.res) return;
     var res = chartState.res;
-    var span = window.FnStyleChart.RANGE_SEC[chartState.range] || 0;
+    var span = window.FnHubChart.RANGE_SEC[chartState.range] || 0;
     chartState.defs.forEach(function (d, i) {
       var c = chartState.charts[i];
       if (!c) return;
@@ -1237,12 +1237,12 @@
       body.innerHTML = memSheetHtml(d);
       sub.textContent = memSubText(d);
     } else if (kind === 'temp') {
-      body.innerHTML = window.FnStyleMonitor && window.FnStyleMonitor.tempSheetHtml
-        ? window.FnStyleMonitor.tempSheetHtml(d) : '<div class="mon-cmp-note">温度模块未加载</div>';
+      body.innerHTML = window.FnHubMonitor && window.FnHubMonitor.tempSheetHtml
+        ? window.FnHubMonitor.tempSheetHtml(d) : '<div class="mon-cmp-note">温度模块未加载</div>';
       sub.textContent = tempSubText(d);
     } else if (kind === 'power') {
-      body.innerHTML = window.FnStyleMonitor && window.FnStyleMonitor.powerSheetHtml
-        ? window.FnStyleMonitor.powerSheetHtml(d) : '<div class="mon-cmp-note">能耗模块未加载</div>';
+      body.innerHTML = window.FnHubMonitor && window.FnHubMonitor.powerSheetHtml
+        ? window.FnHubMonitor.powerSheetHtml(d) : '<div class="mon-cmp-note">能耗模块未加载</div>';
       sub.textContent = powerSubText(d);
     } else {
       body.innerHTML = cpuSheetHtml(d);
@@ -1253,8 +1253,8 @@
 
     ov.hidden = false;
     if (!computeOpen) {
-      if (window.FnStyleMonitor && window.FnStyleMonitor.lockScroll) {
-        window.FnStyleMonitor.lockScroll();
+      if (window.FnHubMonitor && window.FnHubMonitor.lockScroll) {
+        window.FnHubMonitor.lockScroll();
       }
     }
     computeOpen = true;
@@ -1289,12 +1289,12 @@
     /* 兜底：rAF 被冻结时由定时器接手（60ms ≈ 3~4 帧，滑入动画已接近完成） */
     setTimeout(initChartsOnce, 60);
     /* 能耗抽屉的用电与电费异步回填 */
-    if (kind === 'power' && window.FnStyleMonitor && window.FnStyleMonitor.loadPowerEnergy) {
-      window.FnStyleMonitor.loadPowerEnergy(body);
+    if (kind === 'power' && window.FnHubMonitor && window.FnHubMonitor.loadPowerEnergy) {
+      window.FnHubMonitor.loadPowerEnergy(body);
     }
     /* ⚠️ v1.1.57：电价设置面板也要异步加载（配置在 /api/power/tariff） */
-    if (kind === 'power' && window.FnStyleMonitor && window.FnStyleMonitor.loadTariff) {
-      window.FnStyleMonitor.loadTariff(body);
+    if (kind === 'power' && window.FnHubMonitor && window.FnHubMonitor.loadTariff) {
+      window.FnHubMonitor.loadTariff(body);
     }
   }
 
@@ -1303,8 +1303,8 @@
     if (!ov) return;
     ov.classList.remove('on');
     if (computeOpen) {
-      if (window.FnStyleMonitor && window.FnStyleMonitor.unlockScroll) {
-        window.FnStyleMonitor.unlockScroll();
+      if (window.FnHubMonitor && window.FnHubMonitor.unlockScroll) {
+        window.FnHubMonitor.unlockScroll();
       }
     }
     computeOpen = false;
@@ -1367,10 +1367,10 @@
 
     /* ③ 用新数据重渲染 */
     var html;
-    if (kind === 'temp' && window.FnStyleMonitor && window.FnStyleMonitor.tempSheetHtml) {
-      html = window.FnStyleMonitor.tempSheetHtml(d);
-    } else if (kind === 'power' && window.FnStyleMonitor && window.FnStyleMonitor.powerSheetHtml) {
-      html = window.FnStyleMonitor.powerSheetHtml(d);
+    if (kind === 'temp' && window.FnHubMonitor && window.FnHubMonitor.tempSheetHtml) {
+      html = window.FnHubMonitor.tempSheetHtml(d);
+    } else if (kind === 'power' && window.FnHubMonitor && window.FnHubMonitor.powerSheetHtml) {
+      html = window.FnHubMonitor.powerSheetHtml(d);
     } else if (kind === 'mem') {
       html = memSheetHtml(d);
     } else {
@@ -1429,12 +1429,12 @@
       if (host && pc.length) setDetailCores(host, pc);
     }
     /* ⑥ 能耗抽屉的电费统计回填（60 秒缓存，命中时不发请求） */
-    if (kind === 'power' && window.FnStyleMonitor && window.FnStyleMonitor.loadPowerEnergy) {
-      window.FnStyleMonitor.loadPowerEnergy(body);
+    if (kind === 'power' && window.FnHubMonitor && window.FnHubMonitor.loadPowerEnergy) {
+      window.FnHubMonitor.loadPowerEnergy(body);
     }
     /* ⑥-b 电价设置面板回填（v1.1.57） */
-    if (kind === 'power' && window.FnStyleMonitor && window.FnStyleMonitor.loadTariff) {
-      window.FnStyleMonitor.loadTariff(body);
+    if (kind === 'power' && window.FnHubMonitor && window.FnHubMonitor.loadTariff) {
+      window.FnHubMonitor.loadTariff(body);
     }
     /* ⑦ 恢复滚动位置 */
     body.scrollTop = st;
@@ -1475,8 +1475,8 @@
   function tempSubText(d) {
     var t = (d && d.temp) || {};
     var fans = (t.fans || []).length;
-    var n = (window.FnStyleMonitor && window.FnStyleMonitor.tempPointCount)
-      ? window.FnStyleMonitor.tempPointCount(t)
+    var n = (window.FnHubMonitor && window.FnHubMonitor.tempPointCount)
+      ? window.FnHubMonitor.tempPointCount(t)
       : ((t.temps || []).filter(function (s) {
           return s && s.type !== 'disk' &&
             s.value !== null && s.value !== undefined && s.value !== '';
@@ -1704,7 +1704,7 @@
       if (!card) return;
       var kind = card.getAttribute('data-cmp-open');
       if (!kind) return;
-      openCompute(kind, window.FnStyleMonitor ? window.FnStyleMonitor.lastData() : null);
+      openCompute(kind, window.FnHubMonitor ? window.FnHubMonitor.lastData() : null);
     });
 
     /* 卡片键盘可达（Enter / Space） */
@@ -1714,7 +1714,7 @@
       if (!card) return;
       e.preventDefault();
       var kind = card.getAttribute('data-cmp-open');
-      openCompute(kind, window.FnStyleMonitor ? window.FnStyleMonitor.lastData() : null);
+      openCompute(kind, window.FnHubMonitor ? window.FnHubMonitor.lastData() : null);
     });
 
     var ov = computeOverlay();
@@ -1737,7 +1737,7 @@
     bind();
   }
 
-  window.FnStyleCompute = {
+  window.FnHubCompute = {
     render: renderCoreCards,
     open: openCompute,
     close: closeCompute,

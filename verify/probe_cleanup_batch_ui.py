@@ -24,7 +24,7 @@ import json, os, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DST = "/tmp/fnstyle_cl_batch"
+DST = "/tmp/fnhub_cl_batch"
 
 # ★ 模拟实机规模：1439 项（v1.2.34 实机扫描值）
 TOTAL_ITEMS = 1439
@@ -151,9 +151,9 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
 
     page.goto("file://" + os.path.join(DST, "index.html"))
-    page.wait_for_function("() => window.FnStyleCleanup && window.FnStyleCleanup._test")
+    page.wait_for_function("() => window.FnHubCleanup && window.FnHubCleanup._test")
     # 触发扫描
-    page.evaluate("() => window.FnStyleCleanup.scan()")
+    page.evaluate("() => window.FnHubCleanup.scan()")
     page.wait_for_function(
         "() => document.querySelectorAll('.cl-row').length > 0", timeout=30000)
 
@@ -161,7 +161,7 @@ with sync_playwright() as pw:
     rows = page.evaluate("() => document.querySelectorAll('.cl-row').length")
     print("\n=== [1] 大样本规模（模拟实机 1439 项）===")
     check("★ 扫描出 %d 项（模拟实机规模）" % TOTAL_ITEMS, rows == TOTAL_ITEMS, rows)
-    sel0 = page.evaluate("() => window.FnStyleCleanup._test.selectedCount()")
+    sel0 = page.evaluate("() => window.FnHubCleanup._test.selectedCount()")
     check("★ 初始只勾 safe 项（%d 项），caution 不勾（后端铁律）" % SAFE_ITEMS,
           sel0 == SAFE_ITEMS, sel0)
     all_text0 = page.evaluate(
@@ -174,7 +174,7 @@ with sync_playwright() as pw:
     clear_log(page)
     page.click("#btnCleanupSelectAll")
     page.wait_for_timeout(300)
-    sel = page.evaluate("() => window.FnStyleCleanup._test.selectedCount()")
+    sel = page.evaluate("() => window.FnHubCleanup._test.selectedCount()")
     check("★ 全部 %d 项被勾上" % TOTAL_ITEMS, sel == TOTAL_ITEMS, sel)
     all_text = page.evaluate(
         "() => document.getElementById('btnCleanupSelectAll').textContent")

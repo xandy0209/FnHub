@@ -17,7 +17,7 @@
 set -u
 
 ROOT="/Volumes/SSD-Data/trae/FnOsApp"
-PORT="${FNSTYLE_PORT:-19931}"
+PORT="${FNHUB_PORT:-19931}"
 HTML="$ROOT/app/ui/index.html"
 CSS="$ROOT/app/ui/static/css/app.css"
 JS="$ROOT/app/ui/static/js/card-fold.js"
@@ -38,7 +38,7 @@ restore() {
 trap restore EXIT
 
 run_probe() {
-  ( cd "$ROOT" && FNSTYLE_PORT="$PORT" python3 verify/probe_card_fold.py 2>&1 )
+  ( cd "$ROOT" && FNHUB_PORT="$PORT" python3 verify/probe_card_fold.py 2>&1 )
 }
 
 FAILED=0

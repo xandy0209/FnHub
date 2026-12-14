@@ -100,9 +100,9 @@ ENTRY_TYPE_IFRAME = "iframe"
 #   · 老板的桌面一直有图标（fallback 假图标也能显示）⇒ 视觉上完全正常
 #   · 只有**点击**才暴露 ⇒ 极易误判成「图标坏了」而查不到根因
 #   · 更阴的是：这行脏数据是**我们自己**写进去的
-#     （12-04 15:39 构建 fnstyle 壳应用时创建的 .web 服务行），
+#     （12-04 15:39 构建 fnhub 壳应用时创建的 .web 服务行），
 #     卸载应用时官方只清 DB 的一部分，这行留在 trim_sac.entry 里 ⇒
-#     **卸载 FnStyle 也救不回来** ⇒ 老板重装系统级应用都解决不了。
+#     **卸载 FnHub 也救不回来** ⇒ 老板重装系统级应用都解决不了。
 #
 # 【正确值】
 #   file 列 = 文件类型数组，无文件关联能力时应为空数组 '[]'
@@ -121,13 +121,13 @@ STATE_RUNNING = "running"
 #
 # 【为什么必须有这个前缀】
 #   entry 表里同时住着三类应用，**只有第一类**允许被自愈改 open_type：
-#     ① 本类 `fnstyle-dk-<容器名>` —— 直连型壳（trackferry/openlist/...）
+#     ① 本类 `fnhub-dk-<容器名>` —— 直连型壳（trackferry/openlist/...）
 #        ⇒ 必须 open_type=url（否则桌面点图标会建 iframe 应用窗口，
 #          承载页在 iframe 内打开 XFO DENY 页面 ⇒ 跳出 iframe ⇒ 桌面被顶掉）
 #     ② fnOS 官方应用 `trim.*` / `privatebook` / `fnmedia-ext`
 #        ⇒ open_type 是官方定的（open / url / iframe 各有语义）
 #        ⇒ **绝不能动**，动了会破坏官方应用的打开方式
-#     ③ FnStyle 主应用 `fnstyle`
+#     ③ FnHub 主应用 `fnhub`
 #        ⇒ 本来就该是 iframe（主应用是 fnOS 应用窗口，不是桌面快捷方式）
 #        ⇒ **绝不能动**
 #
@@ -135,11 +135,11 @@ STATE_RUNNING = "running"
 #     source=built-in        9 个  type=open   ← 官方内置，不能动
 #     source=trim.app-center 12 个 type=url×4 / iframe×8
 #        其中 iframe×8 = 官方第三方 3 个（trim.text-editor / privatebook /
-#        fnmedia-ext）+ FnStyle 主应用 1 个 + **直连壳 4 个**（这 4 个才是要改的）
+#        fnmedia-ext）+ FnHub 主应用 1 个 + **直连壳 4 个**（这 4 个才是要改的）
 #
 # ⚠️ **绝不能写成全表刷**（v1.2.15 初版就是这么写的 ⇒ 必须修）：
 #    全表刷会把官方 9 个 open + 3 个 iframe 全刷成 url ⇒ 破坏 fnOS 桌面。
-DIRECT_SHELL_PREFIX = "fnstyle-dk-"
+DIRECT_SHELL_PREFIX = "fnhub-dk-"
 
 # 桌面 sort 起点 —— 内置 0~8、官方 10~70、老板自己的壳应用 90~120
 #   → 我们从 200 起，避免与既有条目撞车
@@ -269,7 +269,7 @@ def _entry_exists(appname, service_name=None):
 
     🔴🔴🔴 v1.2.6 修正（2026-12-04 实机复验）：
        老实现只按 `app_name` 查（`LIMIT 1`）：
-           SELECT id FROM entry WHERE app_name = 'fnstyle-dk-openlist'
+           SELECT id FROM entry WHERE app_name = 'fnhub-dk-openlist'
        ⚠️ 但**同一个应用会有两行 entry**：
            · <app>.main —— 主入口（type=url 直连端口）
            · <app>.web  —— 外网 URL 承载页入口（type=iframe）
@@ -316,9 +316,9 @@ def repair_entry_open_type(appname=None, service_name=None, want=None,
        **不卸载重装壳**（重装会经 appcenter-cli uninstall 重置桌面布局
        ⇒ 老板的图标全没了 —— 这是 v1.2.4 踩过的坑，绝不能重演）。
 
-    ⚠️⚠️⚠️ **默认只作用于直连型壳（app_name LIKE 'fnstyle-dk-%'）**。
+    ⚠️⚠️⚠️ **默认只作用于直连型壳（app_name LIKE 'fnhub-dk-%'）**。
        **绝不整表刷** —— entry 表里还有 fnOS 官方应用（trim.* / privatebook /
-       fnmedia-ext，open_type 是官方定的）和 FnStyle 主应用（本来就该是 iframe）
+       fnmedia-ext，open_type 是官方定的）和 FnHub 主应用（本来就该是 iframe）
        ⇒ 整表刷会把它们全刷成 url ⇒ **破坏 fnOS 桌面**。
        （v1.2.15 初版就是整表刷 ⇒ 靠本函数的 scope 收窄修正。）
 
@@ -327,7 +327,7 @@ def repair_entry_open_type(appname=None, service_name=None, want=None,
       service_name —— 指定 entryName；None ⇒ 只按 app_name 匹配
       want         —— 目标 open_type（默认 "url"）
       scope        —— 范围控制：
-                     "direct"（默认）⇒ 只刷 app_name LIKE 'fnstyle-dk-%'
+                     "direct"（默认）⇒ 只刷 app_name LIKE 'fnhub-dk-%'
                      "all"            ⇒ 整表刷（**危险**，仅显式调用时用）
 
     返回 dict：{ok, repaired, error}
@@ -391,9 +391,9 @@ def repair_app_service_type(appname=None, service_name=None, want=None,
 
     ⇒ **只刷 entry 是治标（会被回写），必须同时刷 app_service.type 才治本。**
 
-    ⚠️⚠️ **默认只作用于直连型壳（service_name LIKE 'fnstyle-dk-%'）**。
+    ⚠️⚠️ **默认只作用于直连型壳（service_name LIKE 'fnhub-dk-%'）**。
        绝不整表刷 —— app_service 里还有 fnOS 官方应用（trim.* / privatebook /
-       fnmedia-ext，type 是官方定的）和 FnStyle 主应用（本来就该是 iframe）。
+       fnmedia-ext，type 是官方定的）和 FnHub 主应用（本来就该是 iframe）。
 
     参数：
       appname      —— 指定应用名；None ⇒ 走 scope 规则

@@ -99,7 +99,7 @@ def main():
 
     httpd, port = serve()
     base = "http://127.0.0.1:%d" % port
-    tmp = tempfile.mkdtemp(prefix="fnstyle_cssprobe_")
+    tmp = tempfile.mkdtemp(prefix="fnhub_cssprobe_")
     runtime_classes = set()
     dyn_prefixes = set()
 

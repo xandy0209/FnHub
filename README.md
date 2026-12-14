@@ -1,4 +1,4 @@
-# FnStyle
+# FnHub（飞牛中枢）
 
 面向飞牛 fnOS 的系统个性化工具箱 —— 把**界面美化**、**主题素材**、**主机监控**与**Docker 应用上桌面**装进同一个安装包。
 
@@ -94,7 +94,7 @@
 
 ### 五、窗口标题栏快捷按钮
 
-FnStyle 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
+FnHub 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
 
 - ⟳ **刷新** —— 重载当前应用页面。
 - ↗ **新标签页** —— 以独立标签页打开短地址，脱离 fnOS 桌面窗口。
@@ -107,7 +107,7 @@ FnStyle 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
 
 ### 下载
 
-从 [Releases 页面](https://github.com/xandy0209/Fnstyle/releases/latest) 下载最新版本的 `fnstyle_<版本号>_all.fpk`。
+从 [Releases 页面](https://github.com/xandy0209/Fnstyle/releases/latest) 下载最新版本的 `fnhub_<版本号>_all.fpk`。
 
 校验值（下载后可用 `sha256sum` 比对）：
 
@@ -124,8 +124,8 @@ md5     c9c7b2afc50c55f440b2d8777c85dd1c
 **方式 B · 命令行**（宿主上以 root 执行）：
 
 ```bash
-trim-cli app install-fpk fnstyle_1.2.52_all.fpk --dry-run --yes
-trim-cli app install-fpk fnstyle_1.2.52_all.fpk --yes
+trim-cli app install-fpk fnhub_1.2.53_all.fpk --dry-run --yes
+trim-cli app install-fpk fnhub_1.2.53_all.fpk --yes
 ```
 
 > ⚠️ **不支持覆盖安装**，升级需先卸载再装。卸载不会删除数据目录里的配置、主题与上传图片。
@@ -157,13 +157,13 @@ trim-cli app install-fpk fnstyle_1.2.52_all.fpk --yes
 1. **同步阶段**：只中和还原源，不写入系统资源目录，卸载请求正常返回。
 2. **后台阶段**：独立进程延迟后处理系统资源、两轮复查并逐项自检。
 
-还原过程会把注入的脚本替换为无操作占位、配置写成中性值，因此即使系统重建资源目录也不会把旧样式带回来；运行时脚本读到中性配置会自行停止套用并自动强刷一次。还原日志位于 `/usr/trim/share/.restore/fnstyle-guard/`。
+还原过程会把注入的脚本替换为无操作占位、配置写成中性值，因此即使系统重建资源目录也不会把旧样式带回来；运行时脚本读到中性配置会自行停止套用并自动强刷一次。还原日志位于 `/usr/trim/share/.restore/fnhub-guard/`。
 
 ---
 
 ## 自动更新
 
-FnStyle 内置**「有更新自动提醒」**能力，无需接入任何第三方应用商店。
+FnHub 内置**「有更新自动提醒」**能力，无需接入任何第三方应用商店。
 
 - 打开软件时自动检查新版本，可在顶栏版本号旁手动触发。
 - 发现新版本后，**本地后端在 NAS 侧后台完成下载 → 校验 → 安装 → 重启服务**，全程无需人工介入；前端实时显示进度。
@@ -177,7 +177,7 @@ FnStyle 内置**「有更新自动提醒」**能力，无需接入任何第三�
 ```bash
 git clone https://github.com/xandy0209/Fnstyle.git
 cd Fnstyle
-bash build.sh              # 产出 ./fnstyle_<manifest 版本号>_all.fpk（仓库根目录）
+bash build.sh              # 产出 ./fnhub_<manifest 版本号>_all.fpk（仓库根目录）
 ```
 
 `build.sh` 输出到仓库根目录。脚本会重算 `manifest` 的 `checksum`（即 `app.tgz` 的 MD5）。

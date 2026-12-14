@@ -4,7 +4,7 @@
 截图：v1.1.106 vs v1.1.107 标签栏顶部空白 + 标题栏图标 前后对比
 
 用法：python3 verify/shot_v1107_compare.py
-产出：/tmp/fnstyle_v107_compare.png
+产出：/tmp/fnhub_v107_compare.png
 
 【为什么用截图而不是只报数字】
 老板对「视觉是否变小」是直接看图的感受；数字（146.42 → 132.83）只说明事实，
@@ -21,7 +21,7 @@ import socketserver
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "app", "ui")
 
-OUT = "/tmp/fnstyle_v107_compare.png"
+OUT = "/tmp/fnhub_v107_compare.png"
 BASE_UI = "/tmp/_fs_base_ui"      # v1.1.106（改前的 CSS）
 NEW_UI = "/tmp/_fs_new_ui"        # v1.1.107（当前 CSS）
 

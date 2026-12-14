@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FnStyle「任务栏沉底 → 右下角图标弹出浮层」帧级验证（v15）
+FnHub「任务栏沉底 → 右下角图标弹出浮层」帧级验证（v15）
 
 用户反馈：点右下角图标后「先弹出浮动窗，再移动位置」，视觉上是两次弹出。
 
@@ -45,7 +45,7 @@ def _safe_rmtree(path, ignore_errors=True):
 
 
 ROOT = Path(__file__).resolve().parent.parent
-WWW = Path('/tmp/fnstyle_popover_probe')
+WWW = Path('/tmp/fnhub_popover_probe')
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 RESULTS = []
 
@@ -60,8 +60,8 @@ HTML = r"""<!doctype html>
 <style>
   html,body{margin:0;padding:0;width:100%;height:100%;background:#1c1c1e;}
   .fixed.inset-y-0.left-0{position:fixed;top:0;bottom:0;left:0;width:66px;}
-  [data-fnstyle-tb="root"]{background:rgba(40,40,44,.85);}
-  [data-fnstyle-tb="bottom-inner"] .flex.h-5.w-full{
+  [data-fnhub-tb="root"]{background:rgba(40,40,44,.85);}
+  [data-fnhub-tb="bottom-inner"] .flex.h-5.w-full{
       width:40px;height:40px;background:#4a4a50;border-radius:8px;flex-shrink:0;}
   .semi-portal-inner{position:absolute;z-index:9999;}
   .semi-popover-wrapper{
@@ -71,7 +71,7 @@ HTML = r"""<!doctype html>
       transition:opacity .15s ease-out,transform .15s ease-out;
   }
   .semi-popover-wrapper.semi-popover-wrapper-show{opacity:1;transform:none;}
-  .semi-popover-wrapper[data-fnstyle-wide]{width:356px;height:100vh;}
+  .semi-popover-wrapper[data-fnhub-wide]{width:356px;height:100vh;}
 </style>
 <script src="./fnstyle-runtime.js"></script>
 </head><body>
@@ -115,7 +115,7 @@ SPAWN = r"""
   portal.style.cssText = 'position:absolute;left:' + nativeLeft + 'px;top:' + nativeTop + 'px;';
   var wrap = document.createElement('div');
   wrap.className = 'semi-popover-wrapper';
-  if (wide) wrap.setAttribute('data-fnstyle-wide', '');
+  if (wide) wrap.setAttribute('data-fnhub-wide', '');
   wrap.id = 'probe-wrap';
   wrap.innerHTML = '<div style="padding:16px;color:#fff">菜单内容</div>';
   portal.appendChild(wrap);
@@ -249,7 +249,7 @@ def main():
     if WWW.exists():
         _safe_rmtree(str(WWW))
     (WWW / 'deskdata').mkdir(parents=True, exist_ok=True)
-    (WWW / 'deskdata' / 'fnstyle.json').write_text(
+    (WWW / 'deskdata' / 'fnhub.json').write_text(
         json.dumps(CFG, ensure_ascii=False), encoding='utf-8')
     (WWW / 'index.html').write_text(HTML, encoding='utf-8')
     shutil.copy(str(ROOT / 'app/ui/static/js/fnstyle-runtime.js'),
@@ -269,12 +269,12 @@ def main():
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto('http://127.0.0.1:%d/index.html' % port,
                       wait_until='domcontentloaded')
-            page.wait_for_function("!!document.querySelector('[data-fnstyle-tb=\"bottom-inner\"]')",
+            page.wait_for_function("!!document.querySelector('[data-fnhub-tb=\"bottom-inner\"]')",
                                    timeout=10000)
             page.wait_for_timeout(300)
 
             rec('任务栏沉底已生效',
-                page.evaluate("!!document.getElementById('fnstyle_taskbar_css')"),
+                page.evaluate("!!document.getElementById('fnhub_taskbar_css')"),
                 '注入样式表存在')
 
             for mode in ('A', 'B', 'C'):

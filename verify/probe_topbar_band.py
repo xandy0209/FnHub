@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-探针：FnStyle 标题栏横带（.topbar-band）—— 分隔线拉通 + 颜色区分（v1.1.105）
+探针：FnHub 标题栏横带（.topbar-band）—— 分隔线拉通 + 颜色区分（v1.1.105）
 
 【背景：老板实机截图指出的问题】
   截图上标题栏底部那条分隔线**左右各断一截**。像素实测（1920×420 截图）：
@@ -495,7 +495,7 @@ def main():
                     };
                 }"""
             )
-            check("E1 标题文字还在", e["h1Text"] == "FnStyle", str(e))
+            check("E1 标题文字还在", e["h1Text"] == "FnHub", str(e))
             check("E2 副标题还在", bool(e["subText"]) and "飞牛" in e["subText"], str(e))
             # 版本胶囊的期望值从 manifest 动态读，不写死版本号
             # （写死 ⇒ 每升一版都要改探针，容易漏改变成假红）

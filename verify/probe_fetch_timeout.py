@@ -160,7 +160,7 @@ def check_behavior(chk, c):
           "if(b)b.click();return 'ok';})()")
     c.pump(3)
     # 手动触发刷新（确保请求发出）
-    c.js("(function(){ if(window.FnStyleMonitor) window.FnStyleMonitor.refresh();"
+    c.js("(function(){ if(window.FnHubMonitor) window.FnHubMonitor.refresh();"
           "return 'ok';})()")
     # 等超过超时窗口（8s）+ 一点余量
     c.pump(13)

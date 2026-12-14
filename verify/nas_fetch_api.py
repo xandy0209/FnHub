@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""从 NAS 取回 FnStyle 实机 API 数据（只读取证）。
+"""从 NAS 取回 FnHub 实机 API 数据（只读取证）。
 
 背景
 ----
@@ -133,7 +133,7 @@ def download(opener, host, port, token, nas_path, timeout=60):
 def fetch_api_via_container(opener, host, port, token, apis, out_path, profile='home'):
     """借 Docker 容器在 NAS 内网侧请求 172.17.0.1:9910。
 
-    为什么必须借容器：FnStyle 的服务端口 9910 只监听 NAS 本机/内网，
+    为什么必须借容器：FnHub 的服务端口 9910 只监听 NAS 本机/内网，
     公网 182.136.218.63 的 9910 是关闭的（实测 nc 不通）。
     """
     code = (
@@ -188,7 +188,7 @@ def fetch_api_via_container(opener, host, port, token, apis, out_path, profile='
 
 
 def main():
-    ap = argparse.ArgumentParser(description='从 NAS 取回 FnStyle 实机 API 数据')
+    ap = argparse.ArgumentParser(description='从 NAS 取回 FnHub 实机 API 数据')
     ap.add_argument('--profile', default=DEFAULT_PROFILE)
     ap.add_argument('--host', default=DEFAULT_HOST)
     ap.add_argument('--port', type=int, default=DEFAULT_PORT)

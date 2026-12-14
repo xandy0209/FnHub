@@ -21,7 +21,7 @@
 set -u
 
 ROOT="/Volumes/SSD-Data/trae/FnOsApp"
-PORT="${FNSTYLE_PORT:-19931}"
+PORT="${FNHUB_PORT:-19931}"
 JS="$ROOT/app/ui/static/js/titlebar-actions.js"
 HTML="$ROOT/app/ui/index.html"
 
@@ -39,7 +39,7 @@ restore() {
 trap restore EXIT
 
 run_probe() {
-  ( cd "$ROOT" && FNSTYLE_PORT="$PORT" python3 verify/probe_titlebar_actions.py 2>&1 )
+  ( cd "$ROOT" && FNHUB_PORT="$PORT" python3 verify/probe_titlebar_actions.py 2>&1 )
 }
 
 FAILED=0

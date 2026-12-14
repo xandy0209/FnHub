@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-探针：核查 FnStyle 概览卡片「处理器」CPU 利用率的**刷新节奏**。
+探针：核查 FnHub 概览卡片「处理器」CPU 利用率的**刷新节奏**。
 
 问题
 ----
@@ -27,7 +27,7 @@ F7 采集循环间隔与 CPU 采样窗口**不同**（5 vs 3）⇒ CPU 走独立
 
 用法
 ----
-python3 verify/probe_fnstyle_cpu_refresh.py
+python3 verify/probe_fnhub_cpu_refresh.py
 """
 import os
 import re
@@ -48,7 +48,7 @@ def main():
     ov = read(os.path.join(UI, "static", "js", "overview.js"))
 
     print("=" * 74)
-    print("FnStyle 概览卡片「处理器」CPU 刷新节奏核查")
+    print("FnHub 概览卡片「处理器」CPU 刷新节奏核查")
     print("=" * 74)
 
     # ---- L1 ----

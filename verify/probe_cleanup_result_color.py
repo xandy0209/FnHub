@@ -396,8 +396,8 @@ def main():
         page.click("#btnCleanupScan")
         wait_scan_done(page)
         # 切到一个**没有项**的分类（system 组在本次数据集里没有项）
-        page.evaluate("() => { window.FnStyleCleanup._test.setGroup('system');"
-                      " window.FnStyleCleanup._test.render(); }")
+        page.evaluate("() => { window.FnHubCleanup._test.setGroup('system');"
+                      " window.FnHubCleanup._test.render(); }")
         page.wait_for_timeout(200)
         sub = page.evaluate(JS_STYLE, "#cleanupList .cl-empty")
         print("    实际:", sub)

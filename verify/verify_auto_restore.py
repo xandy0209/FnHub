@@ -37,7 +37,7 @@ def _safe_rmtree(path, ignore_errors=True):
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = []
-SANDBOX = Path('/tmp/fnstyle_auto_restore_probe')
+SANDBOX = Path('/tmp/fnhub_auto_restore_probe')
 CGI = ROOT / 'app/ui/index.cgi'
 INSTALL_CB = ROOT / 'cmd/install_callback'
 UNINSTALL_CB = ROOT / 'cmd/uninstall_callback'
@@ -53,7 +53,7 @@ def bash_ok(p):
 
 # ---------------------------------------------------------------- ① 静态
 def static_checks():
-    seed = json.loads(text(ROOT / 'app/seed/fnstyle.json'))
+    seed = json.loads(text(ROOT / 'app/seed/fnhub.json'))
     rec('出厂配置默认开启自动还原', seed.get('autoRestoreOnUninstall') == 1,
         'seed 值 = %r' % seed.get('autoRestoreOnUninstall'))
 
@@ -118,11 +118,11 @@ def cgi_post(cgi_path, share_root, body):
     data = json.dumps(body, ensure_ascii=False)
     env = os.environ.copy()
     env.update({
-        'FNSTYLE_SANDBOX': '1',
+        'FNHUB_SANDBOX': '1',
         'TRIM_DATA_SHARE_PATHS': str(share_root),
         'REQUEST_METHOD': 'POST',
-        'REQUEST_URI': '/cgi/ThirdParty/fnstyle/index.cgi/api/config',
-        'SCRIPT_NAME': '/cgi/ThirdParty/fnstyle/index.cgi',
+        'REQUEST_URI': '/cgi/ThirdParty/fnhub/index.cgi/api/config',
+        'SCRIPT_NAME': '/cgi/ThirdParty/fnhub/index.cgi',
         'PATH_INFO': '/api/config',
         'QUERY_STRING': '',
         'CONTENT_LENGTH': str(len(data.encode('utf-8'))),
@@ -142,27 +142,27 @@ def cgi_checks():
         _safe_rmtree(str(SANDBOX))
     # CGI 依赖同目录的 json_tool.awk，且 APP_ROOT 是硬编码绝对路径。
     # 与 verify_apply_chain 同一手法：复制一份 UI，只把 APP_ROOT 指向沙箱。
-    ui = SANDBOX / 'var/apps/fnstyle/target/ui'
+    ui = SANDBOX / 'var/apps/fnhub/target/ui'
     shutil.copytree(str(ROOT / 'app/ui'), str(ui), dirs_exist_ok=True)
     cgi = ui / 'index.cgi'
     t = cgi.read_text(encoding='utf-8')
     t = t.replace('APP_ROOT="/var/apps/${APP_NAME}/target"',
                   'APP_ROOT="%s"' % ui.parent)
     t = t.replace('if ! is_root; then',
-                  'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                  'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
     cgi.write_text(t, encoding='utf-8')
 
     share_root = SANDBOX / 'shareRoot'
     data_dir = share_root / 'deskdata'
     data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / 'fnstyle.json').write_text(
-        text(ROOT / 'app/seed/fnstyle.json'), encoding='utf-8')
+    (data_dir / 'fnhub.json').write_text(
+        text(ROOT / 'app/seed/fnhub.json'), encoding='utf-8')
     mark = data_dir / 'auto_restore'
 
     r = cgi_post(cgi, share_root, {'autoRestoreOnUninstall': 0})
     rec('CGI 保存开关（关闭）成功', r.returncode == 0 and 'success' in r.stdout,
         'rc=%d out=%s' % (r.returncode, r.stdout[:120].replace('\n', ' ')))
-    cfg = json.loads((data_dir / 'fnstyle.json').read_text(encoding='utf-8'))
+    cfg = json.loads((data_dir / 'fnhub.json').read_text(encoding='utf-8'))
     rec('配置里开关写为 0', cfg.get('autoRestoreOnUninstall') == 0,
         'cfg = %r' % cfg.get('autoRestoreOnUninstall'))
     rec('auto_restore 标记同步为 0', mark.is_file() and mark.read_text().strip() == '0',

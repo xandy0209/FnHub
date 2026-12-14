@@ -142,8 +142,8 @@ ok("两个文件里的直连壳前缀常量值一致（防漂移）",
    "desktop_entry=%r docker_desktop=%r"
    % (_m_pfx_de.group(1) if _m_pfx_de else None,
       _m_pfx_dd.group(1) if _m_pfx_dd else None))
-ok("前缀值是 fnstyle-dk-（只覆盖直连型壳，不含官方 trim.*）",
-   bool(_m_pfx_de) and _m_pfx_de.group(1) == "fnstyle-dk-",
+ok("前缀值是 fnhub-dk-（只覆盖直连型壳，不含官方 trim.*）",
+   bool(_m_pfx_de) and _m_pfx_de.group(1) == "fnhub-dk-",
    _m_pfx_de.group(1) if _m_pfx_de else None)
 ok("desktop_entry.py 里没有把官方应用前缀（trim.）写进自愈范围",
    "trim." not in (re.search(r"DIRECT_SHELL_PREFIX[^\n]*", de_code).group(0)
@@ -238,20 +238,20 @@ try:
 
     # ② 指定应用名 ⇒ WHERE 带上 app_name
     captured.clear()
-    de.repair_entry_open_type(appname="fnstyle-dk-trackferry",
-                              service_name="fnstyle-dk-trackferry.main")
+    de.repair_entry_open_type(appname="fnhub-dk-trackferry",
+                              service_name="fnhub-dk-trackferry.main")
     upd2 = [c for c in captured if "UPDATE entry" in c.get("sql", "")]
     if upd2:
         s2 = upd2[0]["sql"]
         ok("指定 appname 时 WHERE 带上 app_name",
-           "app_name = 'fnstyle-dk-trackferry'" in s2, s2[:160])
+           "app_name = 'fnhub-dk-trackferry'" in s2, s2[:160])
         ok("指定 service_name 时 WHERE 带上 service_name",
-           "service_name = 'fnstyle-dk-trackferry.main'" in s2)
+           "service_name = 'fnhub-dk-trackferry.main'" in s2)
 
     # ③ get_entry_open_type：查不到行 ⇒ 返回空串而不是抛异常
     captured.clear()
-    ot, err = de.get_entry_open_type("fnstyle-dk-trackferry",
-                                      "fnstyle-dk-trackferry.main")
+    ot, err = de.get_entry_open_type("fnhub-dk-trackferry",
+                                      "fnhub-dk-trackferry.main")
     ok("get_entry_open_type 查不到行时返回空串且不报错",
        ot == "" and err == "", "ot=%r err=%r" % (ot, err))
     sel = [c for c in captured if "SELECT open_type" in c.get("sql", "")]
@@ -276,8 +276,8 @@ try:
     upd5 = [c for c in captured if "UPDATE entry" in c.get("sql", "")]
     if upd5:
         s5 = upd5[0]["sql"]
-        ok("默认路径带上 app_name LIKE 'fnstyle-dk-%'（只动直连型壳）",
-           "app_name LIKE 'fnstyle-dk-%'" in s5, s5[:220])
+        ok("默认路径带上 app_name LIKE 'fnhub-dk-%'（只动直连型壳）",
+           "app_name LIKE 'fnhub-dk-%'" in s5, s5[:220])
         ok("默认路径不整表刷（SQL 里没有裸的 WHERE open_type 单条件）",
            s5.count("WHERE") == 1 and "IS DISTINCT FROM" in s5
            and "app_name LIKE" in s5, s5[:220])
@@ -293,12 +293,12 @@ try:
 
     # ⑦ 指定 appname ⇒ 不受 scope 限制（精确指定优先）
     captured.clear()
-    de.repair_entry_open_type(appname="fnstyle-dk-openlist")
+    de.repair_entry_open_type(appname="fnhub-dk-openlist")
     upd7 = [c for c in captured if "UPDATE entry" in c.get("sql", "")]
     if upd7:
         s7 = upd7[0]["sql"]
         ok("指定 appname 时用精确匹配而不是 LIKE",
-           "app_name = 'fnstyle-dk-openlist'" in s7
+           "app_name = 'fnhub-dk-openlist'" in s7
            and "app_name LIKE" not in s7, s7[:220])
 
 except Exception as e:

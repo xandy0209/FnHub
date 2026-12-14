@@ -21,7 +21,7 @@ apply_style_overrides.py —— FN定制化配置：登录框样式部署（v4 �
 【v3 踩的坑（实测）】
   违反 immutable 契约 ⇒ 浏览器 14 天内一直用旧版：
     ① 换图/调位置后点「应用到系统」→ 页面毫无变化
-    ② 卸载 FnStyle 后服务端已恢复纯净版 → 浏览器仍是旧版
+    ② 卸载 FnHub 后服务端已恢复纯净版 → 浏览器仍是旧版
        ⇒ 表现为「登录页 LOGO 破图 + 卡片跑到 60vw + 背景变深蓝灰」
 
 【为什么不能改 nginx 来解决】
@@ -138,7 +138,7 @@ def write(path, text):
 
 
 # ----------------------------------------------------------------------
-# 数值语义（与 FnDesk 面板 fnstyle.html 完全一致）
+# 数值语义（与 FnDesk 面板 fnhub.html 完全一致）
 # ----------------------------------------------------------------------
 #   loginOpacity    : 0..30    0 = 全透明（最清晰），30 = 最不透明（最模糊）
 #   FndeskGlass     : -1..50   -1 = 飞牛原设(blur 8px)，0 = 关闭，N = blur(Npx)
@@ -149,7 +149,7 @@ def write(path, text):
 #   FndeskGlass   : -1 → 8   （毛玻璃强度默认 blur(8px)）
 #   fndeskLoginVW :  0 → 60  （登录框水平位置默认右移 60%）
 # 这两个缺省必须与前端 app.js 的 DEFAULTS、前端 fnstyle-login.js 的
-# num() 兜底、以及 app/seed/fnstyle.json 的播种值**四处同步**，
+# num() 兜底、以及 app/seed/fnhub.json 的播种值**四处同步**，
 # 否则「界面显示的默认」与「实际生效的默认」会脱节。
 def map_values(cfg):
     glass = num(cfg, 'FndeskGlass', 8)
@@ -229,7 +229,7 @@ def ensure_index_html_tag(html_path):
 
     🔴🔴🔴 2026-12-13 修复：标签重复插入（实测 index.html 里同时出现
        `<script src="./fnstyle-login.js?v=...">` 和裸 `<script src="./fnstyle-login.js">`，
-       一共 3 个 fnstyle 标签）。
+       一共 3 个 fnhub 标签）。
        原因：这里的判定是 `LOGIN_JS_TAG in html`，而 LOGIN_JS_TAG 是**裸标签**，
        与 index.cgi 注入的**带 ?v= 指纹标签**不匹配 ⇒ 判成"不存在" ⇒ 再插一个裸标签。
        后果：
@@ -349,7 +349,7 @@ def sync_zip_tow(www, files, logfile=None):
         return
     for src in files:
         rel = os.path.relpath(src, www)
-        stage = tempfile.mkdtemp(prefix='.fnstyle_css')
+        stage = tempfile.mkdtemp(prefix='.fnhub_css')
         try:
             dst = os.path.join(stage, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""FnStyle 硬盘巡检闭环测试：scan_once → 落库 → 变化文本 → 历史 → 汇总
+"""FnHub 硬盘巡检闭环测试：scan_once → 落库 → 变化文本 → 历史 → 汇总
 
 这是本轮修复 `_save_health` / `_scan_change_text` 的 dict-vs-list 缺陷后，
 必须通过的回归测试 —— 巡检历史是用户最看重的存储能力。

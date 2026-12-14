@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 系统监控阈值门限统一读取层（v1.1.79）
+   FnHub —— 系统监控阈值门限统一读取层（v1.1.79）
    --------------------------------------------------------------------------
    老板需求：「对软件中系统监控部分相关的阈值门限的配置提取出来进行单独的配置，
               配置页面以抽屉方式呈现，入口为页面顶部栏中增加配置管理按钮点击进入。」
@@ -16,8 +16,8 @@
       每次用的时候现取，配置一变立刻生效。
 
    用法：
-     · 全局：window.FnStyleThresholds.get('cpuWarn')
-     · 各模块内部：var TH = window.FnStyleThresholds; if (TH) TH.get('cpuWarn')
+     · 全局：window.FnHubThresholds.get('cpuWarn')
+     · 各模块内部：var TH = window.FnHubThresholds; if (TH) TH.get('cpuWarn')
 
    ⚠️ 加载顺序：thresholds.js 必须**先于** monitor.js / compute.js /
       overview.js 加载，否则它们在顶层取 TH 时会拿到 undefined。
@@ -166,7 +166,7 @@
     }
   }
 
-  window.FnStyleThresholds = {
+  window.FnHubThresholds = {
     get: get,
     pair: pair,
     load: load,

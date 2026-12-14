@@ -118,7 +118,7 @@ def annotate(path, boxes, labels):
 def main():
     from playwright.sync_api import sync_playwright
 
-    tmpdir = tempfile.mkdtemp(prefix="fnstyle_v1108_")
+    tmpdir = tempfile.mkdtemp(prefix="fnhub_v1108_")
     try:
         old_dir = materialise_old(tmpdir)
         new_dir = UI

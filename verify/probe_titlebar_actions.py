@@ -11,7 +11,7 @@
   [C] 插入位置 —— 在「最小化」按钮左侧、且**在控制组内部**（不落到组外）
   [D] 幂等 —— 窗口重排（header 重建）后仍只有 1 份，无游离副本
   [E] 多窗口隔离 —— 同时存在「私人手册」窗口时，按钮**不能**跑到别的窗口
-  [F] 行为 —— 点「刷新」真的重载了 iframe；点「新标签页」打开 /app/fnstyle/
+  [F] 行为 —— 点「刷新」真的重载了 iframe；点「新标签页」打开 /app/fnhub/
   [G] 无 JS 异常
   [H] 跨源时**静默放弃**（宁可不注入，也不乱注）
 
@@ -31,7 +31,7 @@
    ⇒ 现在 harness 与 iframe 都由**同一个本地 http server** 提供 ⇒ 同源。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_titlebar_actions.py
+    FNHUB_PORT=19931 python3 verify/probe_titlebar_actions.py
 """
 import http.server
 import os
@@ -69,12 +69,12 @@ def check(name, cond, extra=""):
 
 
 def start_server():
-    """起一个本地 FnStyle 服务（探针要一个真实页面来跑注入脚本）。"""
+    """起一个本地 FnHub 服务（探针要一个真实页面来跑注入脚本）。"""
     env = dict(os.environ)
-    env["FNSTYLE_PORT"] = os.environ.get("FNSTYLE_PORT", "19931")
-    env["FNSTYLE_UI_DIR"] = UI
-    env["FNSTYLE_BIND"] = "127.0.0.1"
-    p = subprocess.Popen([sys.executable, os.path.join(UI, "fnstyle_server.py")],
+    env["FNHUB_PORT"] = os.environ.get("FNHUB_PORT", "19931")
+    env["FNHUB_UI_DIR"] = UI
+    env["FNHUB_BIND"] = "127.0.0.1"
+    p = subprocess.Popen([sys.executable, os.path.join(UI, "fnhub_server.py")],
                          env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return p
 
@@ -134,10 +134,10 @@ MOCK_CHROME = """<!DOCTYPE html>
     </div>
     <div class="body"></div>
   </div>
-  <!-- 窗口二：FnStyle（本页要注入的窗口） -->
-  <div class="trim-ui__app-layout" id="win-fnstyle" style="left:20px;top:520px;width:900px;">
+  <!-- 窗口二：FnHub（本页要注入的窗口） -->
+  <div class="trim-ui__app-layout" id="win-fnhub" style="left:20px;top:520px;width:900px;">
     <div class="trim-ui__app-layout--header">
-      <div class="trim-ui__app-layout--header-title">FnStyle</div>
+      <div class="trim-ui__app-layout--header-title">FnHub</div>
       <div class="mock-ctrl-group">
         <div class="app-layout-header-minimize" title="最小化"><svg width="12" height="12"><rect x="1" y="6" width="10" height="1"/></svg></div>
         <div class="app-layout-header-maximize" title="最大化"><svg width="12" height="12"><rect x="1" y="1" width="10" height="10"/></svg></div>
@@ -178,21 +178,21 @@ def start_harness_server(html):
 def main():
     from playwright.sync_api import sync_playwright
 
-    port = int(os.environ.get("FNSTYLE_PORT", "19931"))
+    port = int(os.environ.get("FNHUB_PORT", "19931"))
     base = "http://127.0.0.1:%d" % port
 
     srv = start_server()
     # harness 与 iframe 同源：两者都用 http://127.0.0.1（不同端口也算跨源！）
     # ⇒ 必须把 iframe 也指到 harness 所在的 host，端口不同时仍跨源。
     #    ⇒ 正解：**让 harness 与页面走同一个 server**。
-    #    这里用 harness server 反代不了 FnStyle 页面 ⇒ 改为：
-    #    harness server 直接 serve FnStyle 的 index.html（软链过去）。
+    #    这里用 harness server 反代不了 FnHub 页面 ⇒ 改为：
+    #    harness server 直接 serve FnHub 的 index.html（软链过去）。
     harness_dir = os.path.join(ROOT, "verify", ".tbar_harness")
     os.makedirs(harness_dir, exist_ok=True)
     with open(os.path.join(harness_dir, "desk.html"), "w", encoding="utf-8") as f:
         f.write(MOCK_CHROME.replace("APP_SRC", "/index.html"))
 
-    # 把 FnStyle 页面本体拷进 harness 目录 ⇒ 同一 server、同一 origin
+    # 把 FnHub 页面本体拷进 harness 目录 ⇒ 同一 server、同一 origin
     import shutil
     for name in ("index.html",):
         shutil.copy(os.path.join(UI, name), os.path.join(harness_dir, name))
@@ -267,8 +267,8 @@ def main():
                 const title = h.querySelector('.trim-ui__app-layout--header-title');
                 const t = title ? title.textContent.trim() : '';
                 const zone = h.querySelector('.mock-ctrl-group');
-                const acts = zone ? zone.querySelectorAll('[data-fnstyle-actions]') : [];
-                const wrap = zone ? zone.querySelector('#__fnstyle_titlebar_actions__') : null;
+                const acts = zone ? zone.querySelectorAll('[data-fnhub-actions]') : [];
+                const wrap = zone ? zone.querySelector('#__fnhub_titlebar_actions__') : null;
                 const btns = wrap ? [...wrap.children].map(b => {
                   // ★ v1.1.104：按钮改为「图标 + 文字」，采集文字标签与间距
                   // ★ v1.1.107：图标从 15px SVG 改为 13px Unicode 字符（与私人手册同款）
@@ -302,8 +302,8 @@ def main():
               return out;
             }""")
 
-            fs = st.get("FnStyle") or {}
-            check("[B] FnStyle 窗口有注入容器", fs.get("hasWrap") is True, st)
+            fs = st.get("FnHub") or {}
+            check("[B] FnHub 窗口有注入容器", fs.get("hasWrap") is True, st)
             check("[B] 注入容器只有 1 份", fs.get("count") == 1, st)
             btns = fs.get("btns") or []
             check("[B] 恰好 2 枚按钮", len(btns) == 2, btns)
@@ -347,10 +347,10 @@ def main():
             pos = page.evaluate("""() => {
               const h = [...document.querySelectorAll('.trim-ui__app-layout--header')]
                 .find(x => (x.querySelector('.trim-ui__app-layout--header-title')||{}).textContent
-                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnStyle');
+                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnHub');
               if (!h) return {err:'NO_HEADER'};
               const zone = h.querySelector('.mock-ctrl-group');
-              const wrap = zone.querySelector('#__fnstyle_titlebar_actions__');
+              const wrap = zone.querySelector('#__fnhub_titlebar_actions__');
               if (!wrap) return {err:'NO_WRAP'};
               const kids = [...zone.children];
               const wi = kids.indexOf(wrap);
@@ -418,12 +418,12 @@ def main():
             d = page.evaluate("""() => {
               const h = [...document.querySelectorAll('.trim-ui__app-layout--header')]
                 .find(x => x.querySelector('.trim-ui__app-layout--header-title')
-                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnStyle');
+                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnHub');
               const zone = h.querySelector('.mock-ctrl-group');
               return {
-                inZone: zone.querySelectorAll('#__fnstyle_titlebar_actions__').length,
-                anywhere: document.querySelectorAll('#__fnstyle_titlebar_actions__').length,
-                stray: document.querySelectorAll('[data-fnstyle-actions]').length,
+                inZone: zone.querySelectorAll('#__fnhub_titlebar_actions__').length,
+                anywhere: document.querySelectorAll('#__fnhub_titlebar_actions__').length,
+                stray: document.querySelectorAll('[data-fnhub-actions]').length,
               };
             }""")
             check("[D] 重复触发后仍只有 1 份", d.get("inZone") == 1, d)
@@ -433,21 +433,21 @@ def main():
             page.evaluate("""() => {
               const h = [...document.querySelectorAll('.trim-ui__app-layout--header')]
                 .find(x => x.querySelector('.trim-ui__app-layout--header-title')
-                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnStyle');
+                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnHub');
               const zone = h.querySelector('.mock-ctrl-group');
               // 模拟「窗口被拖动 → header 重建」：删掉控制组里的按钮
-              const w = zone.querySelector('#__fnstyle_titlebar_actions__');
+              const w = zone.querySelector('#__fnhub_titlebar_actions__');
               if (w) w.remove();
             }""")
             page.wait_for_timeout(1500)
             d2 = page.evaluate("""() => {
               const h = [...document.querySelectorAll('.trim-ui__app-layout--header')]
                 .find(x => x.querySelector('.trim-ui__app-layout--header-title')
-                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnStyle');
+                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnHub');
               const zone = h.querySelector('.mock-ctrl-group');
               return {
-                inZone: zone.querySelectorAll('#__fnstyle_titlebar_actions__').length,
-                anywhere: document.querySelectorAll('#__fnstyle_titlebar_actions__').length,
+                inZone: zone.querySelectorAll('#__fnhub_titlebar_actions__').length,
+                anywhere: document.querySelectorAll('#__fnhub_titlebar_actions__').length,
               };
             }""")
             check("[D] header 重建后自动重新注入", d2.get("inZone") == 1, d2)
@@ -462,13 +462,13 @@ def main():
               if (!pb) return {err:'NO_PB'};
               const zone = pb.querySelector('.mock-ctrl-group');
               return {
-                pbZoneCount: zone.querySelectorAll('[data-fnstyle-actions]').length,
-                pbAnywhere: pb.querySelectorAll('[data-fnstyle-actions]').length,
-                docTotal: document.querySelectorAll('[data-fnstyle-actions]').length,
+                pbZoneCount: zone.querySelectorAll('[data-fnhub-actions]').length,
+                pbAnywhere: pb.querySelectorAll('[data-fnhub-actions]').length,
+                docTotal: document.querySelectorAll('[data-fnhub-actions]').length,
               };
             }""")
             check("[E] 私人手册窗口未被注入", e.get("pbZoneCount") == 0, e)
-            check("[E] 全文档只有 FnStyle 窗口那 1 份", e.get("docTotal") == 1, e)
+            check("[E] 全文档只有 FnHub 窗口那 1 份", e.get("docTotal") == 1, e)
 
             # ---------------- [F] 行为 ----------------
             print("=== [F] 行为 ===")
@@ -481,7 +481,7 @@ def main():
             page.wait_for_timeout(300)
             n_before = page.evaluate("() => window.__loads")
             f_click = page.evaluate("""() => {
-              const wrap = document.querySelector('#__fnstyle_titlebar_actions__');
+              const wrap = document.querySelector('#__fnhub_titlebar_actions__');
               const btn = wrap ? [...wrap.children].find(
                         b => b.getAttribute('title')==='重新加载') : null;
               if (!btn) return {err:'NO_RELOAD_BTN'};
@@ -498,13 +498,13 @@ def main():
             d3 = page.evaluate("""() => {
               const h = [...document.querySelectorAll('.trim-ui__app-layout--header')]
                 .find(x => x.querySelector('.trim-ui__app-layout--header-title')
-                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnStyle');
+                          && x.querySelector('.trim-ui__app-layout--header-title').textContent.trim()==='FnHub');
               const zone = h.querySelector('.mock-ctrl-group');
-              return zone.querySelectorAll('#__fnstyle_titlebar_actions__').length;
+              return zone.querySelectorAll('#__fnhub_titlebar_actions__').length;
             }""")
             check("[F] 刷新后按钮仍在（1 份）", d3 == 1, d3)
 
-            # F2 新标签页 → 真实弹出新页，URL = /app/fnstyle/
+            # F2 新标签页 → 真实弹出新页，URL = /app/fnhub/
             # ⚠️ realm 陷阱（2026-11-30 踩过）：
             #    按钮 handler 的脚本跑在 **iframe realm** ⇒ handler 里的
             #    `window` 是 iframe 的 window，不是顶层的。
@@ -518,7 +518,7 @@ def main():
             page.on("popup", lambda p: popups.append(p))
             # ① 真实点击（不打桩）
             page.evaluate("""() => {
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               const btn = [...w.children].find(
                         b => b.getAttribute('title')==='在浏览器新标签页打开');
               if (btn) btn.click();
@@ -528,8 +528,8 @@ def main():
                   {"popups": len(popups)})
             if popups:
                 purl = popups[0].url
-                check("[F] 新标签页 URL = .../app/fnstyle/",
-                      purl.rstrip("/").endswith("/app/fnstyle"), purl)
+                check("[F] 新标签页 URL = .../app/fnhub/",
+                      purl.rstrip("/").endswith("/app/fnhub"), purl)
                 for p in popups:
                     try:
                         p.close()
@@ -538,7 +538,7 @@ def main():
 
             # ② 打桩抓 href / target（验证实现细节）
             f2 = page.evaluate("""() => {
-              const wrap = document.querySelector('#__fnstyle_titlebar_actions__');
+              const wrap = document.querySelector('#__fnhub_titlebar_actions__');
               const btn = wrap ? [...wrap.children].find(
                         b => b.getAttribute('title')==='在浏览器新标签页打开') : null;
               if (!btn) return {err:'NO_TAB_BTN'};
@@ -567,7 +567,7 @@ def main():
             calls = f2.get("calls") or []
             hrefs = [c.get("href") for c in calls]
             targets = [c.get("target") for c in calls]
-            check("[F] 「新标签页」指向 /app/fnstyle/", "/app/fnstyle/" in hrefs, f2)
+            check("[F] 「新标签页」指向 /app/fnhub/", "/app/fnhub/" in hrefs, f2)
             check("[F] 以 _blank 打开", "_blank" in targets, f2)
             check("[F] 用的是 <a> 链接而非 window.open（避开弹窗拦截）",
                   any(c.get("via") == "anchor" for c in calls)
@@ -583,26 +583,26 @@ def main():
             #       但顶层文档里旧按钮节点还活着（节点属顶层 realm，
             #       闭包属**已销毁**的旧 realm）⇒ 再点「新标签页」静默失效。
             #       根因：旧实现只判「同 id 已存在就跳过」⇒ 不重建。
-            # 修复：realm 令牌（data-fnstyle-realm）不匹配 ⇒ 整组重建。
+            # 修复：realm 令牌（data-fnhub-realm）不匹配 ⇒ 整组重建。
             print("=== [F3] 刷新后按钮仍可点击（跨 realm 回归）===")
             page.evaluate("""() => {
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               if (w) [...w.children].forEach((c,i) => c.setAttribute('data-dbg','btn'+i));
             }""")
             # 再点一次「刷新」→ iframe realm 被销毁重建
             page.evaluate("""() => {
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               const b = [...w.children].find(x => x.getAttribute('title')==='重新加载');
               b.click();
             }""")
             page.wait_for_timeout(3000)
             rebuilt = page.evaluate("""() => {
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               if (!w) return {err:'NO_WRAP'};
               return {
-                count: document.querySelectorAll('#__fnstyle_titlebar_actions__').length,
+                count: document.querySelectorAll('#__fnhub_titlebar_actions__').length,
                 dbg: [...w.children].map(c => c.getAttribute('data-dbg')),
-                realm: w.getAttribute('data-fnstyle-realm'),
+                realm: w.getAttribute('data-fnhub-realm'),
               };
             }""")
             check("[F3] 刷新后按钮组仍只有 1 份",
@@ -615,7 +615,7 @@ def main():
             # 关键：刷新后再点「新标签页」，必须依然有效
             calls2 = page.evaluate("""() => {
               const calls = [];
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               if (!w) return {calls: calls, err:'NO_WRAP'};
               const btn = [...w.children].find(
                         b => b.getAttribute('title')==='在浏览器新标签页打开');
@@ -636,17 +636,17 @@ def main():
             }""")
             c2 = calls2.get("calls") or []
             check("[F3] ★ 刷新后「新标签页」依然有效（跨 realm 修复）",
-                  "/app/fnstyle/" in [x.get("href") for x in c2], calls2)
+                  "/app/fnhub/" in [x.get("href") for x in c2], calls2)
             # 再点一次「刷新」，同样不能坏
             page.evaluate("""() => {
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               const b = [...w.children].find(x => x.getAttribute('title')==='重新加载');
               b.click();
             }""")
             page.wait_for_timeout(3000)
             calls3 = page.evaluate("""() => {
               const calls = [];
-              const w = document.getElementById('__fnstyle_titlebar_actions__');
+              const w = document.getElementById('__fnhub_titlebar_actions__');
               if (!w) return {calls: calls, err:'NO_WRAP'};
               const btn = [...w.children].find(
                         b => b.getAttribute('title')==='在浏览器新标签页打开');
@@ -660,10 +660,10 @@ def main():
               return {calls: calls};
             }""")
             check("[F3] ★ 连续两次刷新后依然有效",
-                  "/app/fnstyle/" in [x.get("href") for x in (calls3.get("calls") or [])],
+                  "/app/fnhub/" in [x.get("href") for x in (calls3.get("calls") or [])],
                   calls3)
 
-            page.screenshot(path="/tmp/fnstyle_titlebar.png", full_page=True)
+            page.screenshot(path="/tmp/fnhub_titlebar.png", full_page=True)
             browser.close()
 
         # ---------------- [H] 跨源时静默放弃 ----------------
@@ -683,7 +683,7 @@ def main():
             page.goto("file://" + fpath, wait_until="domcontentloaded")
             page.wait_for_timeout(4000)
             h = page.evaluate("""() => ({
-              total: document.querySelectorAll('[data-fnstyle-actions]').length,
+              total: document.querySelectorAll('[data-fnhub-actions]').length,
               err: (() => { try {
                   const f = document.querySelector('#appframe');
                   return f.contentDocument ? 'SAME_ORIGIN' : 'CROSS';
@@ -789,7 +789,7 @@ def main():
         for f in FAIL:
             print("  FAILED:", f)
         sys.exit(1)
-    print("标题栏注入 全部通过 ✅  截图：/tmp/fnstyle_titlebar.png")
+    print("标题栏注入 全部通过 ✅  截图：/tmp/fnhub_titlebar.png")
 
 
 if __name__ == "__main__":

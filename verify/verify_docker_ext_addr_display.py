@@ -24,7 +24,7 @@
 
 ★ 数据来源说明
 --------------------------------------------------------------------------
-  externalUrl 由 fnstyle_server.py 从**已安装壳的 ui/external_url** 读取
+  externalUrl 由 fnhub_server.py 从**已安装壳的 ui/external_url** 读取
   ⇒ 本探针构造该字段验证**渲染层**；
   数据来源可靠性由 verify_app_service_type.py 等其它探针覆盖。
 """
@@ -78,21 +78,21 @@ def section(t):
 ITEMS = [
     {"id": "c1", "name": "openlist", "image": "openlistteam/openlist:latest",
      "state": "running", "status": "Up 3 days", "published": True,
-     "pkgName": "fnstyle-dk-openlist", "suggestPort": 5244,
+     "pkgName": "fnhub-dk-openlist", "suggestPort": 5244,
      "ports": [{"public": "5244", "private": "5244", "type": "tcp"}],
      "externalUrl": "https://openlist.mynas.dpdns.org:5418"},
     {"id": "c2", "name": "trackferry", "image": "madrays/trackferry:latest",
      "state": "running", "status": "Up 3 days", "published": True,
-     "pkgName": "fnstyle-dk-trackferry", "suggestPort": 8080,
+     "pkgName": "fnhub-dk-trackferry", "suggestPort": 8080,
      "ports": [{"public": "8080", "private": "8080", "type": "tcp"}],
      "externalUrl": ""},
     {"id": "c3", "name": "pansouweb", "image": "ghcr.io/fish2018/pansou-web:latest",
      "state": "running", "status": "Up 1 day", "published": False,
-     "pkgName": "fnstyle-dk-pansouweb", "suggestPort": 3000,
+     "pkgName": "fnhub-dk-pansouweb", "suggestPort": 3000,
      "ports": [{"public": "3000", "private": "3000", "type": "tcp"}],
      "externalUrl": "https://pansou.mynas.dpdns.org:5418"},
     {"id": "c4", "name": "longurl", "image": "img:latest", "state": "running",
-     "status": "Up", "published": True, "pkgName": "fnstyle-dk-longurl",
+     "status": "Up", "published": True, "pkgName": "fnhub-dk-longurl",
      "suggestPort": 9999, "ports": [],
      "externalUrl": "https://a-very-long-external-domain-name-for-overflow-test."
                     "example.com:8443/" + "segment/" * 12},
@@ -212,7 +212,7 @@ if sync_playwright:
                 #    ⇒ 里面的元素没有布局 ⇒ Playwright 的 bounding_box()
                 #       返回 None（不是 0）⇒ 断言会抛 TypeError。
                 #    ⇒ 走**真实**的点击路径（app.js 的 switchTab），
-                #       它自己会触发 FnStyleDockerDesktop.ensure()。
+                #       它自己会触发 FnHubDockerDesktop.ensure()。
                 try:
                     page.click('.tab[data-tab="tools"]', timeout=10000)
                 except Exception as e:
@@ -224,9 +224,9 @@ if sync_playwright:
                     ck(False, "[vw=%d] 真实链路渲染出可见的卡片" % vw, e)
                 # 兜底：再触发一次真实 load()
                 page.evaluate("""() => {
-                    if (window.FnStyleDockerDesktop &&
-                        window.FnStyleDockerDesktop.ensure) {
-                        window.FnStyleDockerDesktop.ensure();
+                    if (window.FnHubDockerDesktop &&
+                        window.FnHubDockerDesktop.ensure) {
+                        window.FnHubDockerDesktop.ensure();
                     }
                 }""")
                 try:

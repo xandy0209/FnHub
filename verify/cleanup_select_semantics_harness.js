@@ -9,7 +9,7 @@
  *      ⇒ 本类/全局的取消语义必须锁死。
  *
  * 做法：用最小 DOM 桩加载**真实的** app/ui/static/js/cleanup.js，
- *   通过 window.FnStyleCleanup._test 驱动并断言。
+ *   通过 window.FnHubCleanup._test 驱动并断言。
  *
  * 跑法：node verify/cleanup_select_semantics_harness.js [cleanup.js 路径]
  */
@@ -108,7 +108,7 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 
-sandbox.FnStyleToast = function () {};
+sandbox.FnHubToast = function () {};
 sandbox.alert = function () {};
 
 /* ★ prompt 桩：记录每次调用与用户输入 —— 用于断言「选择阶段不弹 prompt」 */
@@ -123,9 +123,9 @@ sandbox.confirm = function () { return true; };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(jsPath, 'utf8'), sandbox, { filename: jsPath });
 
-const T = sandbox.window.FnStyleCleanup && sandbox.window.FnStyleCleanup._test;
+const T = sandbox.window.FnHubCleanup && sandbox.window.FnHubCleanup._test;
 if (!T) {
-  console.error('[FAIL] cleanup.js 未暴露 window.FnStyleCleanup._test');
+  console.error('[FAIL] cleanup.js 未暴露 window.FnHubCleanup._test');
   process.exit(1);
 }
 

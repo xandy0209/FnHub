@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-探针：FnStyle 顶栏 + 标签栏高度压缩（v1.1.105b）
+探针：FnHub 顶栏 + 标签栏高度压缩（v1.1.105b）
 
 【老板要求】
   「对软件顶部标题栏高度调小，尽量让内容页显示更多的信息；
@@ -227,7 +227,7 @@ def main():
 
             # ---------------- D. 回归 ----------------
             print("\n=== D. 回归（不许丢东西 / 不许截断）===")
-            check("D1 标题文字完整", m["h1Text"] == "FnStyle", str(m["h1Text"]))
+            check("D1 标题文字完整", m["h1Text"] == "FnHub", str(m["h1Text"]))
             check("D2 副标题完整", bool(m["subText"]) and "飞牛" in m["subText"], str(m["subText"]))
             check("D3 四个标签都在", len(m["tabTexts"]) == 4, str(m["tabTexts"]))
             check("D4 标签文字未被截断",

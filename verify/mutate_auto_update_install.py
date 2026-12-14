@@ -3,7 +3,7 @@
 """自动更新安装链路探针的**变异测试**（防假绿）。
 
 ★ 目的：证明 verify/probe_auto_update_install.py 的断言真的咬住了修复点。
-  做法：把 app/ui/fnstyle_server.py 复制到临时目录，逐个「反向撤除」某个修复，
+  做法：把 app/ui/fnhub_server.py 复制到临时目录，逐个「反向撤除」某个修复，
         然后用 FNS_STYLE_SRC 指向副本跑探针 —— 探针**必须报红**。
         若探针仍全绿 ⇒ 说明这条断言是摆设（假绿），必须继续加固探针。
 
@@ -25,7 +25,7 @@ import sys
 import tempfile
 
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
-SRC = os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+SRC = os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 PROBE = os.path.join(ROOT, "verify", "probe_auto_update_install.py")
 
 
@@ -61,7 +61,7 @@ def run_probe(src_text, tag):
     """用变异后的源码跑探针，返回 (fail_count, pass_count, output)。"""
     td = tempfile.mkdtemp(prefix="mut_%s_" % tag)
     try:
-        f = os.path.join(td, "fnstyle_server.py")
+        f = os.path.join(td, "fnhub_server.py")
         with open(f, "w", encoding="utf-8") as fh:
             fh.write(src_text)
         env = dict(os.environ)
@@ -183,7 +183,7 @@ def m7_exit_code(lines):
 
 
 def m8_revert_check_installed(lines):
-    # ★ 回归 v1.2.45 实机假失败：把成功判定退回「只查 /var/apps/fnstyle 目录」
+    # ★ 回归 v1.2.45 实机假失败：把成功判定退回「只查 /var/apps/fnhub 目录」
     #   （这台 fnOS 上该路径不存在 ⇒ 装成功也被判失败 ⇒ 误触发回滚）
     new = []
     hit = 0

@@ -1,8 +1,8 @@
-/* FnStyle —— 系统重要内容概览（六卡片）
+/* FnHub —— 系统重要内容概览（六卡片）
  *
  * ⚠️ v1.1.70 返工：对齐 fnmonitor 总览页的「核心指标」模块。
  *
- * 组件来源（结构照搬 fnmonitor，保留 FnStyle 蓝色主题）：
+ * 组件来源（结构照搬 fnmonitor，保留 FnHub 蓝色主题）：
  *   · 卡片结构：m-top(标题+状态词) / m-main(大数字+环形仪表) / m-sub(副标题) / m-foot(趋势线或盘位条)
  *   · 环形仪表：270° 弧线 + 中心 24×24 官方图标（#i-cpu / #i-mem / #i-storage / #i-temp / #i-bolt）
  *   · 迷你趋势线：单调三次插值平滑，深色主线 + 浅灰面积 + 末端实心点
@@ -59,7 +59,7 @@
      ---------------------------------------------------------------------
      fnmonitor 的点阵/大数字颜色由 rampInk(v, ramp) 决定：
        低 → 绿，逼近告警线 → 黄绿，越过 → 橙（warn），越过严重线 → 红（crit）。
-     FnStyle 保留蓝色主题，所以**绿色段换成我们的 --accent 蓝**，
+     FnHub 保留蓝色主题，所以**绿色段换成我们的 --accent 蓝**，
      告警段仍用 --warning（橙）/ --danger（红）——
      「正常=品牌蓝，越高越橙/红」与 fnmonitor 的语义一致。
 
@@ -116,7 +116,7 @@
         而 monitor.js 用的是 60 / 75（真正在用的家用口径）——
         同一台机器，概览卡按 80℃ 才变黄、主板板块按 60℃ 就变黄。
         现在统一到 monitor.js 的 60 / 75（即后端 SPEC 的默认值）。 */
-  var THRESHOLDS = window.FnStyleThresholds || null;
+  var THRESHOLDS = window.FnHubThresholds || null;
 
   function th(key, fallback) {
     if (THRESHOLDS && typeof THRESHOLDS.get === 'function') {
@@ -1084,5 +1084,5 @@
     }
   };
 
-  window.FnStyleOverview = API;
+  window.FnHubOverview = API;
 })();

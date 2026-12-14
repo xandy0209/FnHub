@@ -15,7 +15,7 @@
 ★ 老板提供的**决定性对照截图**（2026-12-01 14:32）：
   · 直连 `http://100.86.179.77:18561/#/account` → **设置页样式完全正常**
     （mb 拼出 /assets/... ⇒ 请求打到容器本身 ⇒ 200 ✅）
-  · 经 fnOS 网关 `https://host:5443/app/fnstyle-dk-trackferry/` → **设置页样式全丢**
+  · 经 fnOS 网关 `https://host:5443/app/fnhub-dk-trackferry/` → **设置页样式全丢**
     （同一个 mb、同一份 bundle ⇒ 请求打到 fnOS 站点根 ⇒ 404 ❌）
   ⇒ 同一份前端代码、两种访问路径、结果不同
   ⇒ **问题 100% 在网关前缀，不在 TrackFerry 前端**（本探针据此锁定修法）
@@ -99,7 +99,7 @@ REAL_HTML = (
     '  </head>\n  <body>\n    <div id="root"></div>\n  </body>\n</html>\n'
 )
 
-PFX = "/app/fnstyle-dk-trackferry"
+PFX = "/app/fnhub-dk-trackferry"
 
 
 def extract_join_prefix(txt):

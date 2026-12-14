@@ -125,8 +125,8 @@ function makeSandbox() {
   console.log('\n========== v1.1.63 电价设置面板回归（单一单价）==========');
 
   const sandbox = makeSandbox();
-  const M = sandbox.window.FnStyleMonitor;
-  if (!M) { console.log('❌ FnStyleMonitor 未加载'); process.exit(1); }
+  const M = sandbox.window.FnHubMonitor;
+  if (!M) { console.log('❌ FnHubMonitor 未加载'); process.exit(1); }
 
   /* ---------- 源码级断言 ---------- */
   section('① 源码级：面板只剩一个单价输入框');

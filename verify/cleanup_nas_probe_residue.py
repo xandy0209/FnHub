@@ -14,7 +14,7 @@
        fnxtest*-tpk / fnzold*-tpk / fnznew*-tpk / fnzdec*-tpk
 
 ⚠️ **绝不碰**老板的产物：
-   privatebook-* / fnstyle-dk-* / trim.*  / 老板自己的业务容器与壳应用
+   privatebook-* / fnhub-dk-* / trim.*  / 老板自己的业务容器与壳应用
 ⚠️ 绝不遍历全盘、绝不用通配符 rm、绝不动非白名单目录。
 
 用法：python3 verify/cleanup_nas_probe_residue.py --dry-run
@@ -39,50 +39,50 @@ VOL1000_PREFIXES = (
     # 🔴🔴 2026-12-01 补：本项目自己上传到 NAS 的安装包（发布流程里
     #    `file upload` 到 /vol1/1000/ 再远程安装）⇒ 用完必须删。
     #    ⚠️ 这些是我上传的**安装包**，不是老板的产物 ⇒ 可删。
-    "fnstyle_",
+    "fnhub_",
 )
 # appcenter-downloads 下我造的解包残留
 DL_PREFIXES = ("fnxtest", "fnzold", "fnznew", "fnzdec")
 
 # 🔴🔴 2026-12-01 补：@appmeta 下**我造的探针壳应用**目录名前缀。
 #   这些都是历轮实机实验用的探针应用（已卸载，但目录残留）。
-#   ⚠️ 老板的：`fnstyle`（主应用）/ `fnstyle-dk-openlist` / `fnstyle-dk-trackferry`
+#   ⚠️ 老板的：`fnhub`（主应用）/ `fnhub-dk-openlist` / `fnhub-dk-trackferry`
 #      （两个已装壳应用）/ `privatebook` / `trim.*`（4 个官方应用）
 #      ⇒ 一律不在此白名单里，且脚本另有「已装应用」与「非空目录」两道保险。
 APPMETA_MINE = (
     "fnvfy", "fnxtest", "fnzdec", "fnznew", "fnzold", "fnzab",
     "fnprobe", "fnwin", "fnall", "fnstr", "fnglibc", "fnburst", "xtres",
-    "fnstyle-dk-a", "fnstyle-dk-abc", "fnstyle-dk-abcde",
-    "fnstyle-dk-fnvrfy", "fnstyle-dk-lunatv", "fnstyle-dk-pansou",
+    "fnhub-dk-a", "fnhub-dk-abc", "fnhub-dk-abcde",
+    "fnhub-dk-fnvrfy", "fnhub-dk-lunatv", "fnhub-dk-pansou",
 )
 
 # 老板的产物（**保护名单**，命中就跳过）
-PROTECT = ("privatebook", "fnstyle-dk-", "fnstyle", "trim.")
+PROTECT = ("privatebook", "fnhub-dk-", "fnhub", "trim.")
 
 # 🔴🔴 2026-12-01 补：**当前版本的 fpk 要保留**
-#   老板的惯例 = 把最新版本的安装包留在 `/vol1/1000/fnstyle_<ver>_all.fpk`
+#   老板的惯例 = 把最新版本的安装包留在 `/vol1/1000/fnhub_<ver>_all.fpk`
 #   （他自己重装/回滚用）。⇒ 清理时**只删旧版本**的 fpk，
 #   当前版本（与本机 version.json 一致）必须保留。
 #   ⚠️ 判据：读本机 version.json 的 version 字段 ⇒ 拼出
-#      `fnstyle_<ver>_all.fpk` ⇒ 命中就跳过。
+#      `fnhub_<ver>_all.fpk` ⇒ 命中就跳过。
 KEEP_FPK = None
 try:
     _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(_ROOT, "version.json"), "r", encoding="utf-8") as _f:
         _ver = (json.load(_f) or {}).get("version")
     if _ver:
-        KEEP_FPK = "fnstyle_%s_all.fpk" % _ver
+        KEEP_FPK = "fnhub_%s_all.fpk" % _ver
 except Exception:
     KEEP_FPK = None
 
 # 🔴🔴🔴 2026-12-01 补：**「我安装产生的解包残留」与「老板的产物」同名区分**
 #   appcenter-downloads/<pkg>-<ver>-tpk 是 appcenter 安装时解包出来的中间目录。
 #   老板自己装的包（privatebook-1.4.0-tpk）**不能动**；
-#   但我装的 fnstyle / fnstyle-dk-* 的同名残留**必须清**
+#   但我装的 fnhub / fnhub-dk-* 的同名残留**必须清**
 #   （规则 64 ⑦：同名残留会让下一次 install-fpk 报 code:10233）。
 #   ⇒ 判定不看「包名前缀」，看「**是不是我发的版本**」：
-#      我发的 = fnstyle（主应用，本项目）+ fnstyle-dk-*（本项目发的壳应用）
-DL_MINE = ("fnstyle-", "fnstyle-dk-")
+#      我发的 = fnhub（主应用，本项目）+ fnhub-dk-*（本项目发的壳应用）
+DL_MINE = ("fnhub-", "fnhub-dk-")
 #   老板的包：privatebook-*（以及任何未来新增的、不在 DL_MINE 里的）
 DL_BOSS = ("privatebook", "trim.")
 
@@ -111,22 +111,22 @@ def is_mine(name):
     """判断某个条目是不是我造的。
 
     ⚠️ 2026-12-01 修正判定顺序：
-       原实现「先 PROTECT 后 VOL1000_PREFIXES」⇒ `fnstyle_xxx.fpk`
-       （**我**上传到 NAS 的安装包）命中 PROTECT 的 `fnstyle` ⇒ 被保护 ⇒ 永远清不掉
-       ⇒ 但老板的产物是 `privatebook-*` / `fnstyle-dk-*`（壳应用）
-       ⇒ 两者靠「分隔符」区分：`fnstyle_`（下划线 + 版本号）是我的，
-          `fnstyle-dk-`（连字符）是壳应用前缀。
+       原实现「先 PROTECT 后 VOL1000_PREFIXES」⇒ `fnhub_xxx.fpk`
+       （**我**上传到 NAS 的安装包）命中 PROTECT 的 `fnhub` ⇒ 被保护 ⇒ 永远清不掉
+       ⇒ 但老板的产物是 `privatebook-*` / `fnhub-dk-*`（壳应用）
+       ⇒ 两者靠「分隔符」区分：`fnhub_`（下划线 + 版本号）是我的，
+          `fnhub-dk-`（连字符）是壳应用前缀。
        ⇒ 判定顺序必须是：**先判我的精确前缀，再判老板的保护前缀**。
     """
-    # ① 我上传的安装包（fnstyle_<版本>_all.fpk）—— 最高优先级
-    if name.startswith("fnstyle_") and name.endswith(".fpk"):
+    # ① 我上传的安装包（fnhub_<版本>_all.fpk）—— 最高优先级
+    if name.startswith("fnhub_") and name.endswith(".fpk"):
         # ⚠️ 当前版本的是老板自留的（重装/回滚用）⇒ 保留
         if KEEP_FPK and name == KEEP_FPK:
             return False
         return True
     # ② 其他 VOL1000 白名单前缀
     if any(name.startswith(p) for p in VOL1000_PREFIXES
-           if p != "fnstyle_"):
+           if p != "fnhub_"):
         return True
     if name.startswith("fnzdec_log"):
         return True
@@ -140,7 +140,7 @@ def dl_is_mine(name):
     """appcenter-downloads 里的解包残留是不是我造的。
 
     ⚠️ 2026-12-01：不能只看 PROTECT。
-       `fnstyle-dk-openlist-1.0.0-tpk` 命中 PROTECT 的 `fnstyle-dk-`
+       `fnhub-dk-openlist-1.0.0-tpk` 命中 PROTECT 的 `fnhub-dk-`
        ⇒ 会被当成老板的包保护起来 ⇒ 我装的残留永远清不掉
        ⇒ 下次同名安装会撞 `code:10233`（规则 64 ⑦）。
     ⇒ 改成按「**是不是本项目发的包**」判定：
@@ -149,8 +149,8 @@ def dl_is_mine(name):
          其他          ⇒ 不认识 ⇒ 保留（宁可不删，也不误删老板的）
 
     🔴🔴🔴 2026-12-01 再修：**老板已安装应用的 tpk 也必须保留**。
-       `fnstyle-dk-lunatv-core-1.0.0-tpk` 是老板那个应用的解包目录，
-       它命中 DL_MINE（前缀 fnstyle-dk-）⇒ 原逻辑会删 ⇒ 删了老板应用就坏了。
+       `fnhub-dk-lunatv-core-1.0.0-tpk` 是老板那个应用的解包目录，
+       它命中 DL_MINE（前缀 fnhub-dk-）⇒ 原逻辑会删 ⇒ 删了老板应用就坏了。
        ⇒ 判定加第三道证据：**包名（去掉 -<ver>-tpk 后缀）出现在 app list 里
           ⇒ 是老板已装的 ⇒ 一律保留**。
 
@@ -158,14 +158,14 @@ def dl_is_mine(name):
        上一条「老板已安装应用的 tpk 一律保留」是**误判**，必须撤销。原因：
 
        【取证 1】本轮把 /vol1/appcenter-downloads 下**所有** -tpk 目录清空
-                （含 fnstyle-1.2.46-tpk、fnstyle-dk-*-1.2.43-tpk 共 5 个），
+                （含 fnhub-1.2.46-tpk、fnhub-dk-*-1.2.43-tpk 共 5 个），
                 随后 `app list` 显示 **12 个应用全部 status=running**，
                 主应用 9910 端口 `/api/version` 正常返回 `current: 1.2.46`
                 ⇒ **-tpk 解包目录不是运行期依赖**（安装完成后 appcenter
                    已把内容转正到 /vol1/@appmeta 与 /vol1/@appdata）。
 
        【取证 2】产品代码自己就是**安装前**主动清同名 -tpk 的
-                （app/ui/fnstyle_server.py:720-725、app/ui/docker_desktop.py:2608+）：
+                （app/ui/fnhub_server.py:720-725、app/ui/docker_desktop.py:2608+）：
                 「appcenter 把 fpk 解包到 <pkg>-<ver>-tpk/，同名残留会让下一次
                 安装直接报 code:10233（解包目录已存在）」
                 ⇒ 换句话说：**已安装应用的 -tpk 残留正是 10233 的来源**，
@@ -173,7 +173,7 @@ def dl_is_mine(name):
 
        ⇒ 因此撤销「包名在 app list 里 ⇒ 保留」这条保险，改为：
           · DL_BOSS（privatebook / trim.*）⇒ 保留（老板自己的包，绝不碰）
-          · DL_MINE（fnstyle-* / fnstyle-dk-*）⇒ 判删
+          · DL_MINE（fnhub-* / fnhub-dk-*）⇒ 判删
             —— 本项目发的包，主应用与壳应用都是本项目安装的 ⇒ 残留归我清
           · DL_PREFIXES（fnxtest/fnzold/fnznew/fnzdec 等探针包）⇒ 判删
           · 其他 ⇒ 保留（宁可不删，也不误删老板的）
@@ -187,7 +187,7 @@ def dl_is_mine(name):
     # 🔴 结构约束：只处理 appcenter 的 -tpk 解包目录
     if not name.endswith("-tpk"):
         return False
-    # 🔴 本项目发的包（主应用 fnstyle-* + 壳应用 fnstyle-dk-*）⇒ 判删
+    # 🔴 本项目发的包（主应用 fnhub-* + 壳应用 fnhub-dk-*）⇒ 判删
     #    （已装应用的同名残留 = 下次安装 code:10233 的来源，必须清）
     if any(name.startswith(p) for p in DL_MINE):
         return True
@@ -202,9 +202,9 @@ def app_names():
 
     🔴🔴🔴 2026-12-01 修：**必须取 `appName`（包名），不是 `name`（显示名）**。
        `app list` 的字段语义（实机）：
-         appName = 包名   e.g. "fnstyle-dk-lunatv-core"  ← @appmeta 目录名用它
+         appName = 包名   e.g. "fnhub-dk-lunatv-core"  ← @appmeta 目录名用它
          name    = 显示名 e.g. "lunatv-core"             ← 中文/短名，不能用于判目录
-       原实现只取 `name` ⇒ 老板已装的 fnstyle-dk-lunatv-core 判不出来
+       原实现只取 `name` ⇒ 老板已装的 fnhub-dk-lunatv-core 判不出来
        ⇒ 保险失效 ⇒ dry-run 计划里出现了「要删老板已装应用的 @appmeta 目录」。
        ⇒ 现在**两个字段都收**（appName + name），任一命中即视为「已装、不能动」。
     """
@@ -511,7 +511,7 @@ def do_clean(dry=True):
                        if not i["name"].startswith(CONTAINER_MINE_PREFIX))
     print("  老板的容器：%s" % (boss_ctr if boss_ctr else "⚠️ 未找到"))
     # 老板的 @appmeta 目录（= **app list 里出现的全部包名**）
-    # ⚠️ 2026-12-01 修：原来硬编码 7 个名字 ⇒ 老板新装的 fnstyle-dk-lunatv-core
+    # ⚠️ 2026-12-01 修：原来硬编码 7 个名字 ⇒ 老板新装的 fnhub-dk-lunatv-core
     #    会被误判成「我造的残留」。⇒ 改成**动态判定**：凡在 app list 里
     #    （按包名 appName 匹配）的目录，一律是老板的。
     boss_meta = sorted(

@@ -27,7 +27,7 @@ trap cleanup EXIT
 
 cat > /tmp/fnst_v1235_body.sh <<'BODY'
 #!/bin/bash
-APP=/hostusr/local/apps/@appcenter/fnstyle/ui
+APP=/hostusr/local/apps/@appcenter/fnhub/ui
 PY="$APP/cleanup.py"
 
 echo "=== [A] 后端：单批上限与切批接口（cleanup.py）==="
@@ -65,9 +65,9 @@ echo "★ 单批失败不中断（batchErrors）：$(grep -c 'batchErrors' "$J" 
 echo "★ 清理完成文案：$(grep -c '清理完成：成功' "$J" 2>/dev/null)"
 
 echo
-echo "=== [D] 路由：execute_batch / history_add（index.cgi + fnstyle_server.py）==="
+echo "=== [D] 路由：execute_batch / history_add（index.cgi + fnhub_server.py）==="
 C="$APP/index.cgi"
-S="$APP/fnstyle_server.py"
+S="$APP/fnhub_server.py"
 echo "index.cgi 白名单含 execute_batch：$(grep -c '/api/cleanup/execute_batch' "$C" 2>/dev/null)"
 echo "index.cgi 白名单含 history_add：$(grep -c '/api/cleanup/history_add' "$C" 2>/dev/null)"
 echo "index.cgi POST 判定含 execute_batch：$(grep -c 'CL_PATH" = "/execute_batch' "$C" 2>/dev/null)"
@@ -77,7 +77,7 @@ echo "server 透传 no_history：$(grep -c 'no_history' "$S" 2>/dev/null)"
 
 echo
 echo "=== [E] 版本号（落地 manifest / app_version）==="
-echo "manifest version：$(grep -E '^version[[:space:]]*=' /hostusr/local/apps/@appcenter/fnstyle/manifest 2>/dev/null | head -1)"
+echo "manifest version：$(grep -E '^version[[:space:]]*=' /hostusr/local/apps/@appcenter/fnhub/manifest 2>/dev/null | head -1)"
 echo "APP_VERSION（index.cgi）：$(grep -E '^APP_VERSION=' "$C" 2>/dev/null | head -1)"
 BODY
 
@@ -94,7 +94,7 @@ printf '#!/bin/bash\necho %s | base64 -d > /tmp/body.sh\nbash /tmp/body.sh > /ho
   --start --yes >/dev/null 2>&1
 sleep 6
 
-echo "════════ FnStyle v1.2.35 实机落地取证 ════════"
+echo "════════ FnHub v1.2.35 实机落地取证 ════════"
 python3 "$ROOT/verify/nas_fetch_api.py" --profile "$PROFILE" \
   --fetch /vol1/1000/fnst_v1235_out.txt 2>/dev/null
 echo "════════════════════════════════════════════"

@@ -22,7 +22,7 @@ MIT 许可全文见本项目 app/ui/monitor_collect.py 顶部的许可声明。
 实现取舍
 --------
 fnmonitor 用常驻后台线程每 10 秒全量扫一遍 /proc。
-FnStyle 是被动的轮询式采集器（见 monitor_collect.MonitorCollector），
+FnHub 是被动的轮询式采集器（见 monitor_collect.MonitorCollector），
 所以这里改成**按需采样**：
 抽屉打开时前端请求 /api/monitor?procs=1 才触发一次采样，
 采样结果缓存 15 秒，避免反复打开抽屉时反复扫 /proc。
@@ -110,7 +110,7 @@ def _proc_cmdline(pid):
 class ProcSampler(object):
     """进程快照采样器（带缓存，按需采样）。
 
-    与 fnmonitor 的常驻线程不同：FnStyle 按需触发，
+    与 fnmonitor 的常驻线程不同：FnHub 按需触发，
     采样结果缓存 CACHE_S 秒，避免频繁扫 /proc。
     """
 

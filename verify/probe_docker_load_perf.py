@@ -13,7 +13,7 @@
 修复（三件套之①）：
     A. `docker_desktop._inspect_many()` —— inspect 改**批量**（1 个子进程）
        + **分级降级**（批量失败/数量对不上 ⇒ 逐个补跑 ⇒ 永不丢容器）
-    B. `fnstyle_server` 加**短 TTL 缓存**（5 秒，只存采集结果 items/hidden）
+    B. `fnhub_server` 加**短 TTL 缓存**（5 秒，只存采集结果 items/hidden）
        + publish / unpublish / refresh 三个写操作后清缓存
 
 本探针覆盖：
@@ -303,11 +303,11 @@ def main():
     check("F2 空名字被过滤", r == {}, r)
 
     # =======================================================================
-    # 缓存相关：直接打 fnstyle_server 的函数
+    # 缓存相关：直接打 fnhub_server 的函数
     # =======================================================================
     print("\n=== 缓存段：短 TTL + 写操作清缓存 ===")
-    os.environ.setdefault("FNSTYLE_UI_DIR", UI)
-    import fnstyle_server as fs
+    os.environ.setdefault("FNHUB_UI_DIR", UI)
+    import fnhub_server as fs
 
     # 用假的 list_containers 计数
     calls = {"n": 0}
@@ -359,12 +359,12 @@ def main():
         fs.DOCKER_APPS_CACHE_TTL = old_ttl
 
         # ---------- [J] published / externalUrl 不进缓存 ----------
-        # ⚠️ published_map 的 key 是**壳包名**（fnstyle-dk-<容器名>），
+        # ⚠️ published_map 的 key 是**壳包名**（fnhub-dk-<容器名>），
         #    不是容器名 —— 之前这里写成容器名，导致 published 永远 False。
         fs._docker_apps_cache_clear()
         calls["n"] = 0
         pub_state = {"on": False}
-        pkg_key = "fnstyle-dk-alpha"
+        pkg_key = "fnhub-dk-alpha"
         fs._dd_published_map = lambda: ({pkg_key: True} if pub_state["on"]
                                          else {})
         fs._dd.installed_shell_external_url = lambda pkg: "https://ext/%s" % pkg
@@ -398,7 +398,7 @@ def main():
                     fs._dd.publish_to_desktop = lambda *a, **k: {
                         "success": True}
                 elif fname == "_handle_docker_unpublish":
-                    h._read_json_body = lambda: {"pkgName": "fnstyle-dk-alpha"}
+                    h._read_json_body = lambda: {"pkgName": "fnhub-dk-alpha"}
                     fs._dd.uninstall_app = lambda *a, **k: (True, "ok")
                 else:
                     h._read_json_body = lambda: {}

@@ -1,5 +1,5 @@
 #!/bin/bash
-# FnStyle NAS 部署 + 实机取证 + 零残留终检（通用版，v1.2.22 起）
+# FnHub NAS 部署 + 实机取证 + 零残留终检（通用版，v1.2.22 起）
 #
 # 用法：
 #   ./verify/deploy_nas.sh                    # 自动取 manifest 的版本号 + 仓库根目录的 fpk
@@ -12,7 +12,7 @@
 # 【零残留铁律】收尾必须用 `file rm` 清，且**清完立刻 `file mkdir` 重建 .nas-probe**
 #   —— 否则后续探针会因 upload 静默失败而报 code:10233（规则 54）。
 #
-# ⚠️ v1.2.22：本脚本原先硬编码 `dist/fnstyle_1.1.107_all.fpk`，
+# ⚠️ v1.2.22：本脚本原先硬编码 `dist/fnhub_1.1.107_all.fpk`，
 #    而 dist/ 已随「历史安装包移出仓库」改造删除 ⇒ 硬编码路径必然失效。
 #    现改为：版本号从 manifest 读、fpk 从参数或仓库根目录自动定位。
 
@@ -113,7 +113,7 @@ nas_db_query() {
 #   ③ 二进制路径是宿主真实位置 **`/hostusr/trim/bin/appcenter-cli`**。
 #
 # 用法：nas_appcenter_cli "install-fpk /vol1/1000/.../x.fpk -v 1"
-#       nas_appcenter_cli "check fnstyle"
+#       nas_appcenter_cli "check fnhub"
 # ---------------------------------------------------------------------------
 nas_appcenter_cli() {
   local args="$1"
@@ -144,7 +144,7 @@ nas_appcenter_cli() {
 #
 # ⚠️⚠️ v1.2.29 实机教训：为什么需要这个通道？
 #   `nas_fetch`（RPC file.download）走的是 fnOS **文件服务** ⇒ **只能取 /vol* 路径**。
-#   而应用落地目录是 `/usr/local/apps/@appcenter/fnstyle/`（宿主 /usr，非 /vol）
+#   而应用落地目录是 `/usr/local/apps/@appcenter/fnhub/`（宿主 /usr，非 /vol）
 #   ⇒ nas_fetch 对它一律返回空 ⇒ v1.2.29 首跑时取证 ④⑤⑥ 全是「读不到 / 命中数 0」，
 #      一度被误读成「安装没落地」。**实际安装是好的**（DB 表 status=running）。
 #
@@ -152,9 +152,9 @@ nas_appcenter_cli() {
 #     在容器里对 `/hostusr/...` 执行命令，输出落 `/vol1/1000/` 再用 nas_fetch 取回
 #     （这才是 nas_fetch 唯一能可靠取的路径）。
 #
-# 用法：nas_read_host "grep -c 'xxx' /usr/local/apps/@appcenter/fnstyle/ui/cleanup.js"
+# 用法：nas_read_host "grep -c 'xxx' /usr/local/apps/@appcenter/fnhub/ui/cleanup.js"
 #   注意：容器里 `/usr` **就是**宿主 `/usr`（挂载点与源路径同路径）
-#        ⇒ 命令里直接写 /usr/local/apps/@appcenter/fnstyle/... 即可，
+#        ⇒ 命令里直接写 /usr/local/apps/@appcenter/fnhub/... 即可，
 #        **不要**再拼 /hostusr（会变成 /hostusr/usr/... ⇒ 找不到文件，实测踩过）。
 # ---------------------------------------------------------------------------
 nas_read_host() {
@@ -195,13 +195,13 @@ fi
 # ---- fpk 路径：显式参数优先，否则取仓库根目录构建产物 ----
 FPK="${1:-}"
 if [ -z "$FPK" ]; then
-  for cand in "$ROOT/fnstyle_${VERSION}_all.fpk" "$ROOT/fnstyle_${VERSION}.fpk"; do
+  for cand in "$ROOT/fnhub_${VERSION}_all.fpk" "$ROOT/fnhub_${VERSION}.fpk"; do
     [ -f "$cand" ] && { FPK="$cand"; break; }
   done
 fi
 
 echo "═══════════════════════════════════════════════════"
-echo " FnStyle v${VERSION} NAS 部署"
+echo " FnHub v${VERSION} NAS 部署"
 echo "═══════════════════════════════════════════════════"
 
 # ---------- 0. 前置检查 ----------
@@ -222,14 +222,14 @@ echo "  NAS      : 可达 ✅"
 # ---------- 1. 记录当前状态 ----------
 echo ""
 echo "── [1/8] 部署前状态 ──"
-"$CLI" --profile "$PROFILE" app list 2>&1 | grep -i fnstyle || echo "  （未找到 fnstyle）"
+"$CLI" --profile "$PROFILE" app list 2>&1 | grep -i fnhub || echo "  （未找到 fnhub）"
 
 # ---------- 2. 备份数据目录 ----------
 echo ""
 echo "── [2/8] 备份数据目录 ──"
 BACKUP="$PROBE_DIR/backup_${VERSION}_$(date +%s)"
 "$CLI" --profile "$PROFILE" file mkdir "$BACKUP" --yes >/dev/null 2>&1
-if "$CLI" --profile "$PROFILE" file cp "/vol1/@appshare/fnstyle" "$BACKUP" --yes >/dev/null 2>&1; then
+if "$CLI" --profile "$PROFILE" file cp "/vol1/@appshare/fnhub" "$BACKUP" --yes >/dev/null 2>&1; then
   echo "  ✅ 已备份到 $BACKUP"
 else
   echo "  ⚠️ 备份失败（继续，但记得到位）"
@@ -242,7 +242,7 @@ echo "── [3/8] 卸载旧版 ──"
 #    ⚠️ 但 appcenter 的 uninstall 会**重置桌面布局**（桌面图标回到刚装系统的样子）
 #       ⇒ 卸载前提醒老板记住图标位置，卸载后刷新桌面。
 echo "  ⚠️ 卸载会重置桌面布局（fnOS 行为）⇒ 老板请先记住桌面图标位置"
-"$CLI" --profile "$PROFILE" app uninstall fnstyle --yes 2>&1 | tail -3
+"$CLI" --profile "$PROFILE" app uninstall fnhub --yes 2>&1 | tail -3
 
 # ---------- 4. 安装 ----------
 echo ""
@@ -290,47 +290,47 @@ fi
 echo ""
 echo "── [5/8] 确认服务状态（appcenter 三表核对）──"
 #
-# ⚠️ 不能用 `app list | grep -i fnstyle` 判 running ——
-#    那会匹配到 4 个壳（fnstyle-dk-*），只要壳在跑就误判成功。
-#    正确口径：`appcenter-cli check fnstyle` / DB `app` 表里**精确**那一行。
+# ⚠️ 不能用 `app list | grep -i fnhub` 判 running ——
+#    那会匹配到 4 个壳（fnhub-dk-*），只要壳在跑就误判成功。
+#    正确口径：`appcenter-cli check fnhub` / DB `app` 表里**精确**那一行。
 CONFIRMED=0
 ROW=""
 for i in $(seq 1 12); do
   # app 表精确行（经 postgres 容器查，见 nas_db_query）
-  ROW=$(nas_db_query "SELECT id, app_name, version, status FROM app WHERE app_name='fnstyle';")
+  ROW=$(nas_db_query "SELECT id, app_name, version, status FROM app WHERE app_name='fnhub';")
   echo "$ROW" | grep -qE "\| *${VERSION//./\\.} *\| *running" && { CONFIRMED=1; break; }
   echo "  等待中（$i/12）…"
   sleep 5
 done
 if [ "$CONFIRMED" = "1" ]; then
-  echo "  ✅ app 表确认：fnstyle ${VERSION} status=running"
+  echo "  ✅ app 表确认：fnhub ${VERSION} status=running"
   echo "$ROW"
 else
-  echo "  ⚠️ 未在 app 表看到 fnstyle ${VERSION} running ⇒ 走诊断（第 8 步）"
+  echo "  ⚠️ 未在 app 表看到 fnhub ${VERSION} running ⇒ 走诊断（第 8 步）"
 fi
 echo "  4 个壳状态："
-for shell in fnstyle-dk-pansouweb fnstyle-dk-trackferry fnstyle-dk-lunatv-core fnstyle-dk-openlist; do
+for shell in fnhub-dk-pansouweb fnhub-dk-trackferry fnhub-dk-lunatv-core fnhub-dk-openlist; do
   S=$(nas_db_query "SELECT app_name, version, status FROM app WHERE app_name='$shell';")
   echo "    $S"
 done
 echo "  桌面入口形态（app_service.type：主应用 iframe / 壳 url）："
-nas_db_query "SELECT a.app_name, s.service_name, s.type FROM app a JOIN app_service s ON s.app_id=a.id WHERE a.app_name LIKE 'fnstyle%' ORDER BY a.app_name, s.service_name;"
+nas_db_query "SELECT a.app_name, s.service_name, s.type FROM app a JOIN app_service s ON s.app_id=a.id WHERE a.app_name LIKE 'fnhub%' ORDER BY a.app_name, s.service_name;"
 echo "  桌面入口 open_type（app_open 表）："
-nas_db_query "SELECT a.app_name, o.open_type FROM app a JOIN app_open o ON o.app_id=a.id WHERE a.app_name LIKE 'fnstyle%' ORDER BY a.app_name;"
+nas_db_query "SELECT a.app_name, o.open_type FROM app a JOIN app_open o ON o.app_id=a.id WHERE a.app_name LIKE 'fnhub%' ORDER BY a.app_name;"
 
 # ---------- 6. 实机取证 ----------
 echo ""
 echo "── [6/8] 实机取证（版本号 + API 实际返回）──"
 echo "  ① manifest（软链矩阵）："
-"$CLI" --profile "$PROFILE" file ls /var/apps/fnstyle 2>/dev/null | head -3 || true
+"$CLI" --profile "$PROFILE" file ls /var/apps/fnhub 2>/dev/null | head -3 || true
 
 echo ""
 echo "  ② /api/version（**最权威** —— 应用自己报的版本）："
 # ⚠️ `raw http /api/version` 是错的用法（raw 只接受 req 名，且有 allowlist，
 #    --yes 也仍是 403 Forbidden）。
-# ⚠️ 经 nginx 5443 访问 /app/fnstyle/ 一律 invalid token（13 字节）
+# ⚠️ 经 nginx 5443 访问 /app/fnhub/ 一律 invalid token（13 字节）
 #    ⇒ 网关层要 fnOS 登录态，Bearer 无效。
-#    ⇒ 正解：**从容器内直连 NAS 本机 9910**（fnstyle 服务零鉴权，
+#    ⇒ 正解：**从容器内直连 NAS 本机 9910**（fnhub 服务零鉴权，
 #    鉴权完全在 fnOS 网关层；9910 只监听 NAS 本机/内网）。
 #    容器内访问宿主用 docker0 网关 172.17.0.1。
 api_get() {
@@ -479,7 +479,7 @@ echo "  ④ 直接从 NAS 读关键文件（版本号落点核对）："
 # ⚠️⚠️⚠️ v1.2.29 实机教训：**nas_fetch 只能取 /vol* 路径**！
 #
 #   nas_fetch 走的是 fnOS 的 RPC `file.download` 通道 ⇒ 它走的是 fnOS **文件服务**，
-#   而应用落地目录在 **`/usr/local/apps/@appcenter/fnstyle/`** 和 `/var/apps/fnstyle`
+#   而应用落地目录在 **`/usr/local/apps/@appcenter/fnhub/`** 和 `/var/apps/fnhub`
 #   ⇒ 两者都**不是 /vol 挂载点** ⇒ nas_fetch 一律返回空（表现为「读不到」）。
 #
 #   ⚠️ 这不是「安装没落地」，而是**取证通道覆盖不到** —— v1.2.29 首跑时
@@ -492,7 +492,7 @@ echo "  ④ 直接从 NAS 读关键文件（版本号落点核对）："
 #   实测：ls /usr/local/apps/... → No such file
 #        ls /hostusr/local/apps/... → 命中（17744 字节 = cleanup.js）
 #   ⇒ 取证路径必须写 /hostusr/local/apps/...
-APP_DIR="/hostusr/local/apps/@appcenter/fnstyle"
+APP_DIR="/hostusr/local/apps/@appcenter/fnhub"
 for f in "$APP_DIR/ui/index.cgi" \
          "$APP_DIR/ui/static/js/app.js" \
          "$APP_DIR/ui/monitor_collect.py"; do
@@ -531,8 +531,8 @@ for pat in "_inspect_many" "want = set" "分级降级"; do
   echo "     docker_desktop.py 命中 '$pat': ${n:-0}"
 done
 for pat in "DOCKER_APPS_CACHE_TTL" "_docker_apps_cache_clear"; do
-  n=$(nas_read_host "grep -c '$pat' $APP_DIR/ui/fnstyle_server.py 2>/dev/null")
-  echo "     fnstyle_server.py 命中 '$pat': ${n:-0}"
+  n=$(nas_read_host "grep -c '$pat' $APP_DIR/ui/fnhub_server.py 2>/dev/null")
+  echo "     fnhub_server.py 命中 '$pat': ${n:-0}"
 done
 for pat in "LOAD_RETRY_MAX" "startLoadTicker" "renderLoadError" "btnDockerRetry"; do
   n=$(nas_read_host "grep -c '$pat' $APP_DIR/ui/static/js/docker-desktop.js 2>/dev/null")
@@ -552,16 +552,16 @@ echo "  · ⚠️ 重建 .nas-probe 目录（规则 54：删了不建 ⇒ 后续
 "$CLI" --profile "$PROFILE" file mkdir "$PROBE_DIR" --yes >/dev/null 2>&1 && echo "     ✅ 已重建"
 
 echo "  · 清理 appcenter-downloads 里的解包残留（安装包解包目录）："
-# ⚠️ 精确匹配 fnstyle* 前缀，不用通配（规则 39：禁宽匹配删除）
+# ⚠️ 精确匹配 fnhub* 前缀，不用通配（规则 39：禁宽匹配删除）
 DLIST=$("$CLI" --profile "$PROFILE" file ls /vol1/appcenter-downloads 2>/dev/null \
-  | grep -oE '"name" *: *"fnstyle[^"]*"' | grep -oE 'fnstyle[^"]*' || true)
+  | grep -oE '"name" *: *"fnhub[^"]*"' | grep -oE 'fnhub[^"]*' || true)
 if [ -n "$DLIST" ]; then
   for d in $DLIST; do
     "$CLI" --profile "$PROFILE" file rm "/vol1/appcenter-downloads/$d" --yes >/dev/null 2>&1 \
       && echo "     已删 /vol1/appcenter-downloads/$d"
   done
 else
-  echo "     （无 fnstyle* 解包残留）"
+  echo "     （无 fnhub* 解包残留）"
 fi
 
 echo "  · 清理本次用到的临时容器："

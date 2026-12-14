@@ -144,9 +144,9 @@ global.ResizeObserver = function () {
 const src = fs.readFileSync(CHART, 'utf8');
 eval(src);
 
-const LineChart = (global.FnStyleChart || {}).LineChart;
+const LineChart = (global.FnHubChart || {}).LineChart;
 if (typeof LineChart !== 'function') {
-  console.error('❌ chart.js 未导出 FnStyleChart.LineChart');
+  console.error('❌ chart.js 未导出 FnHubChart.LineChart');
   process.exit(1);
 }
 

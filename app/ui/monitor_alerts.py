@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# FnStyle —— 超阈值告警引擎 + 通知推送（v1.1.84）
+# FnHub —— 超阈值告警引擎 + 通知推送（v1.1.84）
 #
 # 老板需求：
 #   「对于超阈值的生成告警消息，提供通过飞牛的通知消息Webhook进行推送的能力，
@@ -35,7 +35,7 @@
 #   目前支持两种投递方式：
 #     · `webhook` —— POST 到用户填的地址（飞书 / 钉钉 / 企业微信 / 自建均可用）。
 #       飞牛 fnOS 自带的「Webhook 机器人」也是这个方向：
-#       fnOS → 外部接收器。FnStyle 是反过来（FnStyle → 接收器），
+#       fnOS → 外部接收器。FnHub 是反过来（FnHub → 接收器），
 #       但**接收地址可以填同一个** —— 这是当前最稳妥、依赖最少的路径。
 #     · `fnos` —— 尝试投递到 fnOS 自己的通知中心（若系统提供该入口）。
 #       ⚠️ 这条路径依赖 fnOS 是否对第三方应用开放通知投递接口，
@@ -59,13 +59,13 @@ import urllib.request
 
 # 同目录公共模块（运行时数据目录解析的单一权威来源）。
 # ⚠️ 这里必须带回退：部分验证脚本用 importlib.spec_from_file_location 载入本文件，
-#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnstyle_paths` 会 ImportError。
+#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnhub_paths` 会 ImportError。
 try:
-    import fnstyle_paths
+    import fnhub_paths
 except ImportError:  # pragma: no cover
     import sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import fnstyle_paths
+    import fnhub_paths
 
 
 # ---------------------------------------------------------------------------
@@ -74,7 +74,7 @@ except ImportError:  # pragma: no cover
 
 
 def log(msg):
-    """写一行日志到本应用的 server.log（与 fnstyle_server 同目录）。
+    """写一行日志到本应用的 server.log（与 fnhub_server 同目录）。
 
     ⚠️ 找不到目录就静默跳过 —— 日志失败绝不能影响告警功能。
     """
@@ -90,14 +90,14 @@ def log(msg):
 
 
 def _data_dir():
-    """配置目录（实现见 fnstyle_paths —— 5 个模块共用同一套解析规则）。
+    """配置目录（实现见 fnhub_paths —— 5 个模块共用同一套解析规则）。
 
-    ⚠️ 保留本薄封装而不是直接调 fnstyle_paths.data_dir()：
+    ⚠️ 保留本薄封装而不是直接调 fnhub_paths.data_dir()：
        verify/verify_alerts_notify.py 会 monkeypatch `monitor_alerts._data_dir`
        来验证去抖状态持久化 ⇒ 这里的模块级入口就是那个可替换点，
        一旦绕过它，该验证就变成假绿。
     """
-    return fnstyle_paths.data_dir()
+    return fnhub_paths.data_dir()
 
 
 def _cfg_path():

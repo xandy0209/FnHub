@@ -19,7 +19,7 @@
 #   且必须运行在完全脱离 CGI 进程的独立后台进程里（setsid + nohup）。
 #
 # 用法（由 index.cgi 启动，环境变量传参）：
-#   FNSTYLE_LIST="..." FNSTYLE_DATA_DIR=... bash apply_worker.sh
+#   FNHUB_LIST="..." FNHUB_DATA_DIR=... bash apply_worker.sh
 #
 # 本脚本所有输出写日志文件，绝不污染 stdout。
 # ---------------------------------------------------------------------------
@@ -28,9 +28,9 @@ set -u
 # 应用 UI 目录：用 /var/apps/<app>/target 软链，跨设备/跨卷通用。
 # （不要写死 /usr/local/apps/@appcenter/... —— 那是当前这台机器的安装位置，
 #   别的设备 install_type / 存储卷不同时路径会变。）
-UI_DIR="${FNSTYLE_UI_DIR:-/var/apps/fnstyle/target/ui}"
+UI_DIR="${FNHUB_UI_DIR:-/var/apps/fnhub/target/ui}"
 
-LOG_DIR="${FNSTYLE_DATA_DIR:-}"
+LOG_DIR="${FNHUB_DATA_DIR:-}"
 LOG="${LOG_DIR}/apply_worker.log"
 log() {
     printf '%s [apply-worker] %s\n' "$(date '+%F %T')" "$1" >> "$LOG" 2>/dev/null
@@ -45,7 +45,7 @@ log "===== 后台应用开始 ====="
 # 而是让 index.cgi 以「内部模式」再跑一遍自己 —— 复用同一份代码，
 # 保证 HTML 标题改写等逻辑永远一致。
 #
-# 内部模式：环境变量 FNSTYLE_INTERNAL=1 时，index.cgi 只执行 apply 流程，
+# 内部模式：环境变量 FNHUB_INTERNAL=1 时，index.cgi 只执行 apply 流程，
 # 不输出 HTTP 响应（响应由外层 CGI 提前发给浏览器了）。
 # ---------------------------------------------------------------------------
 CGI="${UI_DIR}/index.cgi"
@@ -54,22 +54,22 @@ if [ ! -f "$CGI" ]; then
     exit 1
 fi
 
-FNSTYLE_INTERNAL=1 \
-FNSTYLE_LIST="${FNSTYLE_LIST:-}" \
-FNSTYLE_DATA_DIR="${FNSTYLE_DATA_DIR:-}" \
-FNSTYLE_ZIP="${FNSTYLE_ZIP:-}" \
-FNSTYLE_TOW="${FNSTYLE_TOW:-}" \
-FNSTYLE_WWW="${FNSTYLE_WWW:-}" \
-FNSTYLE_SYS_FNSTYLE="${FNSTYLE_SYS_FNSTYLE:-}" \
-FNSTYLE_SYS_DESKDATA="${FNSTYLE_SYS_DESKDATA:-}" \
-FNSTYLE_CFG="${FNSTYLE_CFG:-}" \
-FNSTYLE_UPLOAD="${FNSTYLE_UPLOAD:-}" \
-FNSTYLE_LIB="${FNSTYLE_LIB:-}" \
-FNSTYLE_FND="${FNSTYLE_FND:-}" \
-FNSTYLE_FND_CFG="${FNSTYLE_FND_CFG:-}" \
+FNHUB_INTERNAL=1 \
+FNHUB_LIST="${FNHUB_LIST:-}" \
+FNHUB_DATA_DIR="${FNHUB_DATA_DIR:-}" \
+FNHUB_ZIP="${FNHUB_ZIP:-}" \
+FNHUB_TOW="${FNHUB_TOW:-}" \
+FNHUB_WWW="${FNHUB_WWW:-}" \
+FNHUB_SYS_FNHUB="${FNHUB_SYS_FNHUB:-}" \
+FNHUB_SYS_DESKDATA="${FNHUB_SYS_DESKDATA:-}" \
+FNHUB_CFG="${FNHUB_CFG:-}" \
+FNHUB_UPLOAD="${FNHUB_UPLOAD:-}" \
+FNHUB_LIB="${FNHUB_LIB:-}" \
+FNHUB_FND="${FNHUB_FND:-}" \
+FNHUB_FND_CFG="${FNHUB_FND_CFG:-}" \
 REQUEST_METHOD=POST \
-REQUEST_URI="/cgi/ThirdParty/fnstyle/index.cgi/api/apply" \
-SCRIPT_NAME="/cgi/ThirdParty/fnstyle/index.cgi" \
+REQUEST_URI="/cgi/ThirdParty/fnhub/index.cgi/api/apply" \
+SCRIPT_NAME="/cgi/ThirdParty/fnhub/index.cgi" \
 PATH_INFO="/api/apply" \
 QUERY_STRING="" \
 CONTENT_LENGTH=0 \
@@ -129,8 +129,8 @@ wait_rebuild() {
 
 # www/ 三件套内容是否与 zip 内一致
 rebuild_consistent() {
-    local z="$FNSTYLE_ZIP"
-    local w="$FNSTYLE_WWW"
+    local z="$FNHUB_ZIP"
+    local w="$FNHUB_WWW"
     [ -f "$z" ] || return 1
     for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
         [ -f "$w/$rel" ] || return 1
@@ -141,28 +141,28 @@ rebuild_consistent() {
 
 wait_rebuild
 
-LIST="${FNSTYLE_LIST:-}"
-DATA_DIR="${FNSTYLE_DATA_DIR:-}"
-UPLOAD="${FNSTYLE_UPLOAD:-}"
-LIB="${FNSTYLE_LIB:-}"
-FND="${FNSTYLE_FND:-}"
-CFG="${FNSTYLE_CFG:-}"
-FND_CFG="${FNSTYLE_FND_CFG:-}"
-SYS_FNSTYLE="${FNSTYLE_SYS_FNSTYLE:-}"
-SYS_DESKDATA="${FNSTYLE_SYS_DESKDATA:-}"
+LIST="${FNHUB_LIST:-}"
+DATA_DIR="${FNHUB_DATA_DIR:-}"
+UPLOAD="${FNHUB_UPLOAD:-}"
+LIB="${FNHUB_LIB:-}"
+FND="${FNHUB_FND:-}"
+CFG="${FNHUB_CFG:-}"
+FND_CFG="${FNHUB_FND_CFG:-}"
+SYS_FNHUB="${FNHUB_SYS_FNHUB:-}"
+SYS_DESKDATA="${FNHUB_SYS_DESKDATA:-}"
 
 resolve_src() {
     local name="$1" p
-    if [ "$name" = "fnstyle.json" ]; then
+    if [ "$name" = "fnhub.json" ]; then
         if [ -f "$CFG" ]; then printf '%s' "$CFG"; return 0; fi
         if [ -f "$FND_CFG" ]; then printf '%s' "$FND_CFG"; return 0; fi
         return 1
     fi
-    for p in "$DATA_DIR/fnstyle/$name" \
-             "$UPLOAD/fnstyle/$name" \
+    for p in "$DATA_DIR/fnhub/$name" \
+             "$UPLOAD/fnhub/$name" \
              "$UPLOAD/$name" \
-             "$LIB/fnstyle/$name" \
-             "$FND/fnstyle/$name"; do
+             "$LIB/fnhub/$name" \
+             "$FND/fnhub/$name"; do
         if [ -f "$p" ]; then printf '%s' "$p"; return 0; fi
     done
     return 1
@@ -172,8 +172,8 @@ fixed=0
 for name in $LIST; do
     src=$(resolve_src "$name") || continue
     [ -f "$src" ] || continue
-    tgt="$SYS_FNSTYLE/${name}"
-    [ "$name" = "fnstyle.json" ] && tgt="$SYS_DESKDATA/fnstyle.json"
+    tgt="$SYS_FNHUB/${name}"
+    [ "$name" = "fnhub.json" ] && tgt="$SYS_DESKDATA/fnhub.json"
     [ -f "$tgt" ] || { log "⚠ 重建后文件缺失，重写：$name"; cp -f "$src" "$tgt" 2>/dev/null; chmod 644 "$tgt" 2>/dev/null; fixed=$((fixed+1)); continue; }
     if ! cmp -s "$src" "$tgt"; then
         log "⚠ 重建后内容不一致，重写：$name"
@@ -205,16 +205,16 @@ fi
 #
 #   ⇒ 这里从 **zip（唯一还原源）** 取真内容，比对 www/，不一致就重写。
 # ---------------------------------------------------------------------------
-RUNTIME_DIR="${FNSTYLE_UI_DIR:-/var/apps/fnstyle/target/ui}"
-ZIP_FILE="${FNSTYLE_ZIP:-/usr/trim/share/.restore/www.zip}"
-WWW_DIR2="${FNSTYLE_WWW:-/usr/trim/www}"
+RUNTIME_DIR="${FNHUB_UI_DIR:-/var/apps/fnhub/target/ui}"
+ZIP_FILE="${FNHUB_ZIP:-/usr/trim/share/.restore/www.zip}"
+WWW_DIR2="${FNHUB_WWW:-/usr/trim/www}"
 
 if [ -f "$ZIP_FILE" ] && [ -d "$WWW_DIR2" ]; then
     log "复查三件套（runtime.js / login.js / index.html）…"
     triple_fixed=0
     for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
         # 从 zip 取真内容（zip 是唯一还原源）
-        tmpf="/tmp/.fnstyle_chk.$$.${rel}"
+        tmpf="/tmp/.fnhub_chk.$$.${rel}"
         if ! unzip -p "$ZIP_FILE" "$rel" > "$tmpf" 2>/dev/null; then
             rm -f "$tmpf" 2>/dev/null
             continue
@@ -254,11 +254,11 @@ fi
 # 这里在 nginx 停启完成后再跑一次改写脚本（幂等），确保最终状态正确。
 # ---------------------------------------------------------------------------
 STYLE_SCRIPT="${UI_DIR}/apply_style_overrides.py"
-WWW_DIR="${FNSTYLE_WWW:-/usr/trim/www}"
+WWW_DIR="${FNHUB_WWW:-/usr/trim/www}"
 if [ -f "$STYLE_SCRIPT" ] && [ -f "$CFG" ]; then
     log "复查登录框样式改写…"
     python3 "$STYLE_SCRIPT" "$WWW_DIR" "$CFG" \
-        --log "${FNSTYLE_DATA_DIR}/style_override.log" >> "$LOG" 2>&1
+        --log "${FNHUB_DATA_DIR}/style_override.log" >> "$LOG" 2>&1
     log "登录框样式复查退出码=$?"
 else
     log "（跳过登录框样式复查：脚本或配置不存在）"
@@ -280,7 +280,7 @@ TITLE_SCRIPT="${UI_DIR}/patch_title_overrides.py"
 if [ -f "$TITLE_SCRIPT" ]; then
     log "复查桌面标题统一…"
     python3 "$TITLE_SCRIPT" "$WWW_DIR" \
-        --log "${FNSTYLE_DATA_DIR}/title_override.log" >> "$LOG" 2>&1
+        --log "${FNHUB_DATA_DIR}/title_override.log" >> "$LOG" 2>&1
     log "桌面标题复查退出码=$?"
 else
     log "（跳过桌面标题复查：脚本不存在）"

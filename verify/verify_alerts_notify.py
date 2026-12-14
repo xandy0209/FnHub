@@ -68,8 +68,8 @@ def _strip_comments(src):
         out.append(line)
     return '\n'.join(out)
 
-TMP = tempfile.mkdtemp(prefix='fnstyle_alerts_')
-os.environ['FNSTYLE_DATA_DIR'] = TMP
+TMP = tempfile.mkdtemp(prefix='fnhub_alerts_')
+os.environ['FNHUB_DATA_DIR'] = TMP
 
 import monitor_alerts as ma       # noqa: E402
 import monitor_thresholds as mt   # noqa: E402
@@ -540,7 +540,7 @@ def _safe_rmtree(path, ignore_errors=True):
     except BaseException:
         pass
 
-_tmpdir = tempfile.mkdtemp(prefix='fnstyle_alert_state_')
+_tmpdir = tempfile.mkdtemp(prefix='fnhub_alert_state_')
 _orig_dir = ma._data_dir
 try:
     ma._data_dir = lambda: _tmpdir
@@ -609,7 +609,7 @@ for m in ma.METRICS:
 # ---------------------------------------------------------------------------
 section('J. 服务端接口齐备')
 # ---------------------------------------------------------------------------
-srv = open(os.path.join(UI, 'fnstyle_server.py'), encoding='utf-8').read()
+srv = open(os.path.join(UI, 'fnhub_server.py'), encoding='utf-8').read()
 for p in ('/api/monitor/alerts', '/api/monitor/alerts/test',
           '/api/monitor/alerts/status'):
     check('路由含 %s' % p, 'p == "%s"' % p in srv)
@@ -695,7 +695,7 @@ check('5 处版本号彼此一致',
 section('L. 语法检查')
 # ---------------------------------------------------------------------------
 for name in ('monitor_alerts.py', 'fnos_notify.py', 'monitor_collect.py',
-             'fnstyle_server.py'):
+             'fnhub_server.py'):
     r = subprocess.run([sys.executable, '-m', 'py_compile',
                         os.path.join(UI, name)], capture_output=True, text=True)
     check('%s 语法正确' % name, r.returncode == 0, r.stderr[:200])

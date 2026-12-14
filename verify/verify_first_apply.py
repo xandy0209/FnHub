@@ -6,10 +6,10 @@
 与 verify_apply_chain.py 的差别：那个脚本模拟的是「系统里已经有一套旧图、
 用户改了配置再应用」；本脚本模拟的是**刚装完、系统侧一张图都没有**的状态：
 
-  - www/          没有 deskdata/fnstyle/ 目录
-  - www.zip       没有 deskdata/ 与 deskdata/fnstyle/ 目录条目
+  - www/          没有 deskdata/fnhub/ 目录
+  - www.zip       没有 deskdata/ 与 deskdata/fnhub/ 目录条目
   - tow/          同 www/
-  - appshare      只有 install_callback 刚播种的 seed 默认资源（5 张图 + fnstyle.json）
+  - appshare      只有 install_callback 刚播种的 seed 默认资源（5 张图 + fnhub.json）
 
 目的：复现「第一次应用时部分图片失败/跳过」这类反馈，确认首次应用能否
 一次性把全部资源落到 www / tow / www.zip 三处。
@@ -37,13 +37,13 @@ def _safe_rmtree(path, ignore_errors=True):
 
 
 SRC = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_firstapply')
-UI = S / 'var/apps/fnstyle/target/ui'
+S = Path('/tmp/fnhub_firstapply')
+UI = S / 'var/apps/fnhub/target/ui'
 WWW = S / 'www'
 RESTORE = S / '.restore'
 TOW = RESTORE / 'tow'
 ZIP = RESTORE / 'www.zip'
-SHARE = S / 'appshare/fnstyle/deskdata'
+SHARE = S / 'appshare/fnhub/deskdata'
 BIN = S / 'bin'
 
 SEED_IMAGES = ('loginBackground.png', 'loginLogo.png', 'deviceLogo.png',
@@ -57,22 +57,22 @@ def md5(p):
 def build():
     if S.exists():
         _safe_rmtree(S)
-    # ⚠️ 故意不创建 WWW/deskdata/fnstyle —— 这就是「首次安装」的关键差异
-    for d in (UI.parent, WWW / 'assets', RESTORE, TOW, SHARE / 'fnstyle',
+    # ⚠️ 故意不创建 WWW/deskdata/fnhub —— 这就是「首次安装」的关键差异
+    for d in (UI.parent, WWW / 'assets', RESTORE, TOW, SHARE / 'fnhub',
               SHARE / 'upload', SHARE / 'lib',
               S / 'appshare/fndesk/deskdata', BIN,
-              S / 'var/apps/fnstyle/shares'):
+              S / 'var/apps/fnhub/shares'):
         d.mkdir(parents=True, exist_ok=True)
 
     shutil.copytree(SRC / 'app/ui', UI, dirs_exist_ok=True)
     repl = [
-        ('/var/apps/fnstyle/target', str(S / 'var/apps/fnstyle/target')),
-        ('/vol1/@appshare/fnstyle/deskdata', str(SHARE)),
+        ('/var/apps/fnhub/target', str(S / 'var/apps/fnhub/target')),
+        ('/vol1/@appshare/fnhub/deskdata', str(SHARE)),
         ('/vol1/@appshare/fndesk/deskdata', str(S / 'appshare/fndesk/deskdata')),
         ('/usr/trim/share/.restore', str(RESTORE)),
         ('/usr/trim/www', str(WWW)),
         ('APP_ROOT="/var/apps/${APP_NAME}/target"',
-         'APP_ROOT="%s/var/apps/fnstyle/target"' % S),
+         'APP_ROOT="%s/var/apps/fnhub/target"' % S),
     ]
     for p in UI.rglob('*'):
         if not p.is_file():
@@ -87,7 +87,7 @@ def build():
         for a, b in repl:
             t = t.replace(a, b)
         t = t.replace('if ! is_root; then',
-                      'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                      'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
         if t != orig:
             p.write_text(t, encoding='utf-8')
 
@@ -117,9 +117,9 @@ def build():
     shutil.copytree(WWW, TOW, dirs_exist_ok=True)
 
     # ---- install_callback 刚播种完的应用数据：原封不动的 seed ----
-    shutil.copyfile(SRC / 'app/seed/fnstyle.json', SHARE / 'fnstyle.json')
+    shutil.copyfile(SRC / 'app/seed/fnhub.json', SHARE / 'fnhub.json')
     for n in SEED_IMAGES:
-        shutil.copyfile(SRC / 'app/seed/fnstyle' / n, SHARE / 'fnstyle' / n)
+        shutil.copyfile(SRC / 'app/seed/fnhub' / n, SHARE / 'fnhub' / n)
     return None
 
 
@@ -127,14 +127,14 @@ def run_apply():
     env = os.environ.copy()
     env.update({
         'PATH': str(BIN) + os.pathsep + env['PATH'],
-        'FNSTYLE_SANDBOX': '1',
-        'FNSTYLE_INTERNAL': '1',
+        'FNHUB_SANDBOX': '1',
+        'FNHUB_INTERNAL': '1',
         'TRIM_DATA_SHARE_PATHS': str(SHARE.parent),
-        'FNSTYLE_DATA_DIR': str(SHARE),
-        'FNSTYLE_CFG_FILE': str(SHARE / 'fnstyle.json'),
+        'FNHUB_DATA_DIR': str(SHARE),
+        'FNHUB_CFG_FILE': str(SHARE / 'fnhub.json'),
         'REQUEST_METHOD': 'POST',
-        'REQUEST_URI': '/cgi/ThirdParty/fnstyle/index.cgi/api/apply',
-        'SCRIPT_NAME': '/cgi/ThirdParty/fnstyle/index.cgi',
+        'REQUEST_URI': '/cgi/ThirdParty/fnhub/index.cgi/api/apply',
+        'SCRIPT_NAME': '/cgi/ThirdParty/fnhub/index.cgi',
         'PATH_INFO': '/api/apply',
         'QUERY_STRING': '', 'CONTENT_LENGTH': '0', 'CONTENT_TYPE': '',
         'SERVER_PROTOCOL': 'HTTP/1.1', 'SERVER_NAME': '127.0.0.1',
@@ -171,35 +171,35 @@ def main():
             skipped += 1
     results.append(('逐项明细无跳过/失败行', skipped == 0, '命中 %d 行' % skipped))
 
-    # 5 张图 + fnstyle.json：三处同改
+    # 5 张图 + fnhub.json：三处同改
     for n in SEED_IMAGES:
-        src = md5(SHARE / 'fnstyle' / n)
-        w = md5(WWW / 'deskdata/fnstyle' / n) if (WWW / 'deskdata/fnstyle' / n).exists() else 'MISSING'
-        t = md5(TOW / 'deskdata/fnstyle' / n) if (TOW / 'deskdata/fnstyle' / n).exists() else 'MISSING'
+        src = md5(SHARE / 'fnhub' / n)
+        w = md5(WWW / 'deskdata/fnhub' / n) if (WWW / 'deskdata/fnhub' / n).exists() else 'MISSING'
+        t = md5(TOW / 'deskdata/fnhub' / n) if (TOW / 'deskdata/fnhub' / n).exists() else 'MISSING'
         try:
             with zipfile.ZipFile(ZIP) as z:
-                zmd5 = hashlib.md5(z.read('deskdata/fnstyle/' + n)).hexdigest()[:12]
+                zmd5 = hashlib.md5(z.read('deskdata/fnhub/' + n)).hexdigest()[:12]
         except KeyError:
             zmd5 = 'MISSING'
         results.append(('%s 三处同改' % n, src == w == t == zmd5,
                         '源=%s www=%s tow=%s zip=%s' % (src, w, t, zmd5)))
 
-    cfg_src = md5(SHARE / 'fnstyle.json')
-    cfg_w = md5(WWW / 'deskdata/fnstyle.json') if (WWW / 'deskdata/fnstyle.json').exists() else 'MISSING'
+    cfg_src = md5(SHARE / 'fnhub.json')
+    cfg_w = md5(WWW / 'deskdata/fnhub.json') if (WWW / 'deskdata/fnhub.json').exists() else 'MISSING'
     try:
         with zipfile.ZipFile(ZIP) as z:
-            cfg_z = hashlib.md5(z.read('deskdata/fnstyle.json')).hexdigest()[:12]
+            cfg_z = hashlib.md5(z.read('deskdata/fnhub.json')).hexdigest()[:12]
     except KeyError:
         cfg_z = 'MISSING'
-    results.append(('fnstyle.json 落到 www 与 zip', cfg_src == cfg_w == cfg_z,
+    results.append(('fnhub.json 落到 www 与 zip', cfg_src == cfg_w == cfg_z,
                     '源=%s www=%s zip=%s' % (cfg_src, cfg_w, cfg_z)))
 
     with zipfile.ZipFile(ZIP) as z:
         names = z.namelist()
     results.append(('www.zip 含 deskdata/ 目录条目', 'deskdata/' in names,
                     'deskdata/ 存在' if 'deskdata/' in names else '缺失'))
-    results.append(('www.zip 含 deskdata/fnstyle/ 目录条目', 'deskdata/fnstyle/' in names,
-                    'deskdata/fnstyle/ 存在' if 'deskdata/fnstyle/' in names else '缺失'))
+    results.append(('www.zip 含 deskdata/fnhub/ 目录条目', 'deskdata/fnhub/' in names,
+                    'deskdata/fnhub/ 存在' if 'deskdata/fnhub/' in names else '缺失'))
 
     print('\n=== 逐项验收 ===')
     for item, ok, detail in results:

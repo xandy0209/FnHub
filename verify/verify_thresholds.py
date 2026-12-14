@@ -48,7 +48,7 @@ SANDBOX = None
 def make_sandbox():
     """建 /tmp 沙箱：临时页 + static 软链（惰性，import 时不产生副作用）。"""
     global SANDBOX
-    SANDBOX = Path(tempfile.mkdtemp(prefix='fnstyle_thr_host_'))
+    SANDBOX = Path(tempfile.mkdtemp(prefix='fnhub_thr_host_'))
     SANDBOX.joinpath('static').symlink_to(UI / 'static', target_is_directory=True)
     return SANDBOX
 
@@ -252,7 +252,7 @@ SNAP = {
 
 
 JS_RENDER = """(snap) => {
-  window.FnStyleOverview.render(document.getElementById('monOverview'), snap);
+  window.FnHubOverview.render(document.getElementById('monOverview'), snap);
 }"""
 
 
@@ -261,38 +261,38 @@ def run_tests(page):
     section('A 阈值统一读取层')
     # ----------------------------------------------------------
     page.goto(BASE + '/__threshold_host.html')
-    page.wait_for_function('typeof window.FnStyleThresholds === "object"')
+    page.wait_for_function('typeof window.FnHubThresholds === "object"')
 
-    eq('读取层', 'window.FnStyleThresholds 已定义',
-       page.evaluate('typeof window.FnStyleThresholds'), 'object')
+    eq('读取层', 'window.FnHubThresholds 已定义',
+       page.evaluate('typeof window.FnHubThresholds'), 'object')
     truthy('读取层', '对外接口含 get',
-           page.evaluate('typeof window.FnStyleThresholds.get'), 'function')
+           page.evaluate('typeof window.FnHubThresholds.get'), 'function')
     truthy('读取层', '对外接口含 load',
-           page.evaluate('typeof window.FnStyleThresholds.load'), 'function')
+           page.evaluate('typeof window.FnHubThresholds.load'), 'function')
     truthy('读取层', '对外接口含 save',
-           page.evaluate('typeof window.FnStyleThresholds.save'), 'function')
+           page.evaluate('typeof window.FnHubThresholds.save'), 'function')
 
     eq('读取层', '默认 cpuWarn = 85',
-       page.evaluate('window.FnStyleThresholds.get("cpuWarn")'), 85)
+       page.evaluate('window.FnHubThresholds.get("cpuWarn")'), 85)
     eq('读取层', '默认 tempWarn = 60（不是 overview.js 老口径 80）',
-       page.evaluate('window.FnStyleThresholds.get("tempWarn")'), 60)
+       page.evaluate('window.FnHubThresholds.get("tempWarn")'), 60)
     eq('读取层', '默认 diskTempWarn = 50',
-       page.evaluate('window.FnStyleThresholds.get("diskTempWarn")'), 50)
+       page.evaluate('window.FnHubThresholds.get("diskTempWarn")'), 50)
     eq('读取层', '默认 capWarn = 85',
-       page.evaluate('window.FnStyleThresholds.get("capWarn")'), 85)
+       page.evaluate('window.FnHubThresholds.get("capWarn")'), 85)
     eq('读取层', '未知键返回 undefined',
-       page.evaluate('window.FnStyleThresholds.get("noSuchKey")'), None)
+       page.evaluate('window.FnHubThresholds.get("noSuchKey")'), None)
 
     # 等待自动加载完成
-    page.wait_for_function('window.FnStyleThresholds.isLoaded() === true')
+    page.wait_for_function('window.FnHubThresholds.isLoaded() === true')
     truthy('读取层', 'isLoaded() 自动加载后为 true',
-           page.evaluate('window.FnStyleThresholds.isLoaded()'))
+           page.evaluate('window.FnHubThresholds.isLoaded()'))
 
     # ----------------------------------------------------------
     section('B 改配置后 getter 立即生效（不重载页面）')
     # ----------------------------------------------------------
     page.evaluate("""() => {
-      window.FnStyleThresholds.__setForTest({
+      window.FnHubThresholds.__setForTest({
         cpuWarn: 40, cpuCrit: 50,
         memWarn: 40, memCrit: 50,
         capWarn: 40, capCrit: 50,
@@ -303,11 +303,11 @@ def run_tests(page):
       });
     }""")
     eq('生效', '注入后 cpuWarn = 40',
-       page.evaluate('window.FnStyleThresholds.get("cpuWarn")'), 40)
+       page.evaluate('window.FnHubThresholds.get("cpuWarn")'), 40)
     eq('生效', '注入后 tempWarn = 40',
-       page.evaluate('window.FnStyleThresholds.get("tempWarn")'), 40)
+       page.evaluate('window.FnHubThresholds.get("tempWarn")'), 40)
     eq('生效', '注入后 capWarn = 40',
-       page.evaluate('window.FnStyleThresholds.get("capWarn")'), 40)
+       page.evaluate('window.FnHubThresholds.get("capWarn")'), 40)
 
     # ----------------------------------------------------------
     section('C 概览卡等级判定跟随配置（核心价值）')
@@ -338,7 +338,7 @@ def run_tests(page):
 
     # 把门限调高 → 同样的 45% 应该回到正常态
     page.evaluate("""() => {
-      window.FnStyleThresholds.__setForTest({
+      window.FnHubThresholds.__setForTest({
         cpuWarn: 85, cpuCrit: 95,
         memWarn: 85, memCrit: 95,
         capWarn: 85, capCrit: 95,
@@ -373,7 +373,7 @@ def run_tests(page):
     snap_t['temp']['temps'] = [{"type": "cpu", "value": 65}]   # 65℃
 
     page.evaluate("""() => {
-      window.FnStyleThresholds.__setForTest({
+      window.FnHubThresholds.__setForTest({
         cpuWarn: 85, cpuCrit: 95,
         memWarn: 85, memCrit: 95,
         capWarn: 85, capCrit: 95,
@@ -398,7 +398,7 @@ def run_tests(page):
 
     # 调高到 80/90 → 65℃ 应回到正常
     page.evaluate("""() => {
-      window.FnStyleThresholds.__setForTest({
+      window.FnHubThresholds.__setForTest({
         cpuWarn: 85, cpuCrit: 95,
         memWarn: 85, memCrit: 95,
         capWarn: 85, capCrit: 95,
@@ -423,7 +423,7 @@ def run_tests(page):
     section('E 配置抽屉 UI')
     # ----------------------------------------------------------
     page.evaluate("""() => {
-      window.FnStyleThresholds.__setForTest({
+      window.FnHubThresholds.__setForTest({
         cpuWarn: 85, cpuCrit: 95,
         memWarn: 85, memCrit: 95,
         capWarn: 85, capCrit: 95,
@@ -466,9 +466,9 @@ def run_tests(page):
     }""")
     page.click('#monThresholdBody [data-thr-save]')
     page.wait_for_function(
-        'window.FnStyleThresholds.get("cpuWarn") === 42', timeout=5000)
+        'window.FnHubThresholds.get("cpuWarn") === 42', timeout=5000)
     eq('抽屉', '保存后 cpuWarn 生效值 = 42',
-       page.evaluate('window.FnStyleThresholds.get("cpuWarn")'), 42)
+       page.evaluate('window.FnHubThresholds.get("cpuWarn")'), 42)
 
     msg = page.evaluate(
         '((document.querySelector("#monThresholdBody [data-thr-msg]")||{}).textContent||"")')
@@ -477,9 +477,9 @@ def run_tests(page):
     # 恢复默认
     page.click('#monThresholdBody [data-thr-reset]')
     page.wait_for_function(
-        'window.FnStyleThresholds.get("cpuWarn") === 85', timeout=5000)
+        'window.FnHubThresholds.get("cpuWarn") === 85', timeout=5000)
     eq('抽屉', '恢复默认后 cpuWarn = 85',
-       page.evaluate('window.FnStyleThresholds.get("cpuWarn")'), 85)
+       page.evaluate('window.FnHubThresholds.get("cpuWarn")'), 85)
 
     # 关闭按钮
     page.click('#btnCloseMonThreshold')
@@ -495,8 +495,8 @@ def run_backend_tests():
     import shutil
     import tempfile
 
-    tmp = tempfile.mkdtemp(prefix='fnstyle_thr_')
-    os.environ['FNSTYLE_DATA_DIR'] = tmp
+    tmp = tempfile.mkdtemp(prefix='fnhub_thr_')
+    os.environ['FNHUB_DATA_DIR'] = tmp
     try:
         spec = importlib.util.spec_from_file_location(
             'monitor_thresholds', str(UI / 'monitor_thresholds.py'))
@@ -550,7 +550,7 @@ def run_backend_tests():
             shutil.rmtree(tmp, ignore_errors=True)
         except BaseException:
             pass
-        os.environ.pop('FNSTYLE_DATA_DIR', None)
+        os.environ.pop('FNHUB_DATA_DIR', None)
 
 
 BASE = ''

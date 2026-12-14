@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-验证「还原后自禁用」：把 deskdata/fnstyle.json 换成还原脚本写的空配置，
+验证「还原后自禁用」：把 deskdata/fnhub.json 换成还原脚本写的空配置，
 用真实浏览器加载真实的 fnstyle-runtime.js / fnstyle-login.js，确认
   · 不会注入自定义壁纸 / 样式
   · 已打开的页面最多自动刷新一次（不会死循环）
@@ -32,7 +32,7 @@ def _safe_rmtree(path, ignore_errors=True):
 
 
 ROOT = Path('/Volumes/SSD-Data/trae/FnOsApp')
-WWW = Path('/tmp/fnstyle_disabled_probe')
+WWW = Path('/tmp/fnhub_disabled_probe')
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 NEUTRAL = {"__fnstyleDisabled": True}
 
@@ -73,7 +73,7 @@ def build():
         _safe_rmtree(str(WWW))
     (WWW / 'deskdata').mkdir(parents=True, exist_ok=True)
     (WWW / 'index.html').write_text(HTML, encoding='utf-8')
-    (WWW / 'deskdata/fnstyle.json').write_text(
+    (WWW / 'deskdata/fnhub.json').write_text(
         json.dumps(NEUTRAL), encoding='utf-8')
     for name in ('fnstyle-runtime.js', 'fnstyle-login.js'):
         shutil.copy2(str(ROOT / 'app/ui/static/js' / name), str(WWW / name))
@@ -103,7 +103,7 @@ def main():
             state = page.evaluate("""() => ({
               wallpaper: !!document.getElementById('fnstyle_wallpaper'),
               bg: !!document.getElementById('fnstyle-login-bg'),
-              styles: document.querySelectorAll('style[id^="fnstyle"]').length,
+              styles: document.querySelectorAll('style[id^="fnhub"]').length,
               flag: !!window.__fnstyleDisabled,
               title: document.title
             })""")

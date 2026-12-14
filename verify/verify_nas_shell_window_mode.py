@@ -57,13 +57,13 @@ NAS_PORT = 5443
 
 # 壳 -> (容器, 端口, 外网 URL, 目标 host 后缀)
 TARGETS = [
-    ("fnstyle-dk-openlist", "openlist", 5244,
+    ("fnhub-dk-openlist", "openlist", 5244,
      "https://openlist.mynas.dpdns.org:5418", "openlist.mynas.dpdns.org"),
-    ("fnstyle-dk-lunatv-core", "lunatv-core", 3000,
+    ("fnhub-dk-lunatv-core", "lunatv-core", 3000,
      "https://tv.mynas.dpdns.org:5418", "tv.mynas.dpdns.org"),
-    ("fnstyle-dk-pansouweb", "pansouweb", 8888,
+    ("fnhub-dk-pansouweb", "pansouweb", 8888,
      "https://pansou.mynas.dpdns.org:5418", "pansou.mynas.dpdns.org"),
-    ("fnstyle-dk-trackferry", "trackferry", 18561,
+    ("fnhub-dk-trackferry", "trackferry", 18561,
      "https://music.mynas.dpdns.org:5418", "music.mynas.dpdns.org"),
 ]
 
@@ -256,7 +256,7 @@ def main():
         ok1 = ext_host in final
         ok2 = html_len > 200 and not st.get("chrome_error")
         ok3 = not marks
-        ok4 = bool(st.get("title")) and "fnstyle" not in (st.get("title") or "").lower()
+        ok4 = bool(st.get("title")) and "fnhub" not in (st.get("title") or "").lower()
         print("  [L2] 最终 URL : %s" % final)
         print("       标题     : %s" % st.get("title"))
         print("       html长度 : %s" % html_len)

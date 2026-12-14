@@ -3,7 +3,7 @@
 """v1.2.39 进程级探针：本地路由漏 return ⇒ CGI fork 风暴根因。
 
 实机事故（2026-12-12，老板报障）：
-    fnstyle 后端服务（fnstyle_server.py，pid 2361169）以 **每秒 460~660 次**
+    fnhub 后端服务（fnhub_server.py，pid 2361169）以 **每秒 460~660 次**
     的速率疯狂 fork 子进程 —— 全部是 `bash index.cgi`，
     处理的请求全是 `GET /api/cleanup/kinds`。
     4 核 J3455 被 fork/exec + bash/curl 打满 ⇒ user+sys 双高、load 20，
@@ -20,13 +20,13 @@
     ③ bash CGI 内部（index.cgi 第 2580 行）会 **curl 127.0.0.1:9910/api/cleanup/kinds**
        ⇒ 又回到 ① ⇒ **自递归 fork 链**
        ⇒ 每个 HTTP 请求 fork 出**一串** bash，而不是 1 个
-    ⇒ 叠成 460~660 次/秒 的进程风暴 + /tmp/fnstyle_cleanup.<pid> 堆积
+    ⇒ 叠成 460~660 次/秒 的进程风暴 + /tmp/fnhub_cleanup.<pid> 堆积
 
 ⚠️ 注意：这个问题**与路径前缀无关** —— 裸路径 /api/cleanup/kinds 一样会漏。
    老板建议的「剥前缀再比对」只治**另一半**（带前缀的形态），
    真正让 CPU 打满的是这个漏 return。
 
-本探针真起一个**隔离的** fnstyle_server 实例（环境变量覆盖 UI_DIR/PORT/BIND），
+本探针真起一个**隔离的** fnhub_server 实例（环境变量覆盖 UI_DIR/PORT/BIND），
 把 index.cgi 换成**会记录每次 fork 的假 CGI**，然后断言：
 
   [A] ★★ 防假绿自检：假 CGI 的**计数器能被触发**（证明探针真的能观测到 fork）
@@ -55,8 +55,8 @@ import time
 import urllib.error
 import urllib.request
 
-ROOT = os.environ.get("FNSTYLE_PROBE_ROOT", "/Volumes/SSD-Data/trae/FnOsApp")
-SERVER = os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+ROOT = os.environ.get("FNHUB_PROBE_ROOT", "/Volumes/SSD-Data/trae/FnOsApp")
+SERVER = os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 
 PASS, FAIL = [], []
 
@@ -105,7 +105,7 @@ def build_env(tmp):
     # 静态资源目录（服务启动时会检查）
     os.makedirs(os.path.join(ui, "static"), exist_ok=True)
     with open(os.path.join(ui, "index.html"), "w") as f:
-        f.write("<html><body>fnstyle</body></html>")
+        f.write("<html><body>fnhub</body></html>")
     return ui, log
 
 
@@ -211,7 +211,7 @@ def scan_missing_return():
 GUARD_PATCH_WRAPPER = r'''
 import os, sys
 import importlib.util
-spec = importlib.util.spec_from_file_location("fnsrv", os.environ["FNSTYLE_SERVER_SRC"])
+spec = importlib.util.spec_from_file_location("fnsrv", os.environ["FNHUB_SERVER_SRC"])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
@@ -255,13 +255,13 @@ def run_guardrail_service(tmp):
     gport = free_port()
     genv = dict(os.environ)
     genv.update({
-        "FNSTYLE_UI_DIR": gui,
-        "FNSTYLE_PORT": str(gport),
-        "FNSTYLE_BIND": "127.0.0.1",
-        "FNSTYLE_SERVER_LOG": os.path.join(gtmp, "server.log"),
-        "FNSTYLE_SOCKET": "",
-        "FNSTYLE_GATEWAY_PREFIX": "/app/fnstyle",
-        "FNSTYLE_SERVER_SRC": SERVER,
+        "FNHUB_UI_DIR": gui,
+        "FNHUB_PORT": str(gport),
+        "FNHUB_BIND": "127.0.0.1",
+        "FNHUB_SERVER_LOG": os.path.join(gtmp, "server.log"),
+        "FNHUB_SOCKET": "",
+        "FNHUB_GATEWAY_PREFIX": "/app/fnhub",
+        "FNHUB_SERVER_SRC": SERVER,
     })
     genv.pop("TRIM_DATA_SHARE_PATHS", None)
     gproc = subprocess.Popen([sys.executable, wrap], env=genv,
@@ -292,17 +292,17 @@ def main():
     check("★ 扫描到的 handler 数量合理（>= 20，说明扫描没失效）",
           len(dispatched) >= 20, len(dispatched))
 
-    tmp = tempfile.mkdtemp(prefix="fnstyle_route_")
+    tmp = tempfile.mkdtemp(prefix="fnhub_route_")
     ui, log = build_env(tmp)
     port = free_port()
     env = dict(os.environ)
     env.update({
-        "FNSTYLE_UI_DIR": ui,
-        "FNSTYLE_PORT": str(port),
-        "FNSTYLE_BIND": "127.0.0.1",
-        "FNSTYLE_SERVER_LOG": os.path.join(tmp, "server.log"),
-        "FNSTYLE_SOCKET": "",          # 不起 unix socket（免得占用真实路径）
-        "FNSTYLE_GATEWAY_PREFIX": "/app/fnstyle",
+        "FNHUB_UI_DIR": ui,
+        "FNHUB_PORT": str(port),
+        "FNHUB_BIND": "127.0.0.1",
+        "FNHUB_SERVER_LOG": os.path.join(tmp, "server.log"),
+        "FNHUB_SOCKET": "",          # 不起 unix socket（免得占用真实路径）
+        "FNHUB_GATEWAY_PREFIX": "/app/fnhub",
     })
     # 避免污染真实环境变量
     for k in ("TRIM_DATA_SHARE_PATHS",):
@@ -354,7 +354,7 @@ def main():
 
         # ================================================================
         section("[C] ★★★ 带 CGI 前缀 ⇒ 零 fork（路径归一化修复）")
-        pre = "/cgi/ThirdParty/fnstyle/index.cgi"
+        pre = "/cgi/ThirdParty/fnhub/index.cgi"
         c_before = len(cgi_lines(log))
         t0 = time.time()
         code, body = http_get(port, pre + "/api/cleanup/kinds")
@@ -373,7 +373,7 @@ def main():
         # ================================================================
         section("[D] ★ 带网关前缀 ⇒ 零 fork")
         c_before = len(cgi_lines(log))
-        code, body = http_get(port, "/app/fnstyle/api/cleanup/kinds")
+        code, body = http_get(port, "/app/fnhub/api/cleanup/kinds")
         c_after = len(cgi_lines(log))
         print("    网关前缀 → HTTP %s, fork %d → %d" % (code, c_before, c_after))
         check("★ 带网关前缀**零 fork**", c_after == c_before,
@@ -385,7 +385,7 @@ def main():
         section("[E] ★ 尾斜杠 / 前缀套前缀 ⇒ 零 fork")
         for label, path in (
             ("尾斜杠", "/api/cleanup/kinds/"),
-            ("套前缀", pre + "/app/fnstyle/api/cleanup/kinds"),
+            ("套前缀", pre + "/app/fnhub/api/cleanup/kinds"),
         ):
             c_before = len(cgi_lines(log))
             code, body = http_get(port, path)
@@ -495,9 +495,9 @@ def main():
         mod = importlib.util.module_from_spec(spec)
         # ★ 服务模块 import 时会做环境读取，这里用探针的 env 覆盖
         os.environ.update({
-            "FNSTYLE_UI_DIR": ui, "FNSTYLE_PORT": str(port),
-            "FNSTYLE_BIND": "127.0.0.1",
-            "FNSTYLE_SERVER_LOG": os.path.join(tmp, "server2.log"),
+            "FNHUB_UI_DIR": ui, "FNHUB_PORT": str(port),
+            "FNHUB_BIND": "127.0.0.1",
+            "FNHUB_SERVER_LOG": os.path.join(tmp, "server2.log"),
         })
         try:
             spec.loader.exec_module(mod)
@@ -512,12 +512,12 @@ def main():
             cases = [
                 ("/api/cleanup/kinds", "/api/cleanup/kinds"),
                 ("/api/cleanup/kinds/", "/api/cleanup/kinds"),
-                ("/cgi/ThirdParty/fnstyle/index.cgi/api/cleanup/kinds",
+                ("/cgi/ThirdParty/fnhub/index.cgi/api/cleanup/kinds",
                  "/api/cleanup/kinds"),
-                ("/cgi/ThirdParty/fnstyle/index.cgi/api/cleanup/kinds/",
+                ("/cgi/ThirdParty/fnhub/index.cgi/api/cleanup/kinds/",
                  "/api/cleanup/kinds"),
-                ("/app/fnstyle/api/cleanup/kinds", "/api/cleanup/kinds"),
-                ("/cgi/ThirdParty/fnstyle/index.cgi/app/fnstyle/api/cleanup/kinds",
+                ("/app/fnhub/api/cleanup/kinds", "/api/cleanup/kinds"),
+                ("/cgi/ThirdParty/fnhub/index.cgi/app/fnhub/api/cleanup/kinds",
                  "/api/cleanup/kinds"),
                 ("/api/cleanup/kinds?x=1", "/api/cleanup/kinds"),
                 ("/", "/"),

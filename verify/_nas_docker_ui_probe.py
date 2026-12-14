@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """v1.2.30 实机 UI 验证：Docker 应用列表加载（借容器通道打 NAS 本机 9910）。
 
-⚠️ 为什么必须借容器：fnstyle 服务监听 NAS 本机 **9910**（零鉴权，鉴权在
+⚠️ 为什么必须借容器：fnhub 服务监听 NAS 本机 **9910**（零鉴权，鉴权在
    fnOS 网关层），**外部访问不到** ⇒ 只能从 NAS 内网侧发起请求。
    ⇒ 用 `postgres:15` 容器挂 /vol1，起一个脚本，用 /dev/tcp 连 172.17.0.1:9910。
 
@@ -161,16 +161,16 @@ def main():
     print("\n--- ② 落地文件含 v1.2.30 改动标记 ---")
     script = (
         '#!/bin/bash\n'
-        'APP=/hostusr/local/apps/@appcenter/fnstyle/ui\n'
+        'APP=/hostusr/local/apps/@appcenter/fnhub/ui\n'
         'OUT=/hostvol/1000/fnst_probe_out.txt\n'
         '{\n'
         'echo "=== docker_desktop.py ==="\n'
         'grep -c "_inspect_many" $APP/docker_desktop.py 2>/dev/null\n'
         'grep -c "分级降级" $APP/docker_desktop.py 2>/dev/null\n'
         'grep -c "want = set" $APP/docker_desktop.py 2>/dev/null\n'
-        'echo "=== fnstyle_server.py ==="\n'
-        'grep -c "DOCKER_APPS_CACHE_TTL" $APP/fnstyle_server.py 2>/dev/null\n'
-        'grep -c "_docker_apps_cache_clear" $APP/fnstyle_server.py 2>/dev/null\n'
+        'echo "=== fnhub_server.py ==="\n'
+        'grep -c "DOCKER_APPS_CACHE_TTL" $APP/fnhub_server.py 2>/dev/null\n'
+        'grep -c "_docker_apps_cache_clear" $APP/fnhub_server.py 2>/dev/null\n'
         'echo "=== docker-desktop.js ==="\n'
         'grep -c "LOAD_RETRY_MAX" $APP/static/js/docker-desktop.js 2>/dev/null\n'
         'grep -c "startLoadTicker" $APP/static/js/docker-desktop.js 2>/dev/null\n'
@@ -194,9 +194,9 @@ def main():
           len(nums) >= 3 and nums[1] >= 1, nums[:3])
     check("②3 docker_desktop.py 含名字白名单校验",
           len(nums) >= 3 and nums[2] >= 1, nums[:3])
-    check("②4 fnstyle_server.py 含 TTL 缓存",
+    check("②4 fnhub_server.py 含 TTL 缓存",
           len(nums) >= 5 and nums[3] >= 1, nums[:5])
-    check("②5 fnstyle_server.py 含清缓存调用",
+    check("②5 fnhub_server.py 含清缓存调用",
           len(nums) >= 5 and nums[4] >= 3, nums[:5])
     check("②6 docker-desktop.js 含 LOAD_RETRY_MAX",
           len(nums) >= 6 and nums[5] >= 1, nums[:6])

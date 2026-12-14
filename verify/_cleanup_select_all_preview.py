@@ -24,7 +24,7 @@
 import json, os, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DST = sys.argv[1] if len(sys.argv) > 1 else "/tmp/fnstyle_cl_selall"
+DST = sys.argv[1] if len(sys.argv) > 1 else "/tmp/fnhub_cl_selall"
 os.makedirs(DST, exist_ok=True)
 
 # ---- 真实产品文件（不是副本）----
@@ -116,7 +116,7 @@ window.fetch = function (url, opt) {
 
 HTML = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<title>FnStyle · 系统清理（选择语义验证预览）</title>
+<title>FnHub · 系统清理（选择语义验证预览）</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -157,7 +157,7 @@ __MOCK__
 <script>
 window.addEventListener('load', function () {
   setTimeout(function () {
-    try { window.FnStyleCleanup.scan(); } catch (e) { console.error(e); }
+    try { window.FnHubCleanup.scan(); } catch (e) { console.error(e); }
   }, 80);
 });
 </script>

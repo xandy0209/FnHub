@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""FnStyle 存储监控后端单元测试（不依赖真实硬件，全部用桩函数模拟）"""
+"""FnHub 存储监控后端单元测试（不依赖真实硬件，全部用桩函数模拟）"""
 import json
 import os
 import sys

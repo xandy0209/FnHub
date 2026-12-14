@@ -7,7 +7,7 @@
     ⇒ 全量回归（122 探针 × 2 遍基线对比 ≈ 28 分钟）对**小改动**是巨大浪费。
     ⇒ 本轮定案：**按风险分级**。
 
-★ 本次改动的风险面（app/ui/fnstyle_server.py，**仅路由层**）：
+★ 本次改动的风险面（app/ui/fnhub_server.py，**仅路由层**）：
     · `_normalize_api_path`（新增）
     · `_maybe_api_local` 改用归一路径
     · `_handle_cleanup_kinds` 补 return True
@@ -75,11 +75,15 @@ L1 = [
     #   （GitHub Release API 顶层 url 字段污染 ⇒ 下载到 6435 字节 JSON
     #    ⇒ 校验失败 ⇒ 界面反复回到「发现新版本」横幅）
     "probe_update_url_source",
+    # v1.2.53 新增：改名改造（fnstyle → fnhub）
+    #   （包名/share 名/网关前缀全改 ⇒ 数据成孤儿；且「已存在于用户环境的
+    #    旧标识」必须保留 + 双读双认，否则旧壳打不开、旧数据失联）
+    "probe_rename_fnhub",
 ]
 
 L2 = [
     "probe_docker_desktop_api",
-    "probe_fnstyle_cpu_refresh",
+    "probe_fnhub_cpu_refresh",
     "probe_monitor_audit",
     "probe_monitor_deep",
     "probe_restart_recover",

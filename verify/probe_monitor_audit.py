@@ -67,7 +67,7 @@ _SKELETON = r"""(function(){
 # ---------------------------------------------------------------- 抽屉内容
 def drawer_probe(c, kind):
     """打开某个抽屉，返回内容摘要。"""
-    c.js("window.FnStyleCompute.open('%s', window.FnStyleMonitor.lastData());'ok'" % kind)
+    c.js("window.FnHubCompute.open('%s', window.FnHubMonitor.lastData());'ok'" % kind)
     c.pump(4.5)
     return json.loads(c.js(r"""(function(){
       var body = document.getElementById('monComputeBody');
@@ -251,7 +251,7 @@ def main():
     print("\n--- G. 趋势图实时更新（每个抽屉逐项） ---")
     for kind, label in (("cpu", "处理器"), ("mem", "内存"),
                         ("temp", "温度"), ("power", "能耗")):
-        c.js("window.FnStyleCompute.open('%s', window.FnStyleMonitor.lastData());'ok'" % kind)
+        c.js("window.FnHubCompute.open('%s', window.FnHubMonitor.lastData());'ok'" % kind)
         c.pump(5)
         s1 = chart_snapshot(c, kind)
         ck.check("%s抽屉有图可测" % label, s1.get("charts") and
@@ -389,11 +389,11 @@ def main():
 
     # 反复开关抽屉
     for i in range(3):
-        c.js("window.FnStyleCompute.open('mem', window.FnStyleMonitor.lastData());'ok'")
+        c.js("window.FnHubCompute.open('mem', window.FnHubMonitor.lastData());'ok'")
         c.pump(1.2)
-        c.js("window.FnStyleCompute.close();'ok'")
+        c.js("window.FnHubCompute.close();'ok'")
         c.pump(0.8)
-    c.js("window.FnStyleCompute.open('mem', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('mem', window.FnHubMonitor.lastData());'ok'")
     c.pump(4)
     m2 = chart_snapshot(c, "mem")
     ck.check("反复开关 3 次后内存抽屉图仍能渲染",

@@ -17,7 +17,7 @@
 set -u
 
 ROOT="/Volumes/SSD-Data/trae/FnOsApp"
-PORT="${FNSTYLE_PORT:-19931}"
+PORT="${FNHUB_PORT:-19931}"
 JS="$ROOT/app/ui/static/js/app.js"
 CGI="$ROOT/app/ui/index.cgi"
 
@@ -35,7 +35,7 @@ restore() {
 trap restore EXIT
 
 run_probe() {
-  ( cd "$ROOT" && FNSTYLE_PORT="$PORT" python3 verify/probe_media_defaults.py 2>&1 )
+  ( cd "$ROOT" && FNHUB_PORT="$PORT" python3 verify/probe_media_defaults.py 2>&1 )
 }
 
 FAILED=0

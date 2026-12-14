@@ -112,14 +112,14 @@ def main():
     tmp = tempfile.mkdtemp(prefix="_probe_lan_inject_")
     # ① 内网承载页：LAN_HOSTS 含 127.0.0.1 ⇒ 走 location.replace 顶层跳转
     with open(os.path.join(tmp, "shell_lan.html"), "w", encoding="utf-8") as f:
-        f.write(real_shell_html("fnstyle-dk-openlist", "OpenList", 5244, ["127.0.0.1"]))
+        f.write(real_shell_html("fnhub-dk-openlist", "OpenList", 5244, ["127.0.0.1"]))
     # ② 外网承载页：EXT 有值 ⇒ 不跳转，走 iframe 内嵌
     with open(os.path.join(tmp, "shell_ext.html"), "w", encoding="utf-8") as f:
-        f.write(real_shell_html("fnstyle-dk-openlist", "OpenList", 5244, ["10.0.0.1"],
+        f.write(real_shell_html("fnhub-dk-openlist", "OpenList", 5244, ["10.0.0.1"],
                                 ext_url="https://example.com/app/"))
     # ③ 第二个壳
     with open(os.path.join(tmp, "shell2.html"), "w", encoding="utf-8") as f:
-        f.write(real_shell_html("fnstyle-dk-lunatv-core", "LunaTV", 5245, ["10.0.0.1"],
+        f.write(real_shell_html("fnhub-dk-lunatv-core", "LunaTV", 5245, ["10.0.0.1"],
                                 ext_url="https://example.com/luna/"))
     # ④ 迷你桌面
     with open(os.path.join(tmp, "desk.html"), "w", encoding="utf-8") as f:
@@ -161,9 +161,9 @@ def main():
                           ? fr.contentDocument.body.innerHTML.length : -1;
               } catch (e) { furl = 'ERR:' + e.message; }
               return {
-                acts: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
-                anyActs: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist],'
-                           + '[data-shell-actions-fnstyle-dk-lunatv-core]').length,
+                acts: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
+                anyActs: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist],'
+                           + '[data-shell-actions-fnhub-dk-lunatv-core]').length,
                 frameUrl: furl, readyState: ready, bodyLen: bodyLen,
               };
             }""")
@@ -188,7 +188,7 @@ def main():
                 pg.wait_for_timeout(1500)
                 n = pg.evaluate("""() => {
                   const w = document.getElementById('winA');
-                  return w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length;
+                  return w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length;
                 }""")
                 samples.append(n)
                 pg.close()
@@ -213,7 +213,7 @@ def main():
               let furl = '';
               try { furl = fr.contentWindow.location.href; } catch (e) {}
               return {
-                acts: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
+                acts: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
                 frameUrl: furl,
                 extInner: !!(fr.contentDocument && fr.contentDocument.getElementById('fw')),
               };
@@ -231,8 +231,8 @@ def main():
             page2.evaluate("""() => {
               const zone = document.querySelector('#winA .trim-ui__app-layout--header .ctrl');
               const old = document.createElement('div');
-              old.id = '__shell_actions__fnstyle-dk-openlist';
-              old.setAttribute('data-shell-actions-fnstyle-dk-openlist', '1');
+              old.id = '__shell_actions__fnhub-dk-openlist';
+              old.setAttribute('data-shell-actions-fnhub-dk-openlist', '1');
               old.setAttribute('data-shell-realm', 'rOLDREALM');
               old.innerHTML = '<div class="stale">旧按钮</div>';
               zone.insertBefore(old, zone.firstChild);
@@ -243,7 +243,7 @@ def main():
             page2.wait_for_timeout(2000)
             r3 = page2.evaluate("""() => {
               const w = document.getElementById('winA');
-              const all = w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]');
+              const all = w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]');
               return {
                 count: all.length,
                 staleLeft: w.querySelectorAll('.stale').length,
@@ -261,7 +261,7 @@ def main():
             opened = {"v": False}
             page2.on("popup", lambda p: opened.__setitem__("v", True))
             diag = page2.evaluate("""() => {
-              const wrap = document.querySelector('#winA [data-shell-actions-fnstyle-dk-openlist]');
+              const wrap = document.querySelector('#winA [data-shell-actions-fnhub-dk-openlist]');
               if (!wrap) return {wrap: null};
               return {
                 delegated: document.documentElement.getAttribute('data-shell-delegated'),
@@ -271,12 +271,12 @@ def main():
                   role: b.getAttribute('role'),
                   ns: b.getAttribute('data-shell-ns'),
                 })),
-                port: document.documentElement.getAttribute('__shellact_fnstyle-dk-openlist-port'),
-                ext: document.documentElement.getAttribute('__shellact_fnstyle-dk-openlist-ext'),
+                port: document.documentElement.getAttribute('__shellact_fnhub-dk-openlist-port'),
+                ext: document.documentElement.getAttribute('__shellact_fnhub-dk-openlist-ext'),
               };
             }""")
             print("   诊断:", diag)
-            btn = page2.locator('#winA [data-shell-actions-fnstyle-dk-openlist] '
+            btn = page2.locator('#winA [data-shell-actions-fnhub-dk-openlist] '
                                 '[data-shell-action="pop"]')
             if btn.count() > 0:
                 try:
@@ -301,8 +301,8 @@ def main():
               for (const win of ['winA','winB']) {
                 const w = document.getElementById(win);
                 out[win] = {
-                  ol: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
-                  luna: w.querySelectorAll('[data-shell-actions-fnstyle-dk-lunatv-core]').length,
+                  ol: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
+                  luna: w.querySelectorAll('[data-shell-actions-fnhub-dk-lunatv-core]').length,
                 };
               }
               return out;

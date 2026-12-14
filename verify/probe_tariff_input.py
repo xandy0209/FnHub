@@ -91,7 +91,7 @@ def main():
     c.pump(2)
     c.js("var b=document.querySelector('[data-tab=monitor]');if(b)b.click();'ok'")
     c.pump(4)
-    c.js("window.FnStyleCompute.open('power', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('power', window.FnHubMonitor.lastData());'ok'")
     c.pump(5)
 
     tb = "document.querySelector('#monComputeBody [data-tariff-box]')"
@@ -176,9 +176,9 @@ def main():
     })()""" % tb)
     c.pump(1.5)
     shot = c.send("Page.captureScreenshot", {"format": "png"})
-    with open("/tmp/fnstyle_v1163_tariff.png", "wb") as f:
+    with open("/tmp/fnhub_v1163_tariff.png", "wb") as f:
         f.write(base64.b64decode(shot["data"]))
-    print("\nscreenshot -> /tmp/fnstyle_v1163_tariff.png")
+    print("\nscreenshot -> /tmp/fnhub_v1163_tariff.png")
 
     print("\n--- 错误检查 ---")
     errs = 0

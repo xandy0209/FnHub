@@ -35,11 +35,11 @@ def check(name, cond, extra=""):
 
 
 def main():
-    os.environ["FNSTYLE_PORT"] = "19913"
-    os.environ["FNSTYLE_UI_DIR"] = UI
-    os.environ["FNSTYLE_BIND"] = "127.0.0.1"
-    os.environ["FNSTYLE_SERVER_LOG"] = "/tmp/ddtest_reg.log"
-    import fnstyle_server as fs
+    os.environ["FNHUB_PORT"] = "19913"
+    os.environ["FNHUB_UI_DIR"] = UI
+    os.environ["FNHUB_BIND"] = "127.0.0.1"
+    os.environ["FNHUB_SERVER_LOG"] = "/tmp/ddtest_reg.log"
+    import fnhub_server as fs
     srv = fs.Server(("127.0.0.1", 19913), fs.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     time.sleep(1.2)

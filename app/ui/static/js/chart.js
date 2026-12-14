@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 趋势图组件（LineChart）
+   FnHub —— 趋势图组件（LineChart）
    --------------------------------------------------------------------------
    移植自「飞牛监控 fnmonitor」（MIT License）的 LineChart 类，
    用于处理器详情抽屉的「CPU 使用率」「系统负载（1 分钟）」两张趋势图。
@@ -657,7 +657,7 @@
     return el;
   }
 
-  window.FnStyleChart = {
+  window.FnHubChart = {
     LineChart: LineChart,
     makeRangeSeg: makeRangeSeg,
     RANGES: RANGES,

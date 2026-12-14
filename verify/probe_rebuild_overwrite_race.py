@@ -69,15 +69,15 @@ import zipfile
 from pathlib import Path
 
 SRC = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_race_probe')
-UI = S / 'var/apps/fnstyle/target/ui'
+S = Path('/tmp/fnhub_race_probe')
+UI = S / 'var/apps/fnhub/target/ui'
 WWW = S / 'www'
 RESTORE = S / '.restore'
 TOW = RESTORE / 'tow'
 ZIP = RESTORE / 'www.zip'
-SHARE = S / 'appshare/fnstyle/deskdata'
+SHARE = S / 'appshare/fnhub/deskdata'
 BIN = S / 'bin'
-GUARD = RESTORE / 'fnstyle-guard'
+GUARD = RESTORE / 'fnhub-guard'
 
 SEED_IMAGES = ('loginBackground.png', 'loginLogo.png', 'deviceLogo.png',
                'webFavicon.png', 'desktopWallpaper.jpg')
@@ -87,7 +87,7 @@ NOOP_JS = (b'/*! __FNSTYLE_RESTORED_NOOP__ */\n'
            b'(function(){try{["fnstyle_wallpaper","fnstyle-login-bg"].forEach('
            b'function(i){var e=document.getElementById(i);if(e)e.remove()});'
            b'Array.prototype.forEach.call(document.querySelectorAll('
-           b'\'style[id^="fnstyle"]\'),function(e){e.remove()})}catch(e){}})();\n')
+           b'\'style[id^="fnhub"]\'),function(e){e.remove()})}catch(e){}})();\n')
 
 CHECKS = []
 
@@ -114,24 +114,24 @@ def build(mutate=None):
     if S.exists():
         _safe_rmtree(S)
     for d in (UI.parent, WWW / 'assets', RESTORE, TOW, GUARD,
-              SHARE / 'fnstyle', SHARE / 'upload', SHARE / 'lib',
+              SHARE / 'fnhub', SHARE / 'upload', SHARE / 'lib',
               S / 'appshare/fndesk/deskdata', BIN):
         d.mkdir(parents=True, exist_ok=True)
 
     shutil.copytree(SRC / 'app/ui', UI, dirs_exist_ok=True)
 
     repl = [
-        ('/var/apps/fnstyle/target', str(S / 'var/apps/fnstyle/target')),
-        ('/vol1/@appshare/fnstyle/deskdata', str(SHARE)),
+        ('/var/apps/fnhub/target', str(S / 'var/apps/fnhub/target')),
+        ('/vol1/@appshare/fnhub/deskdata', str(SHARE)),
         ('/vol1/@appshare/fndesk/deskdata', str(S / 'appshare/fndesk/deskdata')),
         ('/usr/trim/share/.restore', str(RESTORE)),
         ('/usr/trim/www', str(WWW)),
         ('APP_ROOT="/var/apps/${APP_NAME}/target"',
-         'APP_ROOT="%s/var/apps/fnstyle/target"' % S),
+         'APP_ROOT="%s/var/apps/fnhub/target"' % S),
         # ⚠️ resolve_share_root() 的兜底路径也必须改，
-        #    否则 SHARE_ROOT 会落到真实的 /vol1/@appshare/fnstyle
+        #    否则 SHARE_ROOT 会落到真实的 /vol1/@appshare/fnhub
         #    ⇒ DATA_DIR/debug.log 写到沙箱外 ⇒ 探针看不到复查日志。
-        ('/vol1/@appshare/${APP_NAME}', str(S / 'appshare/fnstyle')),
+        ('/vol1/@appshare/${APP_NAME}', str(S / 'appshare/fnhub')),
     ]
     for p in UI.rglob('*'):
         if not p.is_file():
@@ -146,7 +146,7 @@ def build(mutate=None):
         for a, b in repl:
             t = t.replace(a, b)
         t = t.replace('if ! is_root; then',
-                      'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                      'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
         if mutate:
             t = mutate(t)
         if t != orig:
@@ -157,7 +157,7 @@ def build(mutate=None):
         'printf "  %s\\n" "$f"; done\n')
     (BIN / 'md5sum').chmod(0o755)
 
-    # 原生 index.html（无 fnstyle 标签）
+    # 原生 index.html（无 fnhub 标签）
     (WWW / 'index.html').write_text(
         '<!DOCTYPE html><html><head><meta charset="utf-8">'
         '<title>飞牛 fnOS</title>'
@@ -184,9 +184,9 @@ def build(mutate=None):
         z.writestr('fnstyle-login.js', NOOP_JS)
     shutil.copytree(WWW, TOW, dirs_exist_ok=True)
 
-    shutil.copyfile(SRC / 'app/seed/fnstyle.json', SHARE / 'fnstyle.json')
+    shutil.copyfile(SRC / 'app/seed/fnhub.json', SHARE / 'fnhub.json')
     for n in SEED_IMAGES:
-        shutil.copyfile(SRC / 'app/seed/fnstyle' / n, SHARE / 'fnstyle' / n)
+        shutil.copyfile(SRC / 'app/seed/fnhub' / n, SHARE / 'fnhub' / n)
 
 
 # ============================================================
@@ -361,17 +361,17 @@ def run_apply():
     env = dict(os.environ)
     env['PATH'] = '%s:%s' % (BIN, env.get('PATH', ''))
     env.update({
-        'FNSTYLE_INTERNAL': '1',
-        'FNSTYLE_APPLY_INTERNAL': '1',
-        'FNSTYLE_SANDBOX': '1',
+        'FNHUB_INTERNAL': '1',
+        'FNHUB_APPLY_INTERNAL': '1',
+        'FNHUB_SANDBOX': '1',
         'REQUEST_URI': '/api/apply',
         'PATH_INFO': '/api/apply',
         'REQUEST_METHOD': 'POST',
         'QUERY_STRING': '',
         'CONTENT_LENGTH': '0',
-        'FNSTYLE_DATA_DIR': str(SHARE),
-        'FNSTYLE_UI_DIR': str(UI),
-        'TRIM_DATA_SHARE_PATHS': str(S / 'appshare/fnstyle'),
+        'FNHUB_DATA_DIR': str(SHARE),
+        'FNHUB_UI_DIR': str(UI),
+        'TRIM_DATA_SHARE_PATHS': str(S / 'appshare/fnhub'),
         'SCRIPT_NAME': '/index.cgi',
     })
     r = subprocess.run(['bash', str(UI / 'index.cgi')],
@@ -426,7 +426,7 @@ def group_r(mutate=None):
               (not rt_ok) or (not lg_ok) or (not idx_ok),
               "rt=%s lg=%s idx=%s" % (rt_ok, lg_ok, idx_ok))
         # 缺陷存在时**仍报成功** ⇒ 假绿
-        res = [l for l in out.splitlines() if 'FNSTYLE_APPLY_RESULT' in l]
+        res = [l for l in out.splitlines() if 'FNHUB_APPLY_RESULT' in l]
         res = res[-1] if res else ''
         check("%s3 变异：仍报「失败 0」（假绿）" % prefix,
               '失败 0' in res, res)
@@ -457,12 +457,14 @@ def group_r(mutate=None):
           rt_sz > 1000, "www=%s 字节" % rt_sz)
 
     html = idx.read_text(encoding='utf-8') if idx.is_file() else ''
+    # ★ v1.2.53：注入脚本名刻意保持旧名（已存在于老板系统里，且原生 index.html
+    #   仍在引用它；包内源名与注入名必须一致）⇒ 断言与实现同源。
     has_fp = re.search(r'src="\./fnstyle-runtime\.js\?v=[0-9a-f]+"', html)
     check("%s5 index.html 保留带指纹的 runtime 标签" % prefix, bool(has_fp),
-          re.findall(r'src="\./fnstyle[^"]*"', html))
+          re.findall(r'src="\./fnhub[^"]*"', html))
 
     # 不一致必须报失败（不再假绿）
-    result_lines = [l for l in out.splitlines() if 'FNSTYLE_APPLY_RESULT' in l]
+    result_lines = [l for l in out.splitlines() if 'FNHUB_APPLY_RESULT' in l]
     res = result_lines[-1] if result_lines else ''
     m = re.search(r'失败\s*(\d+)', res)
     check("%s6 下发结果里「失败」计数为 0（一致 ⇒ 不算失败）" % prefix,

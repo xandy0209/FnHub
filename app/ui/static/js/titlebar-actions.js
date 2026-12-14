@@ -14,9 +14,9 @@
  * ★ v1.1.104 变更：按钮从「纯图标」改为「图标 + 文字」（与私人手册一致）。
  *
  * 🔴🔴 三级定位，绝不兜底到「全文档第一个 header」
- *    —— fnOS 桌面多窗口并存时，那正是按钮跑到别的窗口的元凶（fnstyle 踩过）：
+ *    —— fnOS 桌面多窗口并存时，那正是按钮跑到别的窗口的元凶（fnhub 踩过）：
  *      ① window.frameElement 父链找包含本 iframe 的窗口容器；
- *      ② 按标题文本「FnStyle」匹配；
+ *      ② 按标题文本「FnHub」匹配；
  *      ③ 都不行 ⇒ 宁可不注入。
  *
  * ⚠️ 本页与 fnOS 桌面**同源** ⇒ 可操作 window.top.document。
@@ -25,11 +25,11 @@
 (function () {
   'use strict';
 
-  /* 窗口标题栏的显示名（= appcenter.app.name = manifest display_name = "FnStyle"） */
-  var MY_TITLE = 'FnStyle';
+  /* 窗口标题栏的显示名（= appcenter.app.name = manifest display_name = "FnHub"） */
+  var MY_TITLE = 'FnHub';
   /* 注入容器的 id + 标记属性（两者都要，用来清历史残留） */
-  var INJECT_ID = '__fnstyle_titlebar_actions__';
-  var MARK_ATTR = 'data-fnstyle-actions';
+  var INJECT_ID = '__fnhub_titlebar_actions__';
+  var MARK_ATTR = 'data-fnhub-actions';
   /* realm 令牌：本次脚本执行的身份。
      🔴🔴 必须有（2026-11-30 探针实测出来的真 bug）：
         iframe 一旦 reload，**旧文档的 realm 被销毁**，但它在**顶层文档**里
@@ -39,12 +39,12 @@
         ⇒ 用 realm 令牌区分「我建的」与「上个 realm 建的」，后者一律重建。 */
   var REALM_TOKEN = 'r' + Date.now().toString(36) +
                     Math.random().toString(36).slice(2, 8);
-  var REALM_ATTR = 'data-fnstyle-realm';
+  var REALM_ATTR = 'data-fnhub-realm';
 
   /* 独立打开时的短地址（fnOS 网关路由，与私人手册同款）
      ★ 必须用短地址而不是 location.pathname —— 窗口内 iframe 的 pathname
-       是 /cgi/ThirdParty/fnstyle/index.cgi/，直接在新标签页打开会落到 CGI 路由。 */
-  var APP_URL = '/app/fnstyle/';
+       是 /cgi/ThirdParty/fnhub/index.cgi/，直接在新标签页打开会落到 CGI 路由。 */
+  var APP_URL = '/app/fnhub/';
 
   /* ---------------------------------------------------------------- 定位 */
 
@@ -119,7 +119,7 @@
    *
    * ★ v1.1.107 变更：**图标从 15px SVG 改回 13px Unicode 字符**。
    *   之前 v1.1.104 以为「SVG 形状更规整」而自创了一套，
-   *   实测老板并排看两窗口时发现 FnStyle 的图标明显比私人手册大
+   *   实测老板并排看两窗口时发现 FnHub 的图标明显比私人手册大
    *   （15px 描边 SVG vs 13px 字符）⇒ 观感不一致。
    *   ⇒ 本实现改为与 PrivateBook v1.3.0 **逐字节同款**的字符图标，
    *     连内联样式的属性顺序与写法都照抄，避免再出现「差一点点」。 */
@@ -143,7 +143,7 @@
   /* 悬停样式（一次性注入到顶层文档）。
      fnOS 原生控制按钮悬停会有底色反馈，我们的两枚按钮也补上，
      否则视觉上像是「贴上去的」。 */
-  var STYLE_ID = '__fnstyle_titlebar_style__';
+  var STYLE_ID = '__fnhub_titlebar_style__';
   function ensureStyle(d) {
     if (d.getElementById(STYLE_ID)) return;
     var st = d.createElement('style');

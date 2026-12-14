@@ -111,9 +111,9 @@ def main():
     #    （用 5244 会跳到不存在的端口 ⇒ 加载失败 ⇒ 观察不到重载）
     # 先占位，服务起来后再重写
     with open(os.path.join(tmp, "shell_lan.html"), "w", encoding="utf-8") as f:
-        f.write(real_shell_html("fnstyle-dk-openlist", "OpenList", 5244, ["127.0.0.1"]))
+        f.write(real_shell_html("fnhub-dk-openlist", "OpenList", 5244, ["127.0.0.1"]))
     with open(os.path.join(tmp, "shell_ext.html"), "w", encoding="utf-8") as f:
-        f.write(real_shell_html("fnstyle-dk-openlist", "OpenList", 5244, ["10.0.0.1"],
+        f.write(real_shell_html("fnhub-dk-openlist", "OpenList", 5244, ["10.0.0.1"],
                                 ext_url="__EXT_BASE__/payload.html"))
     with open(os.path.join(tmp, "desk.html"), "w", encoding="utf-8") as f:
         f.write(DESK_HTML)
@@ -135,7 +135,7 @@ def main():
 
     # ★ 重写内网壳：端口指向本地服务 ⇒ 跳转后落在 payload.html
     with open(os.path.join(tmp, "shell_lan.html"), "w", encoding="utf-8") as f:
-        f.write(real_shell_html("fnstyle-dk-openlist", "OpenList", port, ["127.0.0.1"]))
+        f.write(real_shell_html("fnhub-dk-openlist", "OpenList", port, ["127.0.0.1"]))
 
     # 外网壳里的 EXT 要指向本服务（保证同源可观察）
     ext_shell = os.path.join(tmp, "shell_ext.html")

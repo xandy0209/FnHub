@@ -70,7 +70,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     {"name": "openlist", "state": "running", "image": "x",
                      "ports": [{"public": 5244, "private": 5244,
                                 "type": "tcp"}],
-                     "pkgName": "fnstyle-dk-openlist", "published": False,
+                     "pkgName": "fnhub-dk-openlist", "published": False,
                      "suggestPort": 5244, "externalUrl": ""}],
                     "hidden": []}).encode()
             else:

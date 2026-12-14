@@ -11,14 +11,14 @@ from playwright.sync_api import sync_playwright
 #   服务进程 read_bytes() 抛 _BrokerProtocolError ⇒ 静态资源全 404。
 #   ⇒ 用 .workbuddy/tools/run_with_preview.py 在同一授权窗口内起服务+跑本探针。
 #   8766 是老板 idphoto 项目的端口，**不要占用**。
-B = os.environ.get("FNSTYLE_PREVIEW_URL", "http://127.0.0.1:8765/")
+B = os.environ.get("FNHUB_PREVIEW_URL", "http://127.0.0.1:8765/")
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 EXPECT = {
-    'loginBackground': '/deskdata/fnstyle/loginBackground.png',
-    'loginLogo': '/deskdata/fnstyle/loginLogo.png',
-    'deviceLogo': '/deskdata/fnstyle/deviceLogo.png',
-    'webFavicon': '/deskdata/fnstyle/webFavicon.png',
-    'desktopWallpaper': '/deskdata/fnstyle/desktopWallpaper.jpg',
+    'loginBackground': '/deskdata/fnhub/loginBackground.png',
+    'loginLogo': '/deskdata/fnhub/loginLogo.png',
+    'deviceLogo': '/deskdata/fnhub/deviceLogo.png',
+    'webFavicon': '/deskdata/fnhub/webFavicon.png',
+    'desktopWallpaper': '/deskdata/fnhub/desktopWallpaper.jpg',
 }
 FAKE = 'https://fndesk.imcq.top/images/theme/原神_t2.jpeg'
 

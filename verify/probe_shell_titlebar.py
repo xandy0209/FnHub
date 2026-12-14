@@ -4,8 +4,8 @@
 
 老板反馈原文：
     「第一次打开如图…关闭软件再打开后如图…请核实修正」
-    图1：OpenList 窗口标题栏**有**「刷新 / 新标签页」，FnStyle 窗口**空**
-    图2：反过来 —— FnStyle 窗口**有**按钮，OpenList 窗口**空**
+    图1：OpenList 窗口标题栏**有**「刷新 / 新标签页」，FnHub 窗口**空**
+    图2：反过来 —— FnHub 窗口**有**按钮，OpenList 窗口**空**
 
 根因：老实现用 `window.top.document.querySelector('.trim-ui__app-layout--header')`
       取的是**整个文档里第一个** header。fnOS 桌面多窗口并存时，
@@ -77,7 +77,7 @@ FNOS_DESK_HTML = """<!doctype html>
 
 <div id="winB" class="trim-ui__app-layout" style="left:20px;top:400px;width:640px;">
   <div class="trim-ui__app-layout--header">
-    <div class="trim-ui__app-layout--header-title"><span>FnStyle</span></div>
+    <div class="trim-ui__app-layout--header-title"><span>FnHub</span></div>
     <div class="ctrl">
       <div id="bMin"><svg width="12" height="12"><rect x="1" y="6" width="10" height="1"/></svg></div>
       <div id="bMax"><svg width="12" height="12"><rect x="1" y="1" width="10" height="10"/></svg></div>
@@ -125,10 +125,10 @@ def main():
     with open(desk, "w", encoding="utf-8") as f:
         f.write(FNOS_DESK_HTML.format())
     with open(shell, "w", encoding="utf-8") as f:
-        f.write(render_shell("fnstyle-dk-openlist", "OpenList", "/app/fnstyle-dk-openlist/"))
+        f.write(render_shell("fnhub-dk-openlist", "OpenList", "/app/fnhub-dk-openlist/"))
     # 🔴 第二个壳（lunatv）—— 用于 T6.5「两个壳并存」场景
     with open(shell2, "w", encoding="utf-8") as f:
-        f.write(render_shell("fnstyle-dk-lunatv", "LunaTV", "/app/fnstyle-dk-lunatv/"))
+        f.write(render_shell("fnhub-dk-lunatv", "LunaTV", "/app/fnhub-dk-lunatv/"))
 
     # 🔴🔴 必须用**真实 HTTP 服务**（同源）而不是 file://。
     #    file:// 是跨域的 ⇒ iframe 读 window.top.document 会被浏览器拦，
@@ -163,31 +163,31 @@ def main():
         page.goto(base + "/desk.html")
         page.wait_for_timeout(200)
 
-        # 把承载页塞进 **B 窗口（FnStyle）** 的 iframe 里
+        # 把承载页塞进 **B 窗口（FnHub）** 的 iframe 里
         page.evaluate(
             "url => { document.getElementById('frameB').src = url; }",
             base + "/shell.html")
         page.wait_for_timeout(1500)
 
-        print("\n[T1] 按钮必须注入到**自己所属窗口**（frameB / FnStyle 窗口）")
+        print("\n[T1] 按钮必须注入到**自己所属窗口**（frameB / FnHub 窗口）")
         where = page.evaluate("""() => {
           const out = {};
           for (const win of ['winA','winB']) {
             const w = document.getElementById(win);
-            const acts = w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]');
+            const acts = w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]');
             out[win] = Array.from(acts).map(a => ({
               id: a.id,
-              app: a.getAttribute('data-shell-actions-fnstyle-dk-openlist'),
+              app: a.getAttribute('data-shell-actions-fnhub-dk-openlist'),
               btns: Array.from(a.querySelectorAll('[role=button]')).map(b => b.getAttribute('title'))
             }));
           }
           return out;
         }""")
-        check("B 窗口（FnStyle）拿到了注入按钮", len(where.get("winB") or []) == 1, where)
+        check("B 窗口（FnHub）拿到了注入按钮", len(where.get("winB") or []) == 1, where)
         # ⚠️ v1.2.8.1：标记属性值改为 '1'（专属标记靠**属性名**区分 appname）
         #    ⇒ 归属判定改看 **id**（id 里带 appname）
-        check("B 窗口按钮归属正确（id 含 fnstyle-dk-openlist）",
-              "fnstyle-dk-openlist" in ((where.get("winB") or [{}])[0].get("id") or ""),
+        check("B 窗口按钮归属正确（id 含 fnhub-dk-openlist）",
+              "fnhub-dk-openlist" in ((where.get("winB") or [{}])[0].get("id") or ""),
               where)
 
         print("\n[T2] 按钮**绝不能**跑到 A 窗口（OpenList 窗口）")
@@ -203,7 +203,7 @@ def main():
           const w = document.getElementById('winB');
           const ctrl = w.querySelector('.ctrl');
           return Array.from(ctrl.children).map(c =>
-            c.getAttribute('data-shell-actions-fnstyle-dk-openlist') ? 'ACTIONS'
+            c.getAttribute('data-shell-actions-fnhub-dk-openlist') ? 'ACTIONS'
               : (c.id || c.tagName));
         }""")
         check("ACTIONS 在 ctrl 首位", order and order[0] == "ACTIONS", order)
@@ -219,8 +219,8 @@ def main():
         cnt = page.evaluate("""() => {
           const w = document.getElementById('winB');
           const a = document.getElementById('winA');
-          return {b: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
-                  a: a.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length};
+          return {b: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
+                  a: a.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length};
         }""")
         check("重开后 B 窗口仍只有 1 组按钮", cnt["b"] == 1, cnt)
         check("重开后 A 窗口仍为 0 组按钮", cnt["a"] == 0, cnt)
@@ -229,8 +229,8 @@ def main():
         page.evaluate("""() => {
           const a = document.getElementById('winA');
           const d = document.createElement('div');
-          d.id = '__shell_actions__fnstyle-dk-openlist';
-          d.setAttribute('data-shell-actions-fnstyle-dk-openlist', '1');
+          d.id = '__shell_actions__fnhub-dk-openlist';
+          d.setAttribute('data-shell-actions-fnhub-dk-openlist', '1');
           d.innerHTML = '<div role="button">伪造残留</div>';
           a.querySelector('.ctrl').insertBefore(d, a.querySelector('.ctrl').firstChild);
         }""")
@@ -242,9 +242,9 @@ def main():
         after = page.evaluate("""() => {
           const w = document.getElementById('winB');
           const a = document.getElementById('winA');
-          return {b: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
-                  a: a.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
-                  btxt: (w.querySelector('[data-shell-actions-fnstyle-dk-openlist]')||{}).textContent || ''};
+          return {b: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
+                  a: a.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
+                  btxt: (w.querySelector('[data-shell-actions-fnhub-dk-openlist]')||{}).textContent || ''};
         }""")
         check("A 窗口的伪造残留被清掉", after["a"] == 0, after)
         check("B 窗口按钮完好", after["b"] == 1, after)
@@ -280,10 +280,10 @@ def main():
           for (const win of ['winA','winB']) {
             const w = document.getElementById(win);
             out[win] = {
-              openlist: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist]').length,
-              lunatv:   w.querySelectorAll('[data-shell-actions-fnstyle-dk-lunatv]').length,
-              anyShell: w.querySelectorAll('[data-shell-actions-fnstyle-dk-openlist],'
-                                         + '[data-shell-actions-fnstyle-dk-lunatv]').length
+              openlist: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist]').length,
+              lunatv:   w.querySelectorAll('[data-shell-actions-fnhub-dk-lunatv]').length,
+              anyShell: w.querySelectorAll('[data-shell-actions-fnhub-dk-openlist],'
+                                         + '[data-shell-actions-fnhub-dk-lunatv]').length
             };
           }
           return out;
@@ -307,7 +307,7 @@ def main():
         #    正解：渲染一个**真·老代码**的壳（把 MARK_ATTR 替换成共用的
         #    `data-shell-actions`、把 querySelectorAll 改成查共用属性）
         #    ⇒ 复现老板 2026-12-06 看到的「只有最后一个窗口有按钮」。
-        _legacy_html = render_shell_legacy("fnstyle-dk-openlist", "OpenList")
+        _legacy_html = render_shell_legacy("fnhub-dk-openlist", "OpenList")
         with open(os.path.join(tmp, "shell_legacy.html"), "w", encoding="utf-8") as f:
             f.write(_legacy_html)
         # 两个窗口都换成「老代码壳」⇒ 老逻辑必然互删

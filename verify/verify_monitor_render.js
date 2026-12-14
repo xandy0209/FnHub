@@ -1,4 +1,4 @@
-/* FnStyle 存储监控前端渲染单元测试（最小 DOM stub，无 jsdom 依赖）
+/* FnHub 存储监控前端渲染单元测试（最小 DOM stub，无 jsdom 依赖）
  * 用法: node /tmp/monitor_render_test.js
  */
 'use strict';
@@ -272,7 +272,7 @@ function renderCase(name, data) {
   try {
     // renderStorage 是内部函数，通过 render() 间接调用
     // 这里直接复用 IIFE 暴露的接口
-    global.window.FnStyleMonitor.__renderForTest(data);
+    global.window.FnHubMonitor.__renderForTest(data);
   } catch (e) {
     console.error('❌ [' + name + '] 渲染异常:', e.message);
     console.error(e.stack);
@@ -287,8 +287,8 @@ function renderCase(name, data) {
 
 /* monitor.js 未暴露 renderStorage，补一个测试钩子（不改生产代码） */
 const patched = code.replace(
-  'window.FnStyleMonitor = {\n    refresh: refresh,',
-  'window.FnStyleMonitor = {\n    __renderForTest: render,\n    refresh: refresh,'
+  'window.FnHubMonitor = {\n    refresh: refresh,',
+  'window.FnHubMonitor = {\n    __renderForTest: render,\n    refresh: refresh,'
 );
 if (patched === code) {
   console.error('❌ 未能注入测试钩子（源码结构变化）');
@@ -297,7 +297,7 @@ if (patched === code) {
 /* 再注入 SMART 状态判定的测试钩子（bayLedState / smartAlertsText）
    以及硬盘详情抽屉的测试钩子（openDiskDrawer / dwSmartTable / dwInfoKv） */
 const patched2 = patched.replace(
-  'window.FnStyleMonitor = {',
+  'window.FnHubMonitor = {',
   'window.__bayLedState = bayLedState;\n  window.__smartAlertsText = smartAlertsText;\n' +
   '  window.__openDiskDrawer = openDiskDrawer;\n' +
   '  window.__dwSmartTable = dwSmartTable;\n' +
@@ -322,7 +322,7 @@ const patched2 = patched.replace(
   '  window.__closeScanLogDrawer = closeScanLogDrawer;\n' +
   '  window.__closeDiskDrawer = closeDiskDrawer;\n' +
   '  window.__renderScanLogHtml = renderScanLogHtml;\n' +
-  '  window.FnStyleMonitor = {'
+  '  window.FnHubMonitor = {'
 );
 if (patched2 === patched) {
   console.error('❌ 未能注入 SMART 测试钩子（源码结构变化）');
@@ -1091,8 +1091,8 @@ if (html) {
     if (!ok) bad++;
   });
 
-  /* 11. v1.1.30：抽屉分节标题（FnStyle 自有风格）+ 间距节奏 */
-  console.log('\n--- 抽屉分节标题与间距（FnStyle 自有风格）---');
+  /* 11. v1.1.30：抽屉分节标题（FnHub 自有风格）+ 间距节奏 */
+  console.log('\n--- 抽屉分节标题与间距（FnHub 自有风格）---');
   const cssRules3 = [
     ['抽屉定义间距变量 --dw-sec-gap', /\.mon-drawer-body \{[^}]*--dw-sec-gap:/.test(cssTxt2)],
     ['抽屉定义间距变量 --dw-sec-lead', /\.mon-drawer-body \{[^}]*--dw-sec-lead:/.test(cssTxt2)],
@@ -1573,7 +1573,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   setLastData(raidData);
   const raidHtml = (function () {
     try {
-      global.window.FnStyleMonitor.__renderForTest(raidData);
+      global.window.FnHubMonitor.__renderForTest(raidData);
     } catch (e) {
       console.error('  ❌ 带 RAID 数据渲染抛异常:', e.message);
       bad++;
@@ -1703,7 +1703,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     ['monitor.js 暴露 lastData', /lastData: function \(\) \{ return lastData; \}/.test(mon)],
     ['monitor.js 暴露 lockScroll', /lockScroll: lockPageScroll/.test(mon)],
     ['monitor.js 暴露 unlockScroll', /unlockScroll: unlockPageScroll/.test(mon)],
-    ['renderCore 委托给 FnStyleCompute', /window\.FnStyleCompute && window\.FnStyleCompute\.render/],
+    ['renderCore 委托给 FnHubCompute', /window\.FnHubCompute && window\.FnHubCompute\.render/],
     ['版本号与 manifest 一致（v' + CUR_VER + '）',
       CUR_VER !== '' && html.indexOf('v' + CUR_VER) >= 0],
   ];
@@ -1737,7 +1737,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     },
     system: { arch: 'x86_64' },
     procs: [
-      { pid: 1234, comm: 'fnstyle_server', args: 'python3 fnstyle_server.py', cpu: 18.2, rss: 52428800 },
+      { pid: 1234, comm: 'fnhub_server', args: 'python3 fnhub_server.py', cpu: 18.2, rss: 52428800 },
       { pid: 2345, comm: 'postgres', args: 'postgres: main', cpu: 12.5, rss: 209715200 },
       { pid: 3456, comm: 'nginx', args: 'nginx: worker', cpu: 4.1, rss: 20971520 },
       { pid: 4567, comm: 'trimd', args: '/usr/local/bin/trimd', cpu: 2.2, rss: 41943040 },
@@ -1769,7 +1769,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     const vm = require('vm');
     vm.createContext(sandbox);
     vm.runInContext(cmp, sandbox, { filename: 'compute.js' });
-    computeMod = sandbox.FnStyleCompute;
+    computeMod = sandbox.FnHubCompute;
   } catch (e) {
     console.error('  ❌ compute.js 载入失败:', e.message);
     bad++;
@@ -1824,9 +1824,9 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
         vm2.createContext(ctx);
         vm2.runInContext(cmp, ctx, { filename: 'compute.js' });
         /* 分别捕获 CPU 与内存两套抽屉 HTML（open 会覆盖 body.innerHTML） */
-        ctx.FnStyleCompute.open('cpu', computeData);
+        ctx.FnHubCompute.open('cpu', computeData);
         const cpuHtml = body.innerHTML;
-        ctx.FnStyleCompute.open('mem', computeData);
+        ctx.FnHubCompute.open('mem', computeData);
         const memHtml = body.innerHTML;
         return { cpuHtml: cpuHtml, memHtml: memHtml, title: title };
       } catch (e) {
@@ -1878,7 +1878,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   const HTML = path3.join(base, 'index.html');
   const MON = path3.join(base, 'monitor_collect.py');
   const HIST = path3.join(base, 'history_collect.py');
-  const SRV = path3.join(base, 'fnstyle_server.py');
+  const SRV = path3.join(base, 'fnhub_server.py');
   const CGI = path3.join(base, 'index.cgi');
   const STOR = path3.join(base, 'storage_collect.py');
 
@@ -1896,7 +1896,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   const rules = [
     /* ---- ① chart.js：LineChart 组件 ---- */
     ['chart.js 定义 LineChart', /function LineChart\(host, opt\)/],
-    ['chart.js 导出 LineChart', /window\.FnStyleChart\s*=\s*\{[\s\S]{0,200}LineChart:\s*LineChart/],
+    ['chart.js 导出 LineChart', /window\.FnHubChart\s*=\s*\{[\s\S]{0,200}LineChart:\s*LineChart/],
     ['chart.js 导出范围切换段控件', /makeRangeSeg:\s*makeRangeSeg/],
     ['单调三次样条 monoPath', /function monoPath\(xs, ys\)/],
     ['niceStep 取整刻度', /function niceStep\(raw\)/],
@@ -1926,7 +1926,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     ['CPU_CRIT 回退 = 95', /th\('cpuCrit',\s*95\)/],
     ['负载图起点为 0', /key: 'load1'[\s\S]{0,200}yMin: 0/],
     ['抽屉插入趋势图容器', /secHtml\('每核使用率'\) \+ cores \+[\s\S]{0,80}chartsHtml\('cpu'\)/],
-    ['initCharts 创建 LineChart 实例', /new window\.FnStyleChart\.LineChart\(host/],
+    ['initCharts 创建 LineChart 实例', /new window\.FnHubChart\.LineChart\(host/],
     ['图表高度 180px', /height: 180/],
     ['打开抽屉时初始化图表', /initCharts\(body\)/],
     ['关闭抽屉时销毁图表', /destroyCharts\(\)/],
@@ -1967,14 +1967,14 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     ['history_collect 无有效值不写', /if not rows:\s*\n\s*return False/],
 
     /* ---- ⑤ 后端：HTTP 接口 ---- */
-    ['fnstyle_server 注册 /api/monitor/history', /if p == "\/api\/monitor\/history":/],
-    ['fnstyle_server 实现 _handle_monitor_history', /def _handle_monitor_history\(self\)/],
+    ['fnhub_server 注册 /api/monitor/history', /if p == "\/api\/monitor\/history":/],
+    ['fnhub_server 实现 _handle_monitor_history', /def _handle_monitor_history\(self\)/],
     ['接口支持多指标一次取回', /metrics_raw = \(q\.get\("metrics"/],
     ['非法 range 回落 1h', /if range_ not in _RANGE_SECONDS:/],
     ['指标名白名单（防注入）',
       /allowed = \("cpu", "load1", "mem", "temp", "temp_mb", "power"\)/],
     ['实时值兜底', /def _append_live\(self, pts, metric, snap\)/],
-    ['fnstyle_server 范围表与 fnmonitor 一致',
+    ['fnhub_server 范围表与 fnmonitor 一致',
       /"10m": 600, "1h": 3600, "6h": 21600,[\s\S]{0,80}"24h": 86400, "7d": 604800, "all": 0/],
     ['index.cgi 转发 /api/monitor/history', /\/api\/monitor\/history\)/],
 
@@ -2005,7 +2005,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   /* ---- ⑧ chart.js 的正则要单独在 chart.js 上跑（避免被其它文件误命中） ---- */
   const chartOnly = [
     ['chart.js 定义 LineChart', /function LineChart\(host, opt\)/],
-    ['chart.js 导出 LineChart', /window\.FnStyleChart\s*=\s*\{[\s\S]{0,200}LineChart:\s*LineChart/],
+    ['chart.js 导出 LineChart', /window\.FnHubChart\s*=\s*\{[\s\S]{0,200}LineChart:\s*LineChart/],
     ['单调三次样条 monoPath', /function monoPath\(xs, ys\)/],
     ['niceStep 取整刻度', /function niceStep\(raw\)/],
     ['六档范围定义', /RANGES = \[[\s\S]{0,300}\['all', '全部'\]/],
@@ -2215,7 +2215,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   setLastData(raidData);
   let html = '';
   try {
-    global.window.FnStyleMonitor.__renderForTest(raidData);
+    global.window.FnHubMonitor.__renderForTest(raidData);
     html = els.monStorage ? els.monStorage.innerHTML : '';
   } catch (e) {
     console.error('  ❌ 带 RAID 数据渲染抛异常:', e.message);
@@ -2255,7 +2255,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   const cssSrc = fs.readFileSync(path.join(__dirname, '..', 'app', 'ui',
     'static', 'css', 'app.css'), 'utf8');
   const srvSrc = fs.readFileSync(path.join(__dirname, '..', 'app', 'ui',
-    'fnstyle_server.py'), 'utf8');
+    'fnhub_server.py'), 'utf8');
   const monPy = fs.readFileSync(path.join(__dirname, '..', 'app', 'ui',
     'monitor_collect.py'), 'utf8');
   const histPy = fs.readFileSync(path.join(__dirname, '..', 'app', 'ui',
@@ -2623,17 +2623,17 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   let tempOverviewHtml = '', tempSideHtml = '';
   let powerOverviewHtml = '', powerStatsHtml = '';
   try {
-    global.window.FnStyleMonitor.__renderForTest(TEMP_POWER_DATA);
+    global.window.FnHubMonitor.__renderForTest(TEMP_POWER_DATA);
     tempOverviewHtml = els.monTempOverview ? els.monTempOverview.innerHTML : '';
     tempSideHtml = els.monTempSide ? els.monTempSide.innerHTML : '';
     powerOverviewHtml = els.monPowerOverview ? els.monPowerOverview.innerHTML : '';
     powerStatsHtml = els.monPowerStats ? els.monPowerStats.innerHTML : '';
     /* v1.1.56：能耗摘要行 #monPowerDek 已删除，不再取其内容 */
     /* 抽屉内容（v1.1.42 成果，v1.1.43 保持）*/
-    tempHtml = global.window.FnStyleMonitor.tempSheetHtml
-      ? global.window.FnStyleMonitor.tempSheetHtml(TEMP_POWER_DATA) : '';
-    powerHtml = global.window.FnStyleMonitor.powerSheetHtml
-      ? global.window.FnStyleMonitor.powerSheetHtml(TEMP_POWER_DATA) : '';
+    tempHtml = global.window.FnHubMonitor.tempSheetHtml
+      ? global.window.FnHubMonitor.tempSheetHtml(TEMP_POWER_DATA) : '';
+    powerHtml = global.window.FnHubMonitor.powerSheetHtml
+      ? global.window.FnHubMonitor.powerSheetHtml(TEMP_POWER_DATA) : '';
   } catch (e) {
     console.error('  ❌ 温度/能耗渲染抛异常:', e.message);
     bad++;
@@ -3024,8 +3024,8 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     ['抽屉支持 temp / power 两种（compute.js openCompute）',
       /kind === 'temp'/.test(compSrc2) && /kind === 'power'/.test(compSrc2)],
     ['抽屉调用 monitor 导出的 tempSheetHtml / powerSheetHtml',
-      /window\.FnStyleMonitor\.tempSheetHtml/.test(compSrc2) &&
-      /window\.FnStyleMonitor\.powerSheetHtml/.test(compSrc2)],
+      /window\.FnHubMonitor\.tempSheetHtml/.test(compSrc2) &&
+      /window\.FnHubMonitor\.powerSheetHtml/.test(compSrc2)],
   ];
 
   const all = domRules.concat(cssRules, jsRules);
@@ -3144,7 +3144,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     ['主页温度板块传空数组 → 不渲染趋势图卡片',
       /host: '#monTempCharts', key: 'temp', only: \[\]/.test(monSrc44)],
     ['抽屉温度趋势图保留（走 chartsHtml，不受 onlyKeys 影响）',
-      /window\.FnStyleCompute\.chartsHtml\('temp'\)/.test(monSrc44)],
+      /window\.FnHubCompute\.chartsHtml\('temp'\)/.test(monSrc44)],
     /* ---- 额外：抽屉底色层次 ---- */
     ['抽屉底色用 var(--bg)（fnmonitor .sheet{background:var(--bg)}）',
       /\.mon-drawer \{[^}]*background:\s*var\(--bg\)/.test(cssSrc44)],
@@ -3338,7 +3338,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       /function tempPointCount\(t\) \{[\s\S]{0,800}s\.value === null \|\| s\.value === undefined \|\| s\.value === ''/.test(monSrc47)],
     ['口径含 CPU 与主板（列表里各有一行）',
       /function tempPointCount\(t\) \{[\s\S]{0,400}t\.cpuTemp[\s\S]{0,300}t\.mbTemp/.test(monSrc47)],
-    ['tempPointCount 已导出到 FnStyleMonitor',
+    ['tempPointCount 已导出到 FnHubMonitor',
       /tempPointCount: tempPointCount,/.test(monSrc47)],
     /* v1.1.49：#monTempCount 标题栏统计标签整体移除（HTML + JS 更新逻辑），
        计数逻辑本身（tempPointCount）保留，仍用于抽屉副标题 */
@@ -3347,8 +3347,8 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       /monTempCount/.test(monSrc47) === false],
     ['tempPointCount 口径函数保留（抽屉副标题仍使用）',
       /function tempPointCount\(t\) \{/.test(monSrc47)],
-    ['抽屉副标题改调 FnStyleMonitor.tempPointCount',
-      /window\.FnStyleMonitor && window\.FnStyleMonitor\.tempPointCount/.test(compSrc47) &&
+    ['抽屉副标题改调 FnHubMonitor.tempPointCount',
+      /window\.FnHubMonitor && window\.FnHubMonitor\.tempPointCount/.test(compSrc47) &&
       /\(temps \+ disks \+ cpu\) \+ ' 个温度测点/.test(compSrc47) === false],
   ];
   rules47.forEach(([label, ok]) => {
@@ -3394,16 +3394,16 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
     ['updateLive 恢复滚动位置',
       /var st = body\.scrollTop;/.test(compSrc48) && /body\.scrollTop = st;/.test(compSrc48)],
     ['updateLive 四种抽屉都走同一路径（temp/power/mem/cpu）',
-      /kind === 'temp' && window\.FnStyleMonitor && window\.FnStyleMonitor\.tempSheetHtml/.test(compSrc48) &&
-      /kind === 'power' && window\.FnStyleMonitor && window\.FnStyleMonitor\.powerSheetHtml/.test(compSrc48)],
+      /kind === 'temp' && window\.FnHubMonitor && window\.FnHubMonitor\.tempSheetHtml/.test(compSrc48) &&
+      /kind === 'power' && window\.FnHubMonitor && window\.FnHubMonitor\.powerSheetHtml/.test(compSrc48)],
     ['updateLive 重填每核点阵 + 回填电费 + 同步副标题',
       /setDetailCores\(host, pc\)/.test(compSrc48) &&
       /loadPowerEnergy\(body\)/.test(compSrc48) &&
       /sub\.textContent = tempSubText\(d\)/.test(compSrc48)],
-    ['isOpen / updateLive 已导出到 FnStyleCompute',
+    ['isOpen / updateLive 已导出到 FnHubCompute',
       /isOpen: isOpen,/.test(compSrc48) && /updateLive: updateLive,/.test(compSrc48)],
     ['monitor.js refresh() 每轮挂钩 updateLive',
-      /window\.FnStyleCompute && window\.FnStyleCompute\.isOpen &&\s*\n\s*window\.FnStyleCompute\.isOpen\(\) && window\.FnStyleCompute\.updateLive/.test(monSrc48)],
+      /window\.FnHubCompute && window\.FnHubCompute\.isOpen &&\s*\n\s*window\.FnHubCompute\.isOpen\(\) && window\.FnHubCompute\.updateLive/.test(monSrc48)],
     ['loadPowerEnergy 加 60 秒缓存（live 更新不重复打重接口）',
       /PWR_ENERGY_TTL = 60000/.test(monSrc48) &&
       /pwrEnergyCache && Date\.now\(\) - pwrEnergyAt < PWR_ENERGY_TTL/.test(monSrc48)],
@@ -3539,7 +3539,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
         ],
       },
     };
-    const h49 = global.window.FnStyleMonitor.tempSheetHtml(data49);
+    const h49 = global.window.FnHubMonitor.tempSheetHtml(data49);
     const thermoLabels = (h49.match(/mon-thermo-label" title="([^"]*)"/g) || [])
       .map(s => s.replace(/^mon-thermo-label" title="/, '').replace(/"$/, ''));
     const pos = n => thermoLabels.indexOf(n);
@@ -3714,7 +3714,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       },
       storage: { disks: [] },
     };
-    global.window.FnStyleMonitor.__renderForTest(DATA50);
+    global.window.FnHubMonitor.__renderForTest(DATA50);
     const ovHtml50 = els.monPowerOverview ? els.monPowerOverview.innerHTML : '';
     const stHtml50 = els.monPowerStats ? els.monPowerStats.innerHTML : '';
     const renderRules50 = [
@@ -3811,15 +3811,15 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
 /* ===========================================================================
    v1.1.53：能耗采集逻辑与界面呈现对齐 fnmonitor
    ---------------------------------------------------------------------------
-   背景：用户对比 FnStyle 与 fnmonitor 的能耗截图，发现内容不一致 ——
-   fnmonitor 能显示最近 6 天能耗，FnStyle 只有 2 天。
+   背景：用户对比 FnHub 与 fnmonitor 的能耗截图，发现内容不一致 ——
+   fnmonitor 能显示最近 6 天能耗，FnHub 只有 2 天。
 
-   实机核查结论（fnmonitor monitor.db vs FnStyle storage.db）：
-     · fnmonitor 采集起点 11-15 13:04，FnStyle 起点 11-19 15:21 → **差 4 天**；
+   实机核查结论（fnmonitor monitor.db vs FnHub storage.db）：
+     · fnmonitor 采集起点 11-15 13:04，FnHub 起点 11-19 15:21 → **差 4 天**；
      · 同一天数值换算后一致（11-19: 0.6926/24h vs 0.2575/8.7h ≈ 0.255 ✓）；
      · 采样间隔都是 60s、保留期都是 7 天；
      · **核心缺口**：fnmonitor 有 daily_summary 归档表 + meta.daily_archived_until
-       水位线（原始点删了、每日汇总永久保留 400 天），FnStyle 完全没有。
+       水位线（原始点删了、每日汇总永久保留 400 天），FnHub 完全没有。
 
    本次改动：
      ① 采集：新增 daily_summary 归档 + 水位线；cleanup 改为「先归档再删」；
@@ -3835,7 +3835,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   const hist53 = fs.readFileSync(
     path.join(__dirname, '..', 'app', 'ui', 'history_collect.py'), 'utf8');
   const srv53 = fs.readFileSync(
-    path.join(__dirname, '..', 'app', 'ui', 'fnstyle_server.py'), 'utf8');
+    path.join(__dirname, '..', 'app', 'ui', 'fnhub_server.py'), 'utf8');
   const st53 = fs.readFileSync(
     path.join(__dirname, '..', 'app', 'ui', 'storage_collect.py'), 'utf8');
   const css53 = fs.readFileSync(
@@ -4107,7 +4107,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       },
       storage: { disks: [] },
     };
-    global.window.FnStyleMonitor.__renderForTest(DATA54);
+    global.window.FnHubMonitor.__renderForTest(DATA54);
     const ov54 = els.monPowerOverview ? els.monPowerOverview.innerHTML : '';
     const st54 = els.monPowerStats ? els.monPowerStats.innerHTML : '';
     const renderRules54 = [
@@ -4254,7 +4254,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       storage: { disks: [] },
     };
     /* 造一组 stats：三处都用同一个 month_proj_yuan */
-    global.window.FnStyleMonitor.__setPowerStatsForTest({
+    global.window.FnHubMonitor.__setPowerStatsForTest({
       today_kwh: 0.2801, today_yuan: 0.17,
       month_kwh: 0.5317, month_yuan: 0.32,
       month_proj_kwh: 8.0933, month_proj_yuan: 4.87,
@@ -4263,7 +4263,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       rate_yuan_per_kwh: 0.6,
       eff_rate_yuan_per_kwh: 0.6,
     });
-    global.window.FnStyleMonitor.__renderForTest(DATA55);
+    global.window.FnHubMonitor.__renderForTest(DATA55);
     const ov55 = els.monPowerOverview ? els.monPowerOverview.innerHTML : '';
     const st55 = els.monPowerStats ? els.monPowerStats.innerHTML : '';
 
@@ -4440,7 +4440,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   const src = fs.readFileSync(path.join(UI, 'static', 'js', 'monitor.js'), 'utf8');
   const comp = fs.readFileSync(path.join(UI, 'static', 'js', 'compute.js'), 'utf8');
   const css = fs.readFileSync(path.join(UI, 'static', 'css', 'app.css'), 'utf8');
-  const srv = fs.readFileSync(path.join(UI, 'fnstyle_server.py'), 'utf8');
+  const srv = fs.readFileSync(path.join(UI, 'fnhub_server.py'), 'utf8');
   const hist = fs.readFileSync(path.join(UI, 'history_collect.py'), 'utf8');
   const tar = fs.readFileSync(path.join(UI, 'power_tariff.py'), 'utf8');
   const man = fs.readFileSync(path.join(__dirname, '..', 'manifest'), 'utf8');
@@ -4615,7 +4615,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       storage: { disks: [] },
     };
     /* 造一组单一单价模式的 stats（后端 v1.1.63 的字段集） */
-    global.window.FnStyleMonitor.__setPowerStatsForTest({
+    global.window.FnHubMonitor.__setPowerStatsForTest({
       today_kwh: 0.6419, today_yuan: 0.34,
       month_kwh: 0.8935, month_yuan: 0.47,
       month_proj_kwh: 8.1005, month_proj_yuan: 4.23,
@@ -4627,7 +4627,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       tariff_mode: 'fixed',
       tariff_rate: 0.5224,
     });
-    global.window.FnStyleMonitor.__renderForTest(DATA63);
+    global.window.FnHubMonitor.__renderForTest(DATA63);
     const st63 = els.monPowerStats ? els.monPowerStats.innerHTML : '';
 
     const renderRules63 = [
@@ -4657,7 +4657,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
 
   /* ---- 渲染级：自定义单价同样生效（可配置能力） ---- */
   try {
-    global.window.FnStyleMonitor.__setPowerStatsForTest({
+    global.window.FnHubMonitor.__setPowerStatsForTest({
       today_kwh: 0.2801, today_yuan: 0.17,
       month_kwh: 0.5317, month_yuan: 0.32,
       month_proj_kwh: 8.0933, month_proj_yuan: 4.87,
@@ -4669,7 +4669,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
       tariff_mode: 'fixed',
       tariff_rate: 0.88,
     });
-    global.window.FnStyleMonitor.__renderForTest({
+    global.window.FnHubMonitor.__renderForTest({
       power: { ok: true, total: 30.2, source: 'rapl' },
       storage: { disks: [] },
     });

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# FnStyle —— 存储监控采集模块
+# FnHub —— 存储监控采集模块
 #
 # 能力完全对齐开源项目 fnmonitor 的「存储」板块
 # （https://github.com/MisiteQ/fnmonitor ，MIT License，
@@ -27,7 +27,7 @@
 #   - 缺陷增长按「序列号」而非设备名比对（重启后设备名会轮换）。
 #
 # 致谢与许可：
-#   本模块为 FnStyle 独立实现，采集路径与判定口径参考了开源项目 fnmonitor
+#   本模块为 FnHub 独立实现，采集路径与判定口径参考了开源项目 fnmonitor
 #   （https://github.com/MisiteQ/fnmonitor ，MIT License，
 #     Copyright (c) 2026 Misite齊 / iqiuzixuan）。fnmonitor 的原始作者与
 #   许可证声明保留如下：
@@ -1588,7 +1588,7 @@ class DiskScanner(threading.Thread):
     """
 
     def __init__(self, db_path=None, interval_h=6, scan_interval_h=None):
-        threading.Thread.__init__(self, name="fnstyle-disk-scanner", daemon=True)
+        threading.Thread.__init__(self, name="fnhub-disk-scanner", daemon=True)
         self.db_path = db_path
         # interval_h 是正式参数名；scan_interval_h 作为别名保留，
         # 免得调用方按 StorageMonitor 的命名习惯传参时静默失效
@@ -2570,7 +2570,7 @@ class HistoryStore(object):
            ⇒ 归档区间 = [水位线, cutoff 向上取整到自然日)。
            ⇒ **应用装不满 7 天时，这个区间是空的 ⇒ 归档永远不启动。**
 
-           实机证据（FnStyle 2026-11-27 23:39 才装上）：
+           实机证据（FnHub 2026-11-27 23:39 才装上）：
              · daily_summary **0 行**
              · meta.daily_archived_until = 2026-11-23 00:00（老库遗留值）
              · cutoff(now-7d) 向上取整 = 2026-11-23 00:00 ⇒ 区间为空

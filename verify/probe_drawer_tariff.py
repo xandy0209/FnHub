@@ -151,12 +151,12 @@ def main():
     print("[tab] " + str(r.get("result", {}).get("value")))
     c.pump(5)
 
-    # 打开能耗抽屉：直接调 window.FnStyleCompute.open('power', lastData())
+    # 打开能耗抽屉：直接调 window.FnHubCompute.open('power', lastData())
     r = c.send("Runtime.evaluate", {"expression": r"""
 (function () {
-  if (!window.FnStyleCompute || !window.FnStyleCompute.open) return 'NO FnStyleCompute.open';
-  var d = window.FnStyleMonitor ? window.FnStyleMonitor.lastData() : null;
-  window.FnStyleCompute.open('power', d);
+  if (!window.FnHubCompute || !window.FnHubCompute.open) return 'NO FnHubCompute.open';
+  var d = window.FnHubMonitor ? window.FnHubMonitor.lastData() : null;
+  window.FnHubCompute.open('power', d);
   return 'opened power, data=' + (d ? 'yes' : 'null');
 })()
 """})
@@ -197,9 +197,9 @@ def main():
                           "if(b) b.scrollTop=0;} 'ok'"})
     c.pump(1)
     shot = c.send("Page.captureScreenshot", {"format": "png"})
-    with open("/tmp/fnstyle_drawer_v1163.png", "wb") as f:
+    with open("/tmp/fnhub_drawer_v1163.png", "wb") as f:
         f.write(base64.b64decode(shot["data"]))
-    print("\nscreenshot -> /tmp/fnstyle_drawer_v1163.png")
+    print("\nscreenshot -> /tmp/fnhub_drawer_v1163.png")
     ws.close()
 
 

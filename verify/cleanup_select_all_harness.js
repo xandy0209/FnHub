@@ -6,7 +6,7 @@
  *   ⇒ 必须有**行为级**断言（真跑 cleanup.js），不能只靠静态文本断言。
  *
  * 做法：用最小 DOM 桩加载**真实的** app/ui/static/js/cleanup.js，
- *   然后通过 window.FnStyleCleanup._test 驱动全选并断言结果。
+ *   然后通过 window.FnHubCleanup._test 驱动全选并断言结果。
  *
  * 跑法：node verify/cleanup_select_all_harness.js <cleanup.js 路径>
  */
@@ -106,17 +106,17 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 
-/* cleanup.js 用了 window.FnStyleToast / window.confirm —— 桩掉 */
-sandbox.FnStyleToast = function () {};
+/* cleanup.js 用了 window.FnHubToast / window.confirm —— 桩掉 */
+sandbox.FnHubToast = function () {};
 sandbox.confirm = function () { return true; };
 sandbox.alert = function () {};
 
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(jsPath, 'utf8'), sandbox, { filename: jsPath });
 
-const T = sandbox.window.FnStyleCleanup && sandbox.window.FnStyleCleanup._test;
+const T = sandbox.window.FnHubCleanup && sandbox.window.FnHubCleanup._test;
 if (!T) {
-  console.error('[FAIL] cleanup.js 未暴露 window.FnStyleCleanup._test ⇒ 无法做行为级断言');
+  console.error('[FAIL] cleanup.js 未暴露 window.FnHubCleanup._test ⇒ 无法做行为级断言');
   process.exit(1);
 }
 

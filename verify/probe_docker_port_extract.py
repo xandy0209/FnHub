@@ -385,7 +385,7 @@ def main():
 
     # -----------------------------------------------------------------------
     print("\n[E4] API 层：隐藏项以 hidden 字段返回（不静默消失）")
-    server_src = open(os.path.join(UI, "fnstyle_server.py"),
+    server_src = open(os.path.join(UI, "fnhub_server.py"),
                       encoding="utf-8").read()
     s_code = _code_only(server_src)
     check("API 返回 hiddenCount 字段", '"hiddenCount"' in s_code, "")

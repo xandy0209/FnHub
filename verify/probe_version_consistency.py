@@ -240,7 +240,7 @@ print("=== E 段：★★ 真产物断言（解包真实 fpk，查包内三层�
 #
 # ⚠️ 若产物不存在（还没构建）⇒ 本段跳过而不是判红
 #      （探针要在「没构建」的环境下也能跑 ⇒ 不该因缺产物而误报）
-FPK_NAME = "fnstyle_%s_all.fpk" % (manifest_ver or "unknown")
+FPK_NAME = "fnhub_%s_all.fpk" % (manifest_ver or "unknown")
 FPK_PATH = os.path.join(ROOT, FPK_NAME)
 if not os.path.exists(FPK_PATH):
     print("   ⚠️ 产物 %s 不存在 ⇒ E 段跳过（构建后重跑本探针才有意义）" % FPK_NAME)

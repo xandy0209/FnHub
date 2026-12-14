@@ -10,7 +10,7 @@
  *     · apply_style_overrides.py  → 追加 .gradient-border 覆盖规则到
  *                                    assets/login-form-*.css
  *     · patch_cache_bust.py      → 改写 assets/*.js 里的
- *                                    /deskdata/fnstyle/xxx.png?v=<时间戳>
+ *                                    /deskdata/fnhub/xxx.png?v=<时间戳>
  *   问题：**文件名不变，内容变了**。
  *
  * 【fnOS 的缓存契约】
@@ -22,8 +22,8 @@
  *
  * 【v1 踩的坑（2026-11-13 实测）】
  *   违反 immutable 契约 ⇒ 浏览器 14 天内一直用旧版：
- *     ① 用户在 FnStyle 里换图/调位置 → 点「应用到系统」→ 页面毫无变化
- *     ② 用户卸载 FnStyle → 服务端已恢复纯净版 → 浏览器仍是旧版
+ *     ① 用户在 FnHub 里换图/调位置 → 点「应用到系统」→ 页面毫无变化
+ *     ② 用户卸载 FnHub → 服务端已恢复纯净版 → 浏览器仍是旧版
  *        ⇒ 表现为「登录页 LOGO 破图 + 卡片跑到 60vw 位置 + 背景变深蓝灰」
  *
  * 【为什么不能改 nginx 来解决】
@@ -47,7 +47,7 @@
  * 【为什么这样能生效且不会反复】
  *   · 本脚本自身 URL 固定（/fnstyle-login.js），但它**不带 immutable**，
  *     浏览器每次都会重新验证 ⇒ 改配置后刷新即生效
- *   · 它读的配置是 deskdata/fnstyle.json?v=<时间戳>（动态时间戳）
+ *   · 它读的配置是 deskdata/fnhub.json?v=<时间戳>（动态时间戳）
  *   · 它设置的图片 URL 也带 ?v=<时间戳> ⇒ 换图必生效
  *
  * ══════════════════════════════════════════════════════════════════════
@@ -61,7 +61,7 @@
  *      ⇒ 每个挂载点都做了多候选匹配 + 失败降级（不影响页面可用）。
  *
  * ══════════════════════════════════════════════════════════════════════
- * 三、字段语义（与 fnstyle.json 一致）
+ * 三、字段语义（与 fnhub.json 一致）
  * ══════════════════════════════════════════════════════════════════════
  *   loginLogo        登录页 LOGO 图片路径
  *   loginBackground  登录页背景图/视频路径
@@ -75,9 +75,9 @@
 (function () {
   'use strict';
 
-  var LOG_PREFIX = '[FnStyle/login]';
+  var LOG_PREFIX = '[FnHub/login]';
   function log() {
-    if (window.__FNSTYLE_DEBUG__) {
+    if (window.__FNHUB_DEBUG__) {
       try { console.log.apply(console, [LOG_PREFIX].concat([].slice.call(arguments))); } catch (e) {}
     }
   }
@@ -94,7 +94,7 @@
     var now = (new Date).getTime();
     if (CFG_PROMISE && (now - CFG_AT) < CFG_TTL) return CFG_PROMISE;
     CFG_AT = now;
-    CFG_PROMISE = fetch('deskdata/fnstyle.json?v=' + now)
+    CFG_PROMISE = fetch('deskdata/fnhub.json?v=' + now)
       .then(function (r) { return r.ok ? r.json() : {}; })
       .catch(function (e) { log('配置读取失败，降级为空', e); return {}; })
       .then(function (c) { CFG = c || {}; return CFG; });
@@ -108,7 +108,7 @@
    * ---------------------------------------------------------------- */
   function isDisabled(cfg) {
     return !!(cfg && (cfg.__fnstyleDisabled === true ||
-                      cfg.fnstyleDisabled === true));
+                      cfg.fnhubDisabled === true));
   }
 
   function purgeInjected() {
@@ -117,7 +117,9 @@
       if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
       var bg = document.getElementById('fnstyle-login-bg');
       if (bg) bg.remove();
-      var styles = document.querySelectorAll('style[id^="fnstyle"]');
+      // ★ v1.2.53 改名兼容：旧版注入的 style id 以 fnstyle 开头 ⇒ 双前缀清理
+      var styles = document.querySelectorAll(
+        'style[id^="fnhub"], style[id^="fnstyle"]');
       Array.prototype.forEach.call(styles, function (s) { s.remove(); });
     } catch (e) {}
   }
@@ -128,15 +130,15 @@
     purgeInjected();
     if (!first) return;
     try {
-      if (sessionStorage.getItem('fnstyle_restored') === '1') return;
-      sessionStorage.setItem('fnstyle_restored', '1');
+      if (sessionStorage.getItem('fnhub_restored') === '1') return;
+      sessionStorage.setItem('fnhub_restored', '1');
       setTimeout(function () { location.reload(); }, 60);
     } catch (e) {}
   }
 
   function markEnabled() {
     window.__fnstyleDisabled = false;
-    try { sessionStorage.removeItem('fnstyle_restored'); } catch (e) {}
+    try { sessionStorage.removeItem('fnhub_restored'); } catch (e) {}
   }
 
   /* ------------------------------------------------------------------
@@ -223,14 +225,14 @@
     if (isVideo) {
       // 视频背景：用 <video> 铺满，CSS 只负责兜底色
       css = '#fnstyle-login-bg{display:none}';
-      ensureStyle('fnstyle_login_bg_css', css);
+      ensureStyle('fnhub_login_bg_css', css);
       mountVideo(url);
     } else {
       css = '#fnstyle-login-bg{display:block!important;position:fixed;inset:0;' +
             'width:100vw;height:100vh;z-index:0;pointer-events:none;' +
             'background-image:url("' + bust(url) + '");' +
             'background-size:cover;background-position:center;background-repeat:no-repeat;}';
-      ensureStyle('fnstyle_login_bg_css', css);
+      ensureStyle('fnhub_login_bg_css', css);
       ensureBgDiv();
     }
     log('背景 → ' + url);
@@ -322,7 +324,7 @@
       'backdrop-filter:blur(' + blur + 'px)!important;' +
       '-webkit-backdrop-filter:blur(' + blur + 'px)!important;' +
       '}';
-    ensureStyle('fnstyle_login_card_css', css);
+    ensureStyle('fnhub_login_card_css', css);
     log('卡片样式 → blur=%spx alpha=%s offset=%svw/%svh', blur, alpha, vw, vh);
     return true;
   }

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 样式表
+   FnHub —— 样式表
    深色主题为主（与 fnOS 深色桌面观感一致），跟随系统亮度自适应
    ========================================================================== */
 
@@ -1282,7 +1282,7 @@ input[type="range"] {
 
 /* ==========================================================================
    主题库来源管理器（弹窗）
-   能力对齐 FnDesk 的主题库管理器，风格沿用 FnStyle 的 CSS 变量
+   能力对齐 FnDesk 的主题库管理器，风格沿用 FnHub 的 CSS 变量
    ========================================================================== */
 
 .lib-editor-overlay {
@@ -2377,8 +2377,8 @@ textarea.lib-input { resize: vertical; line-height: 1.45; }
      · font-weight 600 / color var(--text-primary)
      · margin 1.25rem 0 .55rem（上方 20px / 下方 8.8px）
    注：fnmonitor 的 .sheet-sec 本身是纯文字无竖条，
-   但 FnStyle 全站统一用竖条式分节标题（.mon-cmp-sec 早于本轮就已存在），
-   故以 FnStyle 内部一致性优先，不再单独维护第二套。 */
+   但 FnHub 全站统一用竖条式分节标题（.mon-cmp-sec 早于本轮就已存在），
+   故以 FnHub 内部一致性优先，不再单独维护第二套。 */
 
 /* ⚠️ v1.1.45：删除了 .mon-kv 这一套重复的键值表样式。
    之前温度 / 能耗抽屉用 .mon-kv，处理器 / 内存 / 显卡抽屉用 .mon-dkv，
@@ -3553,7 +3553,7 @@ html.mon-scroll-lock .content-scroll {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 分节标题（FnStyle 自有风格） ----
+/* ---- 分节标题（FnHub 自有风格） ----
    与主题库分组标题（.fgroup-title）同一套语言：
    左侧 accent 竖条 + 字重 600 + 轻微字距，右侧挂淡色补充说明。
    间距节奏：标题与上方内容拉开（--dw-sec-gap），与下方卡片收紧（--dw-sec-lead）。 */
@@ -4710,7 +4710,7 @@ html.mon-scroll-lock .content-scroll {
 }
 
 /* ---- 总览卡片本体（fnmonitor 的 .card.pad / .card.pad.tap）----
-   FnStyle 外层已经有一张 .card 了，这里是「卡中卡」：
+   FnHub 外层已经有一张 .card 了，这里是「卡中卡」：
    圆角略小、底色用 --bg-elevated 提亮一点，与外层卡片拉开层次。 */
 .ov-card {
   background: var(--bg-elevated);
@@ -5144,7 +5144,7 @@ html.mon-scroll-lock .content-scroll {
    ⚠️ fnmonitor 的字号不是写死的 font-size，而是由 --dm-h 变量驱动：
         .dnum { --dm-h: 40px; ... }
         .dm.dm-txt { font: 700 calc(var(--dm-h) * 1.08)/.8 var(--font-display) }
-      之前 FnStyle 直接给 .dnum 写 font-size，但 .dnum 本身没有该属性，
+      之前 FnHub 直接给 .dnum 写 font-size，但 .dnum 本身没有该属性，
       数字又放在 <span class="dm"> 里（无字号规则）→ 回落到继承的 16px。
       现在改成同构的 --dm-h 机制，字号由变量统一驱动。 */
 .dnum {

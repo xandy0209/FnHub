@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# FnStyle —— 处理器 / 内存历史指标写入与查询（趋势图数据源）
+# FnHub —— 处理器 / 内存历史指标写入与查询（趋势图数据源）
 #
 # 处理器详情抽屉里的「CPU 使用率」「系统负载（1 分钟）」两张趋势图，
 # 以及内存详情抽屉里的「内存使用率」趋势图，都需要一段时间内的连续采样值。
@@ -30,13 +30,13 @@ except Exception:  # pragma: no cover
 
 # 同目录公共模块（运行时数据目录解析的单一权威来源）。
 # ⚠️ 这里必须带回退：部分验证脚本用 importlib.spec_from_file_location 载入本文件，
-#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnstyle_paths` 会 ImportError。
+#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnhub_paths` 会 ImportError。
 try:
-    import fnstyle_paths
+    import fnhub_paths
 except ImportError:  # pragma: no cover
     import sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import fnstyle_paths
+    import fnhub_paths
 
 
 # 各范围对应的秒数（与 fnmonitor 的 _RANGE_SECONDS 一致）
@@ -60,12 +60,12 @@ DEFAULT_PROJ_RATE = 0.5224
 
 
 def _data_dir():
-    """数据目录（实现见 fnstyle_paths —— 5 个模块共用同一套解析规则）。
+    """数据目录（实现见 fnhub_paths —— 5 个模块共用同一套解析规则）。
 
-    ⚠️ 保留本薄封装而不是直接调 fnstyle_paths.data_dir()：
+    ⚠️ 保留本薄封装而不是直接调 fnhub_paths.data_dir()：
        调用方（含验证脚本的 monkeypatch）依赖这个模块级入口。
     """
-    return fnstyle_paths.data_dir()
+    return fnhub_paths.data_dir()
 
 
 def _db_path():
@@ -192,7 +192,7 @@ def _day_key(ts):
 # ---------------------------------------------------------------------------
 # 谷段 / 平段电量拆分
 #
-# FnStyle 每 60 秒采一次整机功率，天然就能把电量按「谷段 / 平段」拆开 ——
+# FnHub 每 60 秒采一次整机功率，天然就能把电量按「谷段 / 平段」拆开 ——
 # 这正是国网账单的做法（四川口径：谷段 23:00-次日 7:00 享低谷优惠价，
 # 阶梯加价按平段电量计算）。
 #
@@ -656,7 +656,7 @@ class HistoryWriter(object):
             return
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, daemon=True,
-                                       name="fnstyle-history-writer")
+                                       name="fnhub-history-writer")
         self._thread.start()
 
     def stop(self):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# FnStyle —— 系统监控数据采集
+# FnHub —— 系统监控数据采集
 #
 # 采集四大板块（能力对齐 fnmonitor，MIT）：
 #   1. 存储      —— 存储池/数据盘容量与占用
@@ -16,7 +16,7 @@
 #   - CPU 使用率必须两次采样差分，故轮询线程是唯一正确的采集位置。
 #
 # 致谢与许可：
-#   本模块为 FnStyle 独立实现，采集路径与功耗口径参考了开源项目 fnmonitor
+#   本模块为 FnHub 独立实现，采集路径与功耗口径参考了开源项目 fnmonitor
 #   （https://github.com/MisiteQ/fnmonitor ，MIT License，
 #     Copyright (c) 2026 Misite齊 / iqiuzixuan）。
 #   fnmonitor 的原始作者与许可证声明保留如下：
@@ -59,13 +59,13 @@ except Exception:  # pragma: no cover
 
 # 同目录公共模块（运行时数据目录解析的单一权威来源）。
 # ⚠️ 这里必须带回退：部分验证脚本用 importlib.spec_from_file_location 载入本文件，
-#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnstyle_paths` 会 ImportError。
+#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnhub_paths` 会 ImportError。
 try:
-    import fnstyle_paths
+    import fnhub_paths
 except ImportError:  # pragma: no cover
     import sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import fnstyle_paths
+    import fnhub_paths
 
 
 # ⚠️ v1.1.68：部署探针。
@@ -74,7 +74,7 @@ except ImportError:  # pragma: no cover
 #    （nicDetail 里有新字段、但缺 tunnel 键，正是新旧代码混合的指纹）。
 #    这个常量会随 power 数据一起上报，从 API 一眼就能确认
 #    「NAS 上跑的到底是哪一版代码」，省掉逐字段比对。
-COLLECT_VERSION = "1.2.52"
+COLLECT_VERSION = "1.2.53"
 
 
 # ⚠️ v1.1.84：告警判定周期（秒）。
@@ -327,9 +327,9 @@ def _storage_monitor():
 def _storage_data_dir():
     """存储监控数据目录（巡检历史库）。
 
-    实现见 fnstyle_paths —— 5 个模块共用同一套解析规则。
+    实现见 fnhub_paths —— 5 个模块共用同一套解析规则。
     """
-    return fnstyle_paths.data_dir()
+    return fnhub_paths.data_dir()
 
 
 def storage_scan_now():

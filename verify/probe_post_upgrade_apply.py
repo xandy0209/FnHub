@@ -12,7 +12,7 @@
 
     URI="${REQUEST_URI:-/}"  →  REL="$URI"  →  case "$REL" in ... /api/apply)
 
-⇒ URI 落到默认的 "/" ⇒ 路由进**首页分支** ⇒ 输出 "fnstyle: UI not found"
+⇒ URI 落到默认的 "/" ⇒ 路由进**首页分支** ⇒ 输出 "fnhub: UI not found"
 ⇒ **apply_to_system 从来没被执行过** ⇒ 升级后样式一直是原生的。
 
 ⚠️ 这类缺陷**极难靠肉眼发现**：
@@ -36,7 +36,7 @@
 ----------
   · 必须断言**资源真的落到 www/ 与 www.zip**（三处同改），
     不能只断言 CGI 退出码（CGI 失败也是 0 —— 与 appcenter-cli 同款坑）。
-  · 必须断言 B 组的「生效计数」> 0（内部模式的 FNSTYLE_APPLY_RESULT 行）。
+  · 必须断言 B 组的「生效计数」> 0（内部模式的 FNHUB_APPLY_RESULT 行）。
 """
 import hashlib
 import json
@@ -49,13 +49,13 @@ import zipfile
 from pathlib import Path
 
 SRC = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_postupgrade_probe')
-UI = S / 'var/apps/fnstyle/target/ui'
+S = Path('/tmp/fnhub_postupgrade_probe')
+UI = S / 'var/apps/fnhub/target/ui'
 WWW = S / 'www'
 RESTORE = S / '.restore'
 TOW = RESTORE / 'tow'
 ZIP = RESTORE / 'www.zip'
-SHARE = S / 'appshare/fnstyle/deskdata'
+SHARE = S / 'appshare/fnhub/deskdata'
 BIN = S / 'bin'
 
 SEED_IMAGES = ('loginBackground.png', 'loginLogo.png', 'deviceLogo.png',
@@ -91,10 +91,10 @@ def build():
     """搭沙箱：完整复刻 verify_first_apply.py 的路径重写。"""
     if S.exists():
         _safe_rmtree(S)
-    for d in (UI.parent, WWW / 'assets', RESTORE, TOW, SHARE / 'fnstyle',
+    for d in (UI.parent, WWW / 'assets', RESTORE, TOW, SHARE / 'fnhub',
               SHARE / 'upload', SHARE / 'lib',
               S / 'appshare/fndesk/deskdata', BIN,
-              S / 'var/apps/fnstyle/shares'):
+              S / 'var/apps/fnhub/shares'):
         d.mkdir(parents=True, exist_ok=True)
 
     shutil.copytree(SRC / 'app/ui', UI, dirs_exist_ok=True)
@@ -102,15 +102,15 @@ def build():
     # ⚠️ 沙箱化改写（与 verify/verify_first_apply.py 同口径）：
     #   ① 路径重写：把 index.cgi 里的硬编码路径指向沙箱；
     #   ② root 检查旁路：本机不是 root ⇒ /api/apply 会直接 fail，
-    #      旁路只认 FNSTYLE_SANDBOX=1（沙箱专用，生产代码里没有这个口子）。
+    #      旁路只认 FNHUB_SANDBOX=1（沙箱专用，生产代码里没有这个口子）。
     repl = [
-        ('/var/apps/fnstyle/target', str(S / 'var/apps/fnstyle/target')),
-        ('/vol1/@appshare/fnstyle/deskdata', str(SHARE)),
+        ('/var/apps/fnhub/target', str(S / 'var/apps/fnhub/target')),
+        ('/vol1/@appshare/fnhub/deskdata', str(SHARE)),
         ('/vol1/@appshare/fndesk/deskdata', str(S / 'appshare/fndesk/deskdata')),
         ('/usr/trim/share/.restore', str(RESTORE)),
         ('/usr/trim/www', str(WWW)),
         ('APP_ROOT="/var/apps/${APP_NAME}/target"',
-         'APP_ROOT="%s/var/apps/fnstyle/target"' % S),
+         'APP_ROOT="%s/var/apps/fnhub/target"' % S),
     ]
     for p in UI.rglob('*'):
         if not p.is_file():
@@ -125,7 +125,7 @@ def build():
         for a, b in repl:
             t = t.replace(a, b)
         t = t.replace('if ! is_root; then',
-                      'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                      'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
         if t != orig:
             p.write_text(t, encoding='utf-8')
 
@@ -158,9 +158,9 @@ def build():
     shutil.copytree(WWW, TOW, dirs_exist_ok=True)
 
     # 播种一份「用户配置」（模拟用户已经配好的个性化设置）
-    shutil.copyfile(SRC / 'app/seed/fnstyle.json', SHARE / 'fnstyle.json')
+    shutil.copyfile(SRC / 'app/seed/fnhub.json', SHARE / 'fnhub.json')
     for n in SEED_IMAGES:
-        shutil.copyfile(SRC / 'app/seed/fnstyle' / n, SHARE / 'fnstyle' / n)
+        shutil.copyfile(SRC / 'app/seed/fnhub' / n, SHARE / 'fnhub' / n)
 
 
 def make_env(with_request_uri):
@@ -173,12 +173,12 @@ def make_env(with_request_uri):
     env = os.environ.copy()
     env.update({
         'PATH': str(BIN) + os.pathsep + env['PATH'],
-        'FNSTYLE_SANDBOX': '1',
-        'FNSTYLE_INTERNAL': '1',
-        'FNSTYLE_APPLY_INTERNAL': '1',
+        'FNHUB_SANDBOX': '1',
+        'FNHUB_INTERNAL': '1',
+        'FNHUB_APPLY_INTERNAL': '1',
         'TRIM_DATA_SHARE_PATHS': str(SHARE.parent),
-        'FNSTYLE_DATA_DIR': str(SHARE),
-        'FNSTYLE_CFG_FILE': str(SHARE / 'fnstyle.json'),
+        'FNHUB_DATA_DIR': str(SHARE),
+        'FNHUB_CFG_FILE': str(SHARE / 'fnhub.json'),
         'REQUEST_METHOD': 'POST',
         'SCRIPT_NAME': '/index.cgi',
         'QUERY_STRING': '', 'CONTENT_LENGTH': '0', 'CONTENT_TYPE': '',
@@ -206,12 +206,12 @@ def resources_landed():
     """资源是否落到了 www / tow / www.zip 三处（与首次应用探针同口径）。"""
     landed = []
     for n in SEED_IMAGES:
-        src = md5(SHARE / 'fnstyle' / n)
-        w = md5(WWW / 'deskdata/fnstyle' / n) if (WWW / 'deskdata/fnstyle' / n).exists() else 'MISSING'
-        t = md5(TOW / 'deskdata/fnstyle' / n) if (TOW / 'deskdata/fnstyle' / n).exists() else 'MISSING'
+        src = md5(SHARE / 'fnhub' / n)
+        w = md5(WWW / 'deskdata/fnhub' / n) if (WWW / 'deskdata/fnhub' / n).exists() else 'MISSING'
+        t = md5(TOW / 'deskdata/fnhub' / n) if (TOW / 'deskdata/fnhub' / n).exists() else 'MISSING'
         try:
             with zipfile.ZipFile(ZIP) as z:
-                zmd5 = hashlib.md5(z.read('deskdata/fnstyle/' + n)).hexdigest()[:12]
+                zmd5 = hashlib.md5(z.read('deskdata/fnhub/' + n)).hexdigest()[:12]
         except Exception:
             zmd5 = 'MISSING'
         landed.append(("%s 三处同改" % n, src == w == t == zmd5,
@@ -234,7 +234,7 @@ def main():
     check("A 组：apply 未生效（资源没落到 www）—— 这是旧版的真实行为",
           not a_ok, "落地 %d/%d 项" % (sum(1 for _, o, _ in a_landed if o), len(a_landed)))
     check("A 组：输出**不含**生效计数（apply_to_system 从未执行）",
-          "FNSTYLE_APPLY_RESULT" not in a_out and
+          "FNHUB_APPLY_RESULT" not in a_out and
           re.search(r"生效\s*\d+", a_out) is None,
           repr(a_out[-160:]))
 
@@ -247,7 +247,7 @@ def main():
     for item, ok, detail in b_landed:
         check("B 组：" + item, ok, detail)
     check("B 组：输出含生效计数 ⇒ 实际命中了 /api/apply 并执行了 apply",
-          "FNSTYLE_APPLY_RESULT" in b_out or re.search(r"生效\s*\d+", b_out) is not None,
+          "FNHUB_APPLY_RESULT" in b_out or re.search(r"生效\s*\d+", b_out) is not None,
           repr(b_out[-200:]))
     check("B 组：输出含 ✓ 明细（逐项下发成功）",
           "✓" in b_out, repr(b_out[-160:]))
@@ -273,10 +273,10 @@ def main():
           "等待服务就绪超时（30s），跳过" not in pu)
     ic = (SRC / 'cmd/install_callback').read_text(encoding='utf-8')
     check("install_callback 有「已装过 → 兜底派发下发」的逻辑",
-          "post_upgrade.sh" in ic and "fnstyle.json" in ic)
+          "post_upgrade.sh" in ic and "fnhub.json" in ic)
     cg = (SRC / 'app/ui/index.cgi').read_text(encoding='utf-8')
-    check("index.cgi 内部模式输出 FNSTYLE_APPLY_RESULT（供重试判定）",
-          "FNSTYLE_APPLY_RESULT" in cg)
+    check("index.cgi 内部模式输出 FNHUB_APPLY_RESULT（供重试判定）",
+          "FNHUB_APPLY_RESULT" in cg)
 
     npass = sum(1 for _, ok, _ in CHECKS if ok)
     nfail = len(CHECKS) - npass

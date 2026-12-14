@@ -16,7 +16,7 @@ HTML="$ROOT/app/ui/index.html"
 CSS="$ROOT/app/ui/static/css/app.css"
 PROBE="$ROOT/verify/probe_topbar_band.py"
 
-TMP="$(mktemp -d /tmp/fnstyle_band_revert.XXXXXX)"
+TMP="$(mktemp -d /tmp/fnhub_band_revert.XXXXXX)"
 cp "$HTML" "$TMP/index.html"
 cp "$CSS"  "$TMP/app.css"
 

@@ -135,7 +135,7 @@ def test_history_store():
 def test_history_collect():
     section("history_collect（写入口径 / 查询封装 / 范围映射）")
     d = tempfile.mkdtemp()
-    os.environ["FNSTYLE_DATA_DIR"] = d
+    os.environ["FNHUB_DATA_DIR"] = d
 
     # 重新导入，指向临时数据目录
     for m in ("history_collect", "storage_collect"):
@@ -185,10 +185,10 @@ def test_history_collect():
 def test_http_route():
     section("HTTP 路由 /api/monitor/history")
     d = tempfile.mkdtemp()
-    os.environ["FNSTYLE_DATA_DIR"] = d
-    os.environ["FNSTYLE_UI_DIR"] = UI
+    os.environ["FNHUB_DATA_DIR"] = d
+    os.environ["FNHUB_UI_DIR"] = UI
 
-    for m in ("history_collect", "storage_collect", "monitor_collect", "fnstyle_server"):
+    for m in ("history_collect", "storage_collect", "monitor_collect", "fnhub_server"):
         sys.modules.pop(m, None)
     import storage_collect as sc
 
@@ -198,7 +198,7 @@ def test_http_route():
               (now - 100, "cpu", 60.0),
               (now - 100, "load1", 0.8), (now - 50, "load1", 1.2)])
 
-    import fnstyle_server as fs
+    import fnhub_server as fs
     port = 19917
     srv = fs.Server(("127.0.0.1", port), fs.Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()

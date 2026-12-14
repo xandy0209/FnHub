@@ -40,7 +40,7 @@ import urllib.error
 import urllib.request
 
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
-SERVER = os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+SERVER = os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 
 # ★ 假 CGI：O_APPEND 追加一行 ⇒ 计数绝对可靠（不用「读-改-写」）
 FAKE_CGI = r"""#!/bin/bash
@@ -56,7 +56,7 @@ echo '{"success":true,"from":"fake-cgi"}'
 WHITE_WRAPPER = r'''
 import os, sys, threading
 import importlib.util
-spec = importlib.util.spec_from_file_location("fnsrv", os.environ["FNSTYLE_SERVER_SRC"])
+spec = importlib.util.spec_from_file_location("fnsrv", os.environ["FNHUB_SERVER_SRC"])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
@@ -131,12 +131,12 @@ def lines(path):
 def make_env(ui, port, tmp, extra=None):
     env = dict(os.environ)
     env.update({
-        "FNSTYLE_UI_DIR": ui,
-        "FNSTYLE_PORT": str(port),
-        "FNSTYLE_BIND": "127.0.0.1",
-        "FNSTYLE_SERVER_LOG": os.path.join(tmp, "server.log"),
-        "FNSTYLE_SOCKET": "",
-        "FNSTYLE_GATEWAY_PREFIX": "/app/fnstyle",
+        "FNHUB_UI_DIR": ui,
+        "FNHUB_PORT": str(port),
+        "FNHUB_BIND": "127.0.0.1",
+        "FNHUB_SERVER_LOG": os.path.join(tmp, "server.log"),
+        "FNHUB_SOCKET": "",
+        "FNHUB_GATEWAY_PREFIX": "/app/fnhub",
     })
     env.pop("TRIM_DATA_SHARE_PATHS", None)
     if extra:
@@ -153,7 +153,7 @@ def make_ui(tmp, name="ui"):
         f.write(FAKE_CGI.replace("__LOG__", log))
     os.chmod(os.path.join(ui, "index.cgi"), 0o755)
     with open(os.path.join(ui, "index.html"), "w") as f:
-        f.write("<html><body>fnstyle</body></html>")
+        f.write("<html><body>fnhub</body></html>")
     return ui, log
 
 
@@ -172,8 +172,8 @@ def wait_up(port, path="/index.html", timeout=30):
 # ======================================================================
 BLACK_PROBES = [
     ("裸路径 /api/cleanup/kinds", "/api/cleanup/kinds"),
-    ("带 CGI 前缀", "/cgi/ThirdParty/fnstyle/index.cgi/api/cleanup/kinds"),
-    ("带网关前缀", "/app/fnstyle/api/cleanup/kinds"),
+    ("带 CGI 前缀", "/cgi/ThirdParty/fnhub/index.cgi/api/cleanup/kinds"),
+    ("带网关前缀", "/app/fnhub/api/cleanup/kinds"),
     ("尾斜杠", "/api/cleanup/kinds/"),
     ("CGI-only /api/version", "/api/version"),
 ]
@@ -183,7 +183,7 @@ def view_black():
     print("=" * 74)
     print("视角 1（黑盒）：各路径形态的 fork 次数")
     print("=" * 74)
-    tmp = tempfile.mkdtemp(prefix="fnstyle_diag_black_")
+    tmp = tempfile.mkdtemp(prefix="fnhub_diag_black_")
     ui, log = make_ui(tmp)
     port = free_port()
     proc = subprocess.Popen([sys.executable, SERVER], env=make_env(ui, port, tmp),
@@ -220,13 +220,13 @@ def view_white():
     print("\n" + "=" * 74)
     print("视角 2（白盒）：归一路径 + 分派结果")
     print("=" * 74)
-    tmp = tempfile.mkdtemp(prefix="fnstyle_diag_white_")
+    tmp = tempfile.mkdtemp(prefix="fnhub_diag_white_")
     ui, log = make_ui(tmp, "ui2")
     wrap = os.path.join(tmp, "wrapper.py")
     with open(wrap, "w") as f:
         f.write(WHITE_WRAPPER)
     port = free_port()
-    env = make_env(ui, port, tmp, {"FNSTYLE_SERVER_SRC": SERVER})
+    env = make_env(ui, port, tmp, {"FNHUB_SERVER_SRC": SERVER})
     proc = subprocess.Popen([sys.executable, wrap], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:

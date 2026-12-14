@@ -5,7 +5,7 @@
 # 背景（2026-11-11 实测）：
 #   fnOS 网关的 /cgi/ThirdParty/<pkg>/index.cgi 路径**强制校验 token**，
 #   无 token 一律返回 "invalid token"（连 /app/<prefix> 走 gateway_socket 也一样）。
-#   → QLink2Desktop 这类「反代到某个 URL」的桌面入口无法直接指向 fnstyle 的 CGI。
+#   → QLink2Desktop 这类「反代到某个 URL」的桌面入口无法直接指向 fnhub 的 CGI。
 #
 # 解法：
 #   本服务在独立端口（默认 9910，即 manifest 里的 service_port）上直接跑
@@ -13,7 +13,7 @@
 #   index.cgi 本身零鉴权，鉴权完全在 fnOS 网关层，所以这里不需要 token。
 #
 # 设计要点：
-#   1. URI 原样透传给 CGI（保留 /cgi/ThirdParty/fnstyle/index.cgi/ 前缀），
+#   1. URI 原样透传给 CGI（保留 /cgi/ThirdParty/fnhub/index.cgi/ 前缀），
 #      CGI 内部自己剥前缀，前端 app.js 的相对路径 'api/' 也就自动对上。
 #   2. 静态资源（/static/、/images/、/index.html）由本服务直接提供，
 #      不经过 CGI（快，且 CGI 只认 /api/... 路由）。
@@ -85,26 +85,26 @@ except Exception as _e:  # pragma: no cover
     print("[fnm-plugin] 能力模块加载失败：%s" % _e, flush=True)
 
 # ----------------------------- 路径配置 -----------------------------
-UI_DIR = os.environ.get("FNSTYLE_UI_DIR", "/var/apps/fnstyle/target/ui")
+UI_DIR = os.environ.get("FNHUB_UI_DIR", "/var/apps/fnhub/target/ui")
 CGI_SCRIPT = os.path.join(UI_DIR, "index.cgi")
 STATIC_ROOT = UI_DIR
 
-# ------------------------- 网关短地址（/app/fnstyle） -------------------------
+# ------------------------- 网关短地址（/app/fnhub） -------------------------
 # fnOS 允许应用自带 HTTP 服务并注册到系统网关：应用在自己的 target 目录里监听一个
 # unix socket，网关把 /app/<appname>/* 整段反代过去（鉴权由网关做）。
 # Fndesk 就是这么拿到 https://host:8443/app/fndesk 的，QLink2Desktop 同理。
 #
 # 不注册 socket 的话只能走 /cgi/ThirdParty/<pkg>/index.cgi/ 这条 CGI 统一入口，
-# 地址又长又没法改 —— 因为 /cgi 是分发器独占的前缀，应用无权改成 /fnstyle。
+# 地址又长又没法改 —— 因为 /cgi 是分发器独占的前缀，应用无权改成 /fnhub。
 #
-# ⚠️ 网关**不会**剥掉前缀，转过来的请求路径仍是 /app/fnstyle/api/config，
+# ⚠️ 网关**不会**剥掉前缀，转过来的请求路径仍是 /app/fnhub/api/config，
 #    所以 Handler 里要自己 strip 再路由（见 _strip_gateway_prefix）。
-GATEWAY_PREFIX = (os.environ.get("FNSTYLE_GATEWAY_PREFIX") or "/app/fnstyle").rstrip("/")
+GATEWAY_PREFIX = (os.environ.get("FNHUB_GATEWAY_PREFIX") or "/app/fnhub").rstrip("/")
 # 放在 target 根目录，和 Fndesk 的 /var/apps/fndesk/target/fndesk.sock 保持一致
-DEFAULT_SOCK = os.path.join(os.path.dirname(UI_DIR.rstrip("/")), "fnstyle.sock")
-# 默认**不**开 socket：短地址由独立的壳应用 fnstyleshort 负责（它独占 /app/fnstyle），
-# 本应用若也声明同一前缀会与之冲突。只有显式 set FNSTYLE_SOCKET 时才监听。
-SOCK_FILE = os.environ.get("FNSTYLE_SOCKET") or None
+DEFAULT_SOCK = os.path.join(os.path.dirname(UI_DIR.rstrip("/")), "fnhub.sock")
+# 默认**不**开 socket：短地址由独立的壳应用 fnhubshort 负责（它独占 /app/fnhub），
+# 本应用若也声明同一前缀会与之冲突。只有显式 set FNHUB_SOCKET 时才监听。
+SOCK_FILE = os.environ.get("FNHUB_SOCKET") or None
 
 
 def _default_log_path():
@@ -114,8 +114,8 @@ def _default_log_path():
     fnOS 安装时为 config/resource 声明的 data-share 建了软链
     /var/apps/<app>/shares/<name> -> /volN/@appshare/<app>，这个在任何设备上都成立。
     """
-    for cand in ("/var/apps/fnstyle/shares/fnstyle",
-                 "/var/apps/fnstyle/share/fnstyle"):
+    for cand in ("/var/apps/fnhub/shares/fnhub",
+                 "/var/apps/fnhub/share/fnhub"):
         if os.path.isdir(cand):
             return os.path.join(cand, "deskdata", "server.log")
     paths = os.environ.get("TRIM_DATA_SHARE_PATHS", "")
@@ -123,16 +123,16 @@ def _default_log_path():
         first = paths.split(":")[0]
         if first and os.path.isdir(first):
             return os.path.join(first, "deskdata", "server.log")
-    return "/vol1/@appshare/fnstyle/deskdata/server.log"
+    return "/vol1/@appshare/fnhub/deskdata/server.log"
 
 
-LOG_FILE = os.environ.get("FNSTYLE_SERVER_LOG") or _default_log_path()
-PORT = int(os.environ.get("FNSTYLE_PORT", "9910"))
-BIND = os.environ.get("FNSTYLE_BIND", "0.0.0.0")
+LOG_FILE = os.environ.get("FNHUB_SERVER_LOG") or _default_log_path()
+PORT = int(os.environ.get("FNHUB_PORT", "9910"))
+BIND = os.environ.get("FNHUB_BIND", "0.0.0.0")
 MAX_BODY = 64 * 1024 * 1024  # 64MB，主题包上传可能较大
 
 # CGI 前缀：CGI 内部靠它剥前缀，必须原样保留
-CGI_PREFIX = "/cgi/ThirdParty/fnstyle/index.cgi"
+CGI_PREFIX = "/cgi/ThirdParty/fnhub/index.cgi"
 
 # ------------------------- CGI 兜底熔断（v1.2.39） -------------------------
 # ★★★ 实机 CPU 风暴的第二道防线。
@@ -157,7 +157,7 @@ _cgi_rate_lock = threading.Lock()
 #   ⇒ 源头在反代规则（lucky）还是外部客户端，光看代码看不出来。
 #
 # ⇒ 这里加一个**可开关**的溯源日志：
-#     · 默认**关闭**（FNSTYLE_TRACE_REQUESTS=1 才开）⇒ 零开销、零磁盘占用
+#     · 默认**关闭**（FNHUB_TRACE_REQUESTS=1 才开）⇒ 零开销、零磁盘占用
 #     · 开启后也**只记录「异常密集」的路径**（1 秒内 > CGI_RATE_LIMIT 次）
 #       ⇒ 正常流量不写日志 ⇒ 磁盘不会被刷爆
 #     · 记录内容：远端 IP / User-Agent / Referer / 路径 / 命中次数
@@ -166,7 +166,7 @@ _cgi_rate_lock = threading.Lock()
 #   这个日志在实机上 460~660 次/秒 ⇒ 每秒几百行 ⇒ 若忘了关，
 #   一天能写几百 MB ⇒ 反过来把 NAS 磁盘打满。
 #   ⇒ 默认关 + 只记异常路径，两重保险。
-TRACE_REQUESTS = os.environ.get("FNSTYLE_TRACE_REQUESTS", "") in ("1", "true", "yes")
+TRACE_REQUESTS = os.environ.get("FNHUB_TRACE_REQUESTS", "") in ("1", "true", "yes")
 _trace_lock = threading.Lock()
 _trace_counts = {}       # (path, addr, ua) -> [timestamps]
 _TRACE_SAMPLE_WINDOW = 5.0
@@ -283,7 +283,7 @@ def safe_join(root, url_path):
 # ⚠️ 已知约束（需在设备上确认）：
 #   1. 本服务需有足够权限运行 `trim-cli app install-fpk`（通常随应用以 root/特权用户运行）。
 #   2. fnOS 的 fpk 多为「装新版覆盖旧版」；若 install-fpk 拒绝已安装的同名包，
-#      则回退到 uninstall + install，并先备份 share 里的 fnstyle.json（配置在 share 目录，
+#      则回退到 uninstall + install，并先备份 share 里的 fnhub.json（配置在 share 目录，
 #      不在应用包内，正常不会被清，这里再做一层保险）。
 #   3. 安装会触发应用中心重启本服务，UPDATE_STATE（内存态）随之消失属正常，
 #      前端靠轮询 /api/update/status 感知进度，重启后自动重新检查即显示「已是最新」。
@@ -301,14 +301,14 @@ _UPDATE_LOCK = threading.Lock()
 # ★ 实机事故（2026-12-13 13:53，老板反馈「自动更新后给卸载了，然后没有自动安装」）：
 #   时间线（实机日志坐实）：
 #     13:53:35  应用自己的版本检查发现 1.2.44（自动安装开关默认开启 ⇒ 前端自动触发）
-#     13:53:47  uninstall fnstyle 开始（系统样式被还原）
+#     13:53:47  uninstall fnhub 开始（系统样式被还原）
 #     13:53:48~57  appcenter-downloads 下产生 5 个**空的** upload-XXXXXXX-tpk 目录
 #                 ⇒ 5 次上传尝试，每次都失败在「解包之前」
 #     13:53:59  卸载完成 ⇒ **主应用从应用列表消失，只剩 4 个壳**
 #   ⇒ 卸载成功、安装失败、**无任何回滚** ⇒ 应用直接消失。
 #
 # ★ 根因（不是 fpk 坏了 —— 同一天 14:00 用 install-fpk --remote-path
-#   /vol1/1000/xxx.fpk 装同一个包**完全成功**，还解包出了 fnstyle-1.2.44-tpk）：
+#   /vol1/1000/xxx.fpk 装同一个包**完全成功**，还解包出了 fnhub-1.2.44-tpk）：
 #   ① **appcenter-cli 的上传通道看不见 /tmp**（它是服务端行为，
 #      会把本地 fpk 上传给 appcenter 服务端；/tmp 不是应用中心的数据卷）
 #      ⇒ 上传的是空文件 ⇒ 解包失败 ⇒ 5 次重试全败。
@@ -326,8 +326,8 @@ _UPDATE_LOCK = threading.Lock()
 #   实测 /vol1/1000/xxx.fpk 可传，/tmp/xxx.fpk 传出去是空文件。
 _UPD_FPK_DIR_CANDIDATES = (
     # data-share 下（跨升级幸存，应用中心可见）—— 首选
-    "/vol1/@appshare/fnstyle/deskdata/update",
-    "/var/apps/fnstyle/shares/fnstyle/deskdata/update",
+    "/vol1/@appshare/fnhub/deskdata/update",
+    "/var/apps/fnhub/shares/fnhub/deskdata/update",
 )
 _UPDATE_DIR = os.environ.get("TMPDIR") or "/tmp"
 
@@ -558,21 +558,21 @@ def _sha256_of(path):
 
 
 def _find_config_backup():
-    """定位 share 目录下的 fnstyle.json，返回 (src, dst) 用于备份/恢复。"""
+    """定位 share 目录下的 fnhub.json，返回 (src, dst) 用于备份/恢复。"""
     candidates = []
     paths = os.environ.get("TRIM_DATA_SHARE_PATHS", "")
     if paths:
         for p in paths.split(":"):
             if p and os.path.isdir(p):
                 candidates.append(p)
-    for c in ("/var/apps/fnstyle/shares/fnstyle",
-             "/var/apps/fnstyle/share/fnstyle"):
+    for c in ("/var/apps/fnhub/shares/fnhub",
+             "/var/apps/fnhub/share/fnhub"):
         if os.path.isdir(c):
             candidates.append(c)
     for base in candidates:
-        src = os.path.join(base, "deskdata", "fnstyle.json")
+        src = os.path.join(base, "deskdata", "fnhub.json")
         if os.path.isfile(src):
-            dst = os.path.join(_UPDATE_DIR, "fnstyle_config_backup.json")
+            dst = os.path.join(_UPDATE_DIR, "fnhub_config_backup.json")
             return src, dst
     return None, None
 
@@ -691,9 +691,9 @@ def _launch_detached_installer(fpk, version):
     """
     # 🔴 v1.2.45：日志与结果标记改放**持久路径**（原来在 /tmp，卸载即失）
     persist_dir = _resolve_update_persist_dir()
-    log_path = os.path.join(persist_dir, "fnstyle_update.log")
-    result_path = os.path.join(persist_dir, "fnstyle_update_result")
-    script_path = os.path.join(persist_dir, "fnstyle_updater.sh")
+    log_path = os.path.join(persist_dir, "fnhub_update.log")
+    result_path = os.path.join(persist_dir, "fnhub_update_result")
+    script_path = os.path.join(persist_dir, "fnhub_updater.sh")
     try:
         if os.path.exists(result_path):
             os.remove(result_path)
@@ -749,7 +749,7 @@ def _launch_detached_installer(fpk, version):
         "fi\n"
         "echo \"[$(date)] 预检通过：fpk ${FSZ} 字节，位于 $FPK\" >> \"$LOG\"\n"
         "VOL=''\n"
-        "TGT=\"$(readlink -f /var/apps/fnstyle/target 2>/dev/null || true)\"\n"
+        "TGT=\"$(readlink -f /var/apps/fnhub/target 2>/dev/null || true)\"\n"
         "case \"$TGT\" in /vol[0-9]*) VOL=\"${TGT#/vol}\"; VOL=\"${VOL%%%%/*}\";; esac\n"
         "echo \"[$(date)] 原安装卷: ${VOL:-未知}（$TGT）\" >> \"$LOG\"\n"
         "%s"  # backup（卸载前把配置备份出来）
@@ -758,17 +758,17 @@ def _launch_detached_installer(fpk, version):
         #   同名残留会让下一次安装直接报 `code:10233`（解包目录已存在），
         #   而 install-fpk **退出码仍是 0** ⇒ 只看退出码会把失败当成功。
         #   （与 v1.2.43 docker_desktop.py 的 _clean_downloads_residue 同思路。）
-        #   ⚠️ 安全边界：只删「目录名以 fnstyle- 开头且以 -tpk 结尾」的，
-        #      **不碰** fnstyle-dk-* 那些壳的残留（它们以 fnstyle-dk 开头，
-        #      但 fnstyle- 也会匹配到 ⇒ 用精确边界再排除一层）。
-        "for d in /vol*/appcenter-downloads/fnstyle-*-tpk; do\n"
+        #   ⚠️ 安全边界：只删「目录名以 fnhub- 开头且以 -tpk 结尾」的，
+        #      **不碰** fnhub-dk-* 那些壳的残留（它们以 fnhub-dk 开头，
+        #      但 fnhub- 也会匹配到 ⇒ 用精确边界再排除一层）。
+        "for d in /vol*/appcenter-downloads/fnhub-*-tpk; do\n"
         "  case \"$(basename \"$d\")\" in\n"
-        "    fnstyle-dk-*) continue ;;   # 壳的残留，不动\n"
+        "    fnhub-dk-*) continue ;;   # 壳的残留，不动\n"
         "  esac\n"
         "  rm -rf \"$d\" 2>/dev/null && echo \"[$(date)] 清理同名 -tpk 残留：$d\" >> \"$LOG\"\n"
         "done\n"
-        "echo \"[$(date)] uninstall fnstyle\" >> \"$LOG\"\n"
-        "yes 2>/dev/null | timeout 300 \"$CLI\" uninstall fnstyle >> \"$LOG\" 2>&1 || true\n"
+        "echo \"[$(date)] uninstall fnhub\" >> \"$LOG\"\n"
+        "yes 2>/dev/null | timeout 300 \"$CLI\" uninstall fnhub >> \"$LOG\" 2>&1 || true\n"
         "echo \"[$(date)] install-fpk\" >> \"$LOG\"\n"
         "if [ -n \"$VOL\" ]; then\n"
         "  timeout 600 \"$CLI\" install-fpk \"$FPK\" --volume \"$VOL\" >> \"$LOG\" 2>&1\n"
@@ -776,21 +776,21 @@ def _launch_detached_installer(fpk, version):
         "  timeout 600 \"$CLI\" install-fpk \"$FPK\" >> \"$LOG\" 2>&1\n"
         "fi\n"
         # 🔴🔴🔴 v1.2.45 **实机实测修正**（2026-12-13 06:31 真机日志坐实）：
-        #   原判定用「安装目录存在」：[ -d /var/apps/fnstyle ] ||
-        #   [ -d /usr/local/apps/@appcenter/fnstyle ]
+        #   原判定用「安装目录存在」：[ -d /var/apps/fnhub ] ||
+        #   [ -d /usr/local/apps/@appcenter/fnhub ]
         #   ⇒ 但这台 fnOS 上**这两个路径都不存在**（真实安装位置是
         #     /vol1/@appmeta/<app>，见实机 find 结果）⇒ 安装明明成功
         #     （日志明确打了 [Info]Installation complete.），却被判成失败
         #     ⇒ 误触发回滚 ⇒ 前端报「请手动安装」—— 假失败。
-        #   ⇒ 改成**权威判据**：`appcenter-cli list` 里出现 fnstyle
+        #   ⇒ 改成**权威判据**：`appcenter-cli list` 里出现 fnhub
         #     （与 v1.2.43 docker_desktop.py 的 _app_still_installed 同思路），
         #     目录检查降级为**兜底**（多路径都试，都不行才认失败）。
         "ok=0\n"
         "check_installed() {\n"
-        # 权威判据：应用中心已装列表里有 fnstyle
-        "  timeout 60 \"$CLI\" list 2>/dev/null | grep -qE '(^|[^A-Za-z0-9_-])fnstyle([^A-Za-z0-9_-]|$)' && return 0\n"
+        # 权威判据：应用中心已装列表里有 fnhub
+        "  timeout 60 \"$CLI\" list 2>/dev/null | grep -qE '(^|[^A-Za-z0-9_-])fnhub([^A-Za-z0-9_-]|$)' && return 0\n"
         # 兜底：已知可能的安装位置（不同 fnOS 版本路径不同）
-        "  for d in /var/apps/fnstyle /usr/local/apps/@appcenter/fnstyle /usr/local/apps/fnstyle /vol*/@appmeta/fnstyle; do\n"
+        "  for d in /var/apps/fnhub /usr/local/apps/@appcenter/fnhub /usr/local/apps/fnhub /vol*/@appmeta/fnhub; do\n"
         "    [ -d \"$d\" ] && return 0\n"
         "  done\n"
         "  return 1\n"
@@ -810,7 +810,7 @@ def _launch_detached_installer(fpk, version):
         #     ③ 都失败 ⇒ 明确报错（前端提示用户手动装），不再沉默。
         "if [ \"$ok\" -ne 1 ]; then\n"
         "  echo \"[$(date)] ★ 新版安装失败 ⇒ 启动回滚\" >> \"$LOG\"\n"
-        "  OLD=\"$(ls -1t \"$(dirname \"$FPK\")\"/fnstyle_*.fpk 2>/dev/null | grep -v \"$(basename \"$FPK\")\" | head -1)\"\n"
+        "  OLD=\"$(ls -1t \"$(dirname \"$FPK\")\"/fnhub_*.fpk 2>/dev/null | grep -v \"$(basename \"$FPK\")\" | head -1)\"\n"
         "  if [ -n \"$OLD\" ] && [ -s \"$OLD\" ]; then\n"
         "    echo \"[$(date)] 回滚：尝试用旧版包重装 $OLD\" >> \"$LOG\"\n"
         "    for v in \"$VOL\" 1 2 3 4; do\n"
@@ -865,14 +865,14 @@ def _update_worker(url, version, sha256):
             _upd_dir = _resolve_update_persist_dir()
         except Exception:
             _upd_dir = _UPDATE_DIR
-        fpk = os.path.join(_upd_dir, "fnstyle_update_%s.fpk" % version)
+        fpk = os.path.join(_upd_dir, "fnhub_update_%s.fpk" % version)
 
         # 🔴 v1.2.45：**先留旧版包**（回滚料）
         #    实机事故（2026-12-13 13:53）：新版装不上时，应用已经卸载了，
         #    而 fnOS 安装后不保留原始 fpk ⇒ 没有旧版包就**救不回来**。
         #    ⇒ 在卸载之前，从 appcenter 的 -tpk 残留里回收一份旧版包。
         try:
-            _rb = _recover_fpk_from_tpk("fnstyle", _upd_dir)
+            _rb = _recover_fpk_from_tpk("fnhub", _upd_dir)
             if _rb:
                 _update_set(message="已备份旧版本安装包（用于失败回滚）…")
         except Exception as e:
@@ -932,7 +932,7 @@ def _update_worker(url, version, sha256):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "fnstyle/1.0"
+    server_version = "fnhub/1.0"
     protocol_version = "HTTP/1.1"
 
     # ★★ v1.2.39：本次请求的响应是否已经发出（类属性兜底 + 实例级覆盖）。
@@ -959,10 +959,10 @@ class Handler(BaseHTTPRequestHandler):
         pass  # 自己记录
 
     def _strip_gateway_prefix(self):
-        """剥掉网关前缀，让同一个 Handler 既伺候 9910 直连、也伺候 /app/fnstyle。
+        """剥掉网关前缀，让同一个 Handler 既伺候 9910 直连、也伺候 /app/fnhub。
 
-        实测 fnOS 网关转发时不剥前缀：浏览器请求 /app/fnstyle/api/config，
-        应用收到的是 /app/fnstyle/api/config（可对照 Fndesk 的 access.log）。
+        实测 fnOS 网关转发时不剥前缀：浏览器请求 /app/fnhub/api/config，
+        应用收到的是 /app/fnhub/api/config（可对照 Fndesk 的 access.log）。
         所以这里自己剥，下游所有路由逻辑完全不用改。
         """
         p = self.path or "/"
@@ -994,13 +994,13 @@ class Handler(BaseHTTPRequestHandler):
         """把请求路径归一成**裸**的 /api/... 形态，供 _maybe_api_local 匹配。
 
         ★★★ v1.2.39 修复（实机 CPU 风暴根因）：
-          实机事故（2026-12-12）：fnstyle 后端以 **每秒 460~660 次**的速率
+          实机事故（2026-12-12）：fnhub 后端以 **每秒 460~660 次**的速率
           fork bash CGI 子进程，4 核 J3455 被 fork/exec 打满（load 20），
           而进程列表里每个都「看起来不忙」。
 
           故障链条（逐环实测）：
             ① 客户端高频请求 /api/cleanup/kinds
-            ② 路径**带前缀**到达 9910（/cgi/ThirdParty/fnstyle/index.cgi/api/...）
+            ② 路径**带前缀**到达 9910（/cgi/ThirdParty/fnhub/index.cgi/api/...）
             ③ `_maybe_api_local()` 用 `p == "/api/cleanup/kinds"` **精确字符串匹配**
                ⇒ 带前缀时匹配不上 ⇒ 掉进「CGI 兜底」
             ④ CGI 兜底 = **每请求 fork 一个完整 bash CGI 进程**
@@ -1019,11 +1019,11 @@ class Handler(BaseHTTPRequestHandler):
           与 `/api/cleanup/kinds` 语义相同 ⇒ 必须等价。
         """
         p = (self.path or "/").split("?", 1)[0]
-        # ① 剥 CGI 前缀（/cgi/ThirdParty/fnstyle/index.cgi）——
+        # ① 剥 CGI 前缀（/cgi/ThirdParty/fnhub/index.cgi）——
         #    ⚠️ 这里**必须**剥：它才是风暴的真正来源。
         if p.startswith(CGI_PREFIX):
             p = p[len(CGI_PREFIX):] or "/"
-        # ② 剥网关前缀（/app/fnstyle）—— 正常路径已被 _strip_gateway_prefix 剥过，
+        # ② 剥网关前缀（/app/fnhub）—— 正常路径已被 _strip_gateway_prefix 剥过，
         #    这里再剥一次是为了兜住「前缀套前缀」的形态。
         pre = GATEWAY_PREFIX
         if pre and (p == pre or p.startswith(pre + "/")):
@@ -1057,7 +1057,7 @@ class Handler(BaseHTTPRequestHandler):
                 #    ⇒ 同时兼容旧位置（老版本留下的标记）。
                 for _d in (_resolve_update_persist_dir(), _UPDATE_DIR):
                     try:
-                        with open(os.path.join(_d, "fnstyle_update_result")) as f:
+                        with open(os.path.join(_d, "fnhub_update_result")) as f:
                             r = f.read().strip()
                         if r.startswith("error"):
                             st["phase"] = "error"
@@ -1345,7 +1345,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _handle_docker_unpublish(self):
-        """把已发布的桌面入口撤下（POST）：{"pkgName": "fnstyle-dk-openlist"}。
+        """把已发布的桌面入口撤下（POST）：{"pkgName": "fnhub-dk-openlist"}。
 
         只撤「桌面入口」，**不动**同名 Docker 容器与其数据。
         """
@@ -1481,7 +1481,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         # 🔴🔴🔴 v1.2.39：**根因修复** —— 这里原来**漏了 return True**。
         #
-        # 实机事故（2026-12-12，老板报障）：fnstyle 后端以 **每秒 460~660 次**
+        # 实机事故（2026-12-12，老板报障）：fnhub 后端以 **每秒 460~660 次**
         # 的速率疯狂 fork bash CGI 子进程，4 核 J3455 被 fork/exec 打满
         # （load 20），进程列表里每个都「看起来不忙」；被处理的请求
         # **全是 GET /api/cleanup/kinds**。
@@ -1497,7 +1497,7 @@ class Handler(BaseHTTPRequestHandler):
         #   ③ bash CGI 内部（第 2580 行）会 **curl 127.0.0.1:9910/api/cleanup/kinds**
         #      ⇒ 又回到 ①② ⇒ **又 fork 一个 bash** ⇒ **自递归 fork 链**
         #      ⇒ 每个 HTTP 请求 fork 出**一串** bash，而不是 1 个
-        #   ⇒ 叠成 460~660 次/秒 的进程风暴 + /tmp/fnstyle_cleanup.<pid> 堆积
+        #   ⇒ 叠成 460~660 次/秒 的进程风暴 + /tmp/fnhub_cleanup.<pid> 堆积
         #
         # ⚠️ 注意：这个问题**与路径前缀无关** —— 裸路径 /api/cleanup/kinds
         #    同样会漏。老板报的「治本：剥掉网关/CGI 前缀再比对」只能治**另一半**，
@@ -2023,7 +2023,7 @@ class Handler(BaseHTTPRequestHandler):
             "value": None,
             "unit": "",
             "threshold": None,
-            "text": "这是一条 FnStyle 测试消息 —— 收到即说明 Webhook 通道配置正确。",
+            "text": "这是一条 FnHub 测试消息 —— 收到即说明 Webhook 通道配置正确。",
         }])
         results = []
         ok_any = False
@@ -2179,11 +2179,11 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _redirect_bare_prefix(self):
-        """把不带尾斜杠的 /app/fnstyle 跳到 /app/fnstyle/。
+        """把不带尾斜杠的 /app/fnhub 跳到 /app/fnhub/。
 
         ⚠️ 这一跳是必需的：页面用**相对路径**引资源（static/css/app.css）。
-        浏览器把「/app/fnstyle」当作文件，相对路径会解析成 /app/static/...；
-        只有以斜杠结尾才会解析成 /app/fnstyle/static/...。
+        浏览器把「/app/fnhub」当作文件，相对路径会解析成 /app/static/...；
+        只有以斜杠结尾才会解析成 /app/fnhub/static/...。
         少了这一跳，手输短地址会打开一个没有任何样式的空壳页。
         """
         if (self.path or "") == GATEWAY_PREFIX:
@@ -2294,7 +2294,7 @@ class Handler(BaseHTTPRequestHandler):
         """
         env = {}
         for k, v in os.environ.items():
-            if k.startswith("TRIM_") or k.startswith("FNSTYLE_"):
+            if k.startswith("TRIM_") or k.startswith("FNHUB_"):
                 env[k] = v
         for k in ("PATH", "LANG", "LC_ALL", "LANGUAGE", "HOME", "TZ", "TMPDIR"):
             if k in os.environ:
@@ -2439,7 +2439,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, rest, ctype, headers)
 
     # ---------------- 动词分发 ----------------
-    # 每个动词入口先剥网关前缀（/app/fnstyle），下游 _serve_static / _run_cgi 无感。
+    # 每个动词入口先剥网关前缀（/app/fnhub），下游 _serve_static / _run_cgi 无感。
     # GET/HEAD 先做一次「裸前缀 → 带尾斜杠」的 302（见 _redirect_bare_prefix）。
     def do_GET(self):
         if self._redirect_bare_prefix():
@@ -2512,8 +2512,23 @@ def main():
         log("❌ CGI 不存在: %s" % CGI_SCRIPT)
         sys.exit(1)
 
+    # ---- ★★ v1.2.53：旧包（fnstyle）数据迁移 ----
+    #   改名 ⇒ data-share 的 share 名变了 ⇒ 老板的老配置留在旧目录，
+    #   新应用读不到 ⇒ 表现为「装完配置全空」。
+    #   ⚠️ 幂等（已迁移过直接跳过）、失败静默（不阻断启动）。
+    #   ⚠️ install_callback 里已在播种**之前**跑过一次；这里是双保险，
+    #      覆盖「服务被单独拉起」等不走安装回调的路径。
+    try:
+        sys.path.insert(0, UI_DIR)
+        import fnhub_paths as _hp
+        _moved = _hp.migrate_legacy_data(verbose=False)
+        if _moved:
+            log("  旧数据迁移 : %d 项已从 fnstyle 迁入（详见安装日志）" % len(_moved))
+    except Exception as e:
+        log("  ⚠️ 旧数据迁移跳过（不影响启动）: %s" % e)
+
     srv = Server((BIND, PORT), Handler)
-    log("FnStyle HTTP 服务已启动 http://%s:%d/" % (BIND, PORT))
+    log("FnHub HTTP 服务已启动 http://%s:%d/" % (BIND, PORT))
     log("  静态根目录 : %s" % STATIC_ROOT)
     log("  CGI 脚本   : %s" % CGI_SCRIPT)
 
@@ -2532,7 +2547,7 @@ def main():
     # ---- 网关 socket（可选；默认关闭，见 SOCK_FILE 说明）----
     unix_srv = None
     if not SOCK_FILE:
-        log("  网关 socket : 未启用（短地址由 fnstyleshort 壳应用提供）")
+        log("  网关 socket : 未启用（短地址由 fnhubshort 壳应用提供）")
     else:
         try:
             parent = os.path.dirname(SOCK_FILE) or "."

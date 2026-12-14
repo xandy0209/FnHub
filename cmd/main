@@ -1,19 +1,19 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
-# FnStyle —— 生命周期主控脚本（start / stop / status）
+# FnHub —— 生命周期主控脚本（start / stop / status）
 #
 # 本应用提供三种访问方式，**同一份代码、同一份数据**：
-#   1. 短地址（推荐）：/app/fnstyle
-#      本应用自己监听一个 unix socket（<target>/fnstyle.sock），fnOS 网关整段反代过来，
+#   1. 短地址（推荐）：/app/fnhub
+#      本应用自己监听一个 unix socket（<target>/fnhub.sock），fnOS 网关整段反代过来，
 #      与 Fndesk（/app/fndesk）、QLink2Desktop（/app/qlink2desktop）同一机制。
 #      走网关鉴权，需要 fnOS 登录态。
-#   2. 长地址（兼容）：/cgi/ThirdParty/fnstyle/index.cgi/
+#   2. 长地址（兼容）：/cgi/ThirdParty/fnhub/index.cgi/
 #      走 fnOS 内置 CGI 分发器，纯 bash 实现，不依赖 python3，作为短地址不可用时的兜底。
 #   3. 独立 HTTP 服务：监听 service_port（默认 9910），供 QLink2Desktop 等
 #      以 HTTPS 反代 —— 因为 fnOS 网关的 CGI 路径强制校验 token，无法被反向
 #      代理直接访问；而 index.cgi 自身零鉴权，所以起一个本地 CGI 包装服务即可。
 #
-# 数据存储在 data-share（/volN/@appshare/fnstyle/deskdata），三个入口完全一致。
+# 数据存储在 data-share（/volN/@appshare/fnhub/deskdata），三个入口完全一致。
 #
 # ⚠️ 可移植性（打包要求）：
 #   - 不硬编码 /vol1：不同设备系统盘可能是 vol2/vol3。
@@ -23,13 +23,13 @@
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
-APP_NAME="fnstyle"
-# FNSTYLE_APP_ROOT 仅用于调试/测试时指向别处的安装目录；
+APP_NAME="fnhub"
+# FNHUB_APP_ROOT（兼容旧 FNSTYLE_APP_ROOT）仅用于调试/测试时指向别处的安装目录；
 # fnOS 正常运行时走标准软链 /var/apps/<app>/target。
-APP_ROOT="${FNSTYLE_APP_ROOT:-/var/apps/${APP_NAME}/target}"
+APP_ROOT="${FNHUB_APP_ROOT:-${FNSTYLE_APP_ROOT:-/var/apps/${APP_NAME}/target}}"
 UI_DIR="${APP_ROOT}/ui"
-SERVER="${UI_DIR}/fnstyle_server.py"
-PORT="${TRIM_SERVICE_PORT:-${FNSTYLE_PORT:-9910}}"
+SERVER="${UI_DIR}/fnhub_server.py"
+PORT="${TRIM_SERVICE_PORT:-${FNHUB_PORT:-${FNSTYLE_PORT:-9910}}}"
 
 # ---- 数据共享目录：shares 软链 → TRIM_DATA_SHARE_PATHS → /vol1（老设备兜底）----
 resolve_share_root() {
@@ -49,7 +49,7 @@ DATA_DIR="${SHARE_ROOT}/deskdata"
 
 # ---- 运行时数据目录：优先用 fnOS 提供的 TRIM_PKGVAR ----
 RUN_DIR="${TRIM_PKGVAR:-/var/apps/${APP_NAME}/var}"
-PID_FILE="${RUN_DIR}/fnstyle_server.pid"
+PID_FILE="${RUN_DIR}/fnhub_server.pid"
 LOG_FILE="${DATA_DIR}/server.log"
 
 mkdir -p "${DATA_DIR}" "${RUN_DIR}" 2>/dev/null
@@ -113,11 +113,11 @@ port_listening() {
 #    socket 文件一直都在，9910 也一直正常，只有 socket 没人监听。
 #    所以必须做一次**真实连接**：连得上 ⇒ 有人在 listen ⇒ socket 是活的。
 socket_ok() {
-    [ -S "${APP_ROOT}/fnstyle.sock" ] || return 1
+    [ -S "${APP_ROOT}/fnhub.sock" ] || return 1
     # 用 python3 做一次真实连接探测（fnOS 自带 python3，
-    # 且 fnstyle_server.py 本来就依赖它）。
+    # 且 fnhub_server.py 本来就依赖它）。
     if command -v python3 >/dev/null 2>&1; then
-        python3 - "${APP_ROOT}/fnstyle.sock" <<'PYEOF' >/dev/null 2>&1
+        python3 - "${APP_ROOT}/fnhub.sock" <<'PYEOF' >/dev/null 2>&1
 import socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.settimeout(3)
@@ -157,7 +157,7 @@ start_server() {
         # 进程活着但 socket 不在 → 强制重启，让新进程重新 bind。
         echo "检测到服务进程存活但网关 socket 缺失，重启服务以重建 socket..." >&2
         stop_server >/dev/null 2>&1 || true
-        rm -f "${PID_FILE}" "${APP_ROOT}/fnstyle.sock" 2>/dev/null || true
+        rm -f "${PID_FILE}" "${APP_ROOT}/fnhub.sock" 2>/dev/null || true
         # ⚠️ 必须等旧进程真正退出再拉新的，否则两个实例会抢同一个 socket
         #    （旧进程退出时还会删掉 socket 文件，把新进程的 socket 一起删了）。
         local w=0
@@ -185,32 +185,32 @@ start_server() {
 
     # setsid 让进程脱离当前会话（避免 CGI/父进程退出时被带走）。
     # 非 Linux 环境（如本地调试）没有该命令，回退到普通 nohup。
-    export FNSTYLE_PORT="${PORT}"
-    export FNSTYLE_UI_DIR="${UI_DIR}"
-    export FNSTYLE_SERVER_LOG="${LOG_FILE}"
-    # 网关短地址 /app/fnstyle：
+    export FNHUB_PORT="${PORT}"
+    export FNHUB_UI_DIR="${UI_DIR}"
+    export FNHUB_SERVER_LOG="${LOG_FILE}"
+    # 网关短地址 /app/fnhub：
     #   应用自己监听一个 unix socket，由 fnOS 网关整段反代过来
     #   （与 Fndesk / QLink2Desktop 同一机制）。
     #   ⚠️ gatewayPrefix 必须等于 /app/<应用名>，否则应用中心会**整段丢弃**
     #      gatewaySocket/gatewayPrefix 两个字段（静默丢弃，没有任何日志），
-    #      短地址就永远打不开。这里正好满足：APP_NAME=fnstyle → /app/fnstyle。
+    #      短地址就永远打不开。这里正好满足：APP_NAME=fnhub → /app/fnhub。
     #   ⚠️ socket 文件必须在应用中心解析 ui/config 之前就存在，
     #      所以 install_callback 里也要先把服务拉起来（见 install_callback）。
-    export FNSTYLE_SOCKET="${APP_ROOT}/fnstyle.sock"
-    export FNSTYLE_GATEWAY_PREFIX="/app/${APP_NAME}"
+    export FNHUB_SOCKET="${APP_ROOT}/fnhub.sock"
+    export FNHUB_GATEWAY_PREFIX="/app/${APP_NAME}"
 
     # ⚠️⚠️ v1.1.75 修复（表现为桌面入口 502 Bad Gateway）：
     #
     #   服务**必须**以 root 身份运行，有两个硬性原因：
-    #     ① 网关 socket 要建在 ${APP_ROOT}/fnstyle.sock，
-    #        而 ${APP_ROOT}（= /usr/local/apps/@appcenter/fnstyle）
-    #        的 ACL 只授权了 fnstyle 用户和 root：
-    #            user::rwx / user:fnstyle:rwx / other::r-x
+    #     ① 网关 socket 要建在 ${APP_ROOT}/fnhub.sock，
+    #        而 ${APP_ROOT}（= /usr/local/apps/@appcenter/fnhub）
+    #        的 ACL 只授权了 fnhub 用户和 root：
+    #            user::rwx / user:fnhub:rwx / other::r-x
     #        普通用户（含管理员 xandy0209）**没有写权限**，
     #        bind 会直接 [Errno 13] Permission denied →
     #        网关连不上 → 桌面入口 502，而 9910 直连一切正常。
     #     ② 存储卡的 SMART 数据靠 `smartctl /dev/sda` 采集，
-    #        读裸块设备需要 root；降权到 fnstyle 用户会全部读失败
+    #        读裸块设备需要 root；降权到 fnhub 用户会全部读失败
     #        （实测 "Smartctl open device: /dev/sda failed: Permission denied"）。
     #
     #   因此：应用中心（root）调用时直接跑；被普通用户手工调用时
@@ -220,11 +220,11 @@ start_server() {
         # 失败则明确报错，不要静默地以低权限跑起来。
         if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
             exec sudo -E env \
-                FNSTYLE_PORT="${FNSTYLE_PORT}" \
-                FNSTYLE_UI_DIR="${FNSTYLE_UI_DIR}" \
-                FNSTYLE_SERVER_LOG="${FNSTYLE_SERVER_LOG}" \
-                FNSTYLE_SOCKET="${FNSTYLE_SOCKET}" \
-                FNSTYLE_GATEWAY_PREFIX="${FNSTYLE_GATEWAY_PREFIX}" \
+                FNHUB_PORT="${FNHUB_PORT}" \
+                FNHUB_UI_DIR="${FNHUB_UI_DIR}" \
+                FNHUB_SERVER_LOG="${FNHUB_SERVER_LOG}" \
+                FNHUB_SOCKET="${FNHUB_SOCKET}" \
+                FNHUB_GATEWAY_PREFIX="${FNHUB_GATEWAY_PREFIX}" \
                 bash "$0" start
         fi
         log_err "服务必须以 root 运行（网关 socket 目录权限 + SMART 采集需要 root）；请用 sudo 执行"
@@ -262,7 +262,7 @@ start_server() {
     local j=0
     while [ "${j}" -lt 10 ]; do
         if socket_ok; then
-            echo "网关 socket 已就绪：${APP_ROOT}/fnstyle.sock"
+            echo "网关 socket 已就绪：${APP_ROOT}/fnhub.sock"
             return 0
         fi
         sleep 0.5
@@ -286,7 +286,7 @@ stop_server() {
         rm -f "${PID_FILE}" 2>/dev/null
         # 进程已被回收但 socket 文件可能还在（异常退出/被杀 -9 时服务来不及清）
         # 留着它会让网关连到一个死 socket → 桌面入口打不开
-        rm -f "${APP_ROOT}/fnstyle.sock" 2>/dev/null
+        rm -f "${APP_ROOT}/fnhub.sock" 2>/dev/null
         echo "服务未运行"
         return 0
     fi
@@ -300,7 +300,7 @@ stop_server() {
     done
     kill -9 "${pid}" 2>/dev/null
     rm -f "${PID_FILE}" 2>/dev/null
-    rm -f "${APP_ROOT}/fnstyle.sock" 2>/dev/null
+    rm -f "${APP_ROOT}/fnhub.sock" 2>/dev/null
     echo "服务已停止"
     return 0
 }

@@ -88,19 +88,19 @@ def unregister_web_entry(appname):
 # 壳应用包名前缀：加前缀避免与老板已装的真实应用名冲突
 # （今日已上线 openlist / pansou / lunatv / trackferry 四个壳应用，
 #   它们用的是裸容器名 —— 再次发布同名容器会报 10236）
-PKG_PREFIX = "fnstyle-dk-"
+PKG_PREFIX = "fnhub-dk-"
 
 # 应用包落点：优先用 **data-share（升级/卸载都保留）**，
-# 回退到 FnStyle 自身的运行目录（随应用卸载一并清掉）。
-# ⚠️ 真机上 /var/apps/fnstyle/var 由应用中心创建且属主是应用用户，
+# 回退到 FnHub 自身的运行目录（随应用卸载一并清掉）。
+# ⚠️ 真机上 /var/apps/fnhub/var 由应用中心创建且属主是应用用户，
 #    本服务以 root 运行可以写；但本地/异常环境下可能不存在 →
 #    必须有回退路径，否则整个发布功能直接不可用。
 #
 # 🔴🔴🔴 v1.2.42 根因修复（老板 2026-12-13 实机反馈「docker 应用桌面也没了」）：
-#   老实现把 fpk 落在 **/var/apps/fnstyle/var/docker_desktop**（首选）⇒
+#   老实现把 fpk 落在 **/var/apps/fnhub/var/docker_desktop**（首选）⇒
 #   而 fnOS 升级流程是「先卸载旧版 → 再装新版」⇒ **卸载会把这个目录整个删掉**
 #   ⇒ 升级后壳的 fpk **全部丢失** ⇒ post_upgrade.sh 的「重发壳」环节报
-#      「安装包不存在：/var/apps/fnstyle/var/docker_desktop/fnstyle-dk-xxx.fpk」
+#      「安装包不存在：/var/apps/fnhub/var/docker_desktop/fnhub-dk-xxx.fpk」
 #   ⇒ 两个已发布的壳都没能重发 ⇒ **桌面上的 Docker 应用图标消失**。
 #   ⇒ 现在把 data-share 提到**最前面**（data-share 跨卸载/升级幸存），
 #      /var/apps/... 只作回退。
@@ -124,21 +124,21 @@ PKG_PREFIX = "fnstyle-dk-"
 #     · BUILD_DIR_CANDIDATES —— **临时构建目录**（用完即删）
 #     · KEEP_DIR            —— **留存目录**（跨升级幸存，只进不删）
 WORK_DIR_CANDIDATES = (
-    "/vol1/@appshare/fnstyle/deskdata/docker_desktop",
-    "/var/apps/fnstyle/var/docker_desktop",
-    "/var/apps/fnstyle/target/var/docker_desktop",
-    "/tmp/fnstyle-docker-desktop",
+    "/vol1/@appshare/fnhub/deskdata/docker_desktop",
+    "/var/apps/fnhub/var/docker_desktop",
+    "/var/apps/fnhub/target/var/docker_desktop",
+    "/tmp/fnhub-docker-desktop",
 )
 
 # 🔴 v1.2.43：临时**构建**目录（与留存目录分开，避免自删/互相覆盖）
 BUILD_DIR_CANDIDATES = (
-    "/vol1/@appshare/fnstyle/deskdata/docker_desktop/build",
-    "/var/apps/fnstyle/var/docker_desktop/build",
-    "/tmp/fnstyle-docker-desktop/build",
+    "/vol1/@appshare/fnhub/deskdata/docker_desktop/build",
+    "/var/apps/fnhub/var/docker_desktop/build",
+    "/tmp/fnhub-docker-desktop/build",
 )
 
 # 🔴 v1.2.43：fpk **留存**目录（跨升级幸存；只进不删）
-KEEP_DIR = "/vol1/@appshare/fnstyle/deskdata/docker_desktop/keep"
+KEEP_DIR = "/vol1/@appshare/fnhub/deskdata/docker_desktop/keep"
 
 # fnOS 应用中心 CLI（NAS 本机预装）
 #
@@ -219,13 +219,46 @@ ALL_MODES = (MODE_DIRECT,)
 LEGACY_GATEWAY_ALIASES = ("gateway", "gw", "proxy", "gateway-sock", "sock")
 
 # 容器 labels 的声明前缀（QLink2Desktop 用 watchcow.port / watchcow.title 这类
-#   命名空间；FnStyle 用 fnstyle.*）
-LABEL_MODE = "fnstyle.mode"
-LABEL_PORT = "fnstyle.port"
-LABEL_TITLE = "fnstyle.title"
-LABEL_PATH = "fnstyle.path"
+#   命名空间；FnHub 用 fnhub.*）
+# ★★ v1.2.53 改名兼容：**新标签优先，旧标签兜底**。
+#   老板**已经发布**的容器带的是旧标签（fnstyle.port=5244 等），
+#   改名后若只认新标签 ⇒ 这些容器的端口/标题/路径全读不到
+#   ⇒ 桌面入口打开就是坏的。⇒ 必须双读。
+LABEL_MODE = "fnhub.mode"
+LABEL_PORT = "fnhub.port"
+LABEL_TITLE = "fnhub.title"
+LABEL_PATH = "fnhub.path"
 # 🔴 v1.2.3 新增：外网 URL 的容器级声明（发布时录入的值也可用 label 预置）
-LABEL_EXTERNAL = "fnstyle.external"
+LABEL_EXTERNAL = "fnhub.external"
+
+# 旧标签（v1.2.52 及以前）：仅用于**读取兼容**，不再对外写出
+# ★★ 键必须是**新标签全名**（与 _label_get 的入参一致）——
+#   v1.2.53 首版这里写成短名（"port" 等）⇒ _label_get 查不到 ⇒ 双读完全失效
+#   ⇒ 老板已发布的带 fnstyle.* 标签的容器，端口/标题全读不到。
+LEGACY_LABELS = {
+    "fnhub.mode": "fnstyle.mode",
+    "fnhub.port": "fnstyle.port",
+    "fnhub.title": "fnstyle.title",
+    "fnhub.path": "fnstyle.path",
+    "fnhub.external": "fnstyle.external",
+}
+
+
+def _label_get(labels, key):
+    """读容器 label：新标签优先，旧标签兜底（v1.2.53 改名兼容）。
+
+    ⚠️ key 必须是**新标签全名**（如 "fnhub.port"），
+       LEGACY_LABELS 用同名键映射到旧标签（如 "fnstyle.port"）。
+    """
+    labels = labels if isinstance(labels, dict) else {}
+    val = labels.get(key)
+    if val not in (None, ""):
+        return val
+    legacy = LEGACY_LABELS.get(key)
+    if legacy:
+        return labels.get(legacy)
+    return None
+
 
 # 各形态在 UI 上的说明文案（前端展示用）
 # 🔴 v1.2.3：只剩 direct 一种形态。
@@ -274,11 +307,11 @@ def read_mode_labels(labels):
     """
     labels = labels if isinstance(labels, dict) else {}
     return {
-        "mode": normalize_mode(labels.get(LABEL_MODE)),
-        "port": str(labels.get(LABEL_PORT) or "").strip(),
-        "title": str(labels.get(LABEL_TITLE) or "").strip(),
-        "path": str(labels.get(LABEL_PATH) or "").strip(),
-        "external": str(labels.get(LABEL_EXTERNAL) or "").strip(),
+        "mode": normalize_mode(_label_get(labels, LABEL_MODE)),
+        "port": str(_label_get(labels, LABEL_PORT) or "").strip(),
+        "title": str(_label_get(labels, LABEL_TITLE) or "").strip(),
+        "path": str(_label_get(labels, LABEL_PATH) or "").strip(),
+        "external": str(_label_get(labels, LABEL_EXTERNAL) or "").strip(),
     }
 
 
@@ -293,7 +326,7 @@ def resolve_publish_mode(container_data, override=None):
     labels = ((container_data or {}).get("Config") or {}).get("Labels") or {}
     if override and (override or "").strip():
         return MODE_DIRECT, "override"
-    if labels.get(LABEL_MODE):
+    if _label_get(labels, LABEL_MODE):
         return MODE_DIRECT, "label"
     return MODE_DIRECT, "default"
 
@@ -361,7 +394,7 @@ _URL_ALLOWED_SCHEMES = ("http://", "https://")
 #    若老板之后改了 NAS 名字/换 IP ⇒ 旧壳的白名单会过期
 #    ⇒ 此时靠 isPrivateHost() 兜底（IP 访问仍正常）；
 #      域名访问若漏判 ⇒ 会去内嵌外网 URL ⇒ 现象是「内网访问绕到外网」。
-#    ⇒ 补救路径：在 FnStyle 里点「更新入口」重发即可刷新白名单。
+#    ⇒ 补救路径：在 FnHub 里点「更新入口」重发即可刷新白名单。
 def collect_lan_hosts():
     """采集本机可被用作内网访问的地址集合（去重、只保留字符串）。"""
     out = []
@@ -1281,7 +1314,7 @@ SHELL_HTML = """<!doctype html>
     if (!url) {{
       fail(isLan()
         ? '内网直连端口未配置，请检查该应用的发布配置。'
-        : '外网访问未配置。请在 FnStyle 的「Docker 应用」里发布时填写外网 URL，或在内网环境下使用。');
+        : '外网访问未配置。请在 FnHub 的「Docker 应用」里发布时填写外网 URL，或在内网环境下使用。');
       return;
     }}
     // 把承载页所在的这个新标签页换成目标应用。
@@ -1732,7 +1765,7 @@ def _http_fetch(url, timeout=_ICON_FETCH_TIMEOUT):
     """抓一个 URL 的字节。跟随重定向（OpenList 的 favicon 会 302 到外网）。"""
     import urllib.request
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (compatible; FnStyle/1.0)",
+        "User-Agent": "Mozilla/5.0 (compatible; FnHub/1.0)",
         "Accept": "image/*,*/*;q=0.8",
     })
     opener = urllib.request.build_opener(urllib.request.HTTPRedirectHandler())
@@ -1765,8 +1798,8 @@ def fetch_container_icon(port, candidates=None, container=None):
     port = int(port)
     # 🔴 抓图标连的是**容器在宿主机上的端口**。
     #    服务端跑在 NAS 上 → 127.0.0.1 即宿主机（正确）。
-    #    本机调试 / 单元测试 → 用 FNSTYLE_DOCKER_HOST 覆盖成 NAS 地址。
-    host = (os.environ.get("FNSTYLE_DOCKER_HOST") or "127.0.0.1").strip()
+    #    本机调试 / 单元测试 → 用 FNHUB_DOCKER_HOST 覆盖成 NAS 地址。
+    host = (os.environ.get("FNHUB_DOCKER_HOST") or "127.0.0.1").strip()
     base = "http://%s:%d" % (host or "127.0.0.1", port)
     if candidates is None:
         candidates = [
@@ -1945,7 +1978,7 @@ def installed_shell_mode(appname, bases=None):
 
     ⚠️ 为什么必须能识别 legacy_gateway：
        老板 NAS 上还装着 v1.2.1 之前发的 3 个 gateway 壳
-       （fnstyle-dk-lunatv-core / -trackferry / -pansouweb）。
+       （fnhub-dk-lunatv-core / -trackferry / -pansouweb）。
        它们带的是**旧网关改写逻辑** ⇒ 正是白屏的根源
        ⇒ 必须被识别出来并在刷新时重发成直连形态。
 
@@ -2078,7 +2111,7 @@ def shell_needs_refresh(appname, current_version=None, mode=None, bases=None,
 
     真机事故（2026-12-04，老板 NAS）：
       老板要把**从未发布过**的 openlist 容器发布到桌面
-      ⇒ 已安装壳里没有 fnstyle-dk-openlist
+      ⇒ 已安装壳里没有 fnhub-dk-openlist
       ⇒ 旧代码：mode 识别不出来（""）⇒ 落到 gateway 分支
       ⇒ 读不到 gw_proxy.py ⇒ inst="" ⇒ 判「需刷新」⇒ **拦截首次发布**
       ⇒ 报错文案「桌面入口版本过旧，已阻止发布：已安装的桌面入口缺少网关代理文件
@@ -2121,7 +2154,7 @@ def shell_needs_refresh(appname, current_version=None, mode=None, bases=None,
     # 🔴🔴🔴 v1.2.4.1 修正（实机发现）：
     #    上一版把「异常版本」一律当「已是最新」⇒ **坏壳永远不会被修复**。
     #    实机证据（老板 NAS）：
-    #        POST /api/docker/refresh → skipped:["fnstyle-dk-openlist"]
+    #        POST /api/docker/refresh → skipped:["fnhub-dk-openlist"]
     #        message: "已安装的桌面入口版本标记异常(0.0.0) 按「已是最新」处理"
     #    ⇒ 壳永远停在 0.0.0 ⇒ 桌面图标点开永远是坏形态。
     #
@@ -2642,7 +2675,7 @@ def _clean_downloads_residue(appname):
 
 
 def _appname_from_fpk(fpk_path):
-    """从 fpk 路径推断包名（fnstyle-dk-xxx.fpk → fnstyle-dk-xxx）。"""
+    """从 fpk 路径推断包名（fnhub-dk-xxx.fpk → fnhub-dk-xxx）。"""
     base = os.path.basename(fpk_path or "")
     if base.lower().endswith(".fpk"):
         base = base[:-4]
@@ -2834,7 +2867,7 @@ def _app_still_installed(appname, timeout=60):
     # ---- 表格文本格式：取 APP NAME 列（第 1 列）做精确匹配 ----
     #     行格式： "│ openlist             │ OpenList     │ 1.0.0   │ running │"
     #     ⚠️ 必须按列切分后精确比对，不能整行包含 —— 否则
-    #        "openlist" 会命中 "fnstyle-dk-openlist" 那一行 ⇒ 误判「还在」。
+    #        "openlist" 会命中 "fnhub-dk-openlist" 那一行 ⇒ 误判「还在」。
     for ln in (text or "").split("\n"):
         if "│" not in ln:
             continue
@@ -2898,7 +2931,7 @@ def safe_appname(container_name):
 def _resolve_work_dir(preferred=None):
     """挑一个**可写**的**临时构建目录**（按候选顺序试）。
 
-    ⚠️ 不硬编码单一路径 —— 真机上 /var/apps/fnstyle/var 存在且可写，
+    ⚠️ 不硬编码单一路径 —— 真机上 /var/apps/fnhub/var 存在且可写，
        但本地调试 / 异常环境下可能缺失 → 必须有回退，否则功能不可用。
 
     🔴🔴🔴 v1.2.43：**构建目录优先走 BUILD_DIR_CANDIDATES**。
@@ -2909,7 +2942,7 @@ def _resolve_work_dir(preferred=None):
     cands = []
     if preferred:
         cands.append(preferred)
-    env = os.environ.get("FNSTYLE_DOCKER_WORK_DIR")
+    env = os.environ.get("FNHUB_DOCKER_WORK_DIR")
     if env:
         cands.append(env)
     cands.extend(BUILD_DIR_CANDIDATES)
@@ -2991,7 +3024,7 @@ def publish_to_desktop(container_name, title=None, port=None,
     # 为什么必须有这道闸：
     #   壳 fpk 内部**打进了一份** gw_proxy.py（build_shell_fpk → _add_file）。
     #   主应用升级会把 gw_proxy.py 修好，但**已安装的壳还是旧的那份**。
-    #   ⇒ 客户机上的现象：FnStyle 已升级到最新版，点桌面上的 OpenList
+    #   ⇒ 客户机上的现象：FnHub 已升级到最新版，点桌面上的 OpenList
     #     **照样白屏 + 地址栏跳 @init**（v1.1.114 定案的 bug 复现）。
     #
     # 闸门判据：已安装壳携带的 gw_proxy 哈希 vs 当前主应用携带的哈希。
@@ -3012,7 +3045,7 @@ def publish_to_desktop(container_name, title=None, port=None,
             return {"success": False,
                     "error": ("桌面入口版本过旧，已阻止发布：%s。"
                               "请先在「Docker 应用」中点「更新桌面入口」，"
-                              "或升级 FnStyle 主应用后再试。" % why),
+                              "或升级 FnHub 主应用后再试。" % why),
                     "appname": gate_appname, "title": title, "port": port,
                     "container": container_name,
                     "installedShellVersion": inst_ver,
@@ -3337,12 +3370,12 @@ def publish_to_desktop(container_name, title=None, port=None,
     #
     # 🔴🔴🔴🔴🔴 v1.2.43 **致命 bug 修复**（实机日志坐实，v1.2.42 引入）：
     #   v1.2.42 写的保留逻辑是：
-    #       fpk_path   = wdir/fnstyle-dk-xxx.fpk          ← wdir 来自 _resolve_work_dir()
+    #       fpk_path   = wdir/fnhub-dk-xxx.fpk          ← wdir 来自 _resolve_work_dir()
     #       _keep_path = WORK_DIR_CANDIDATES[0]/同名.fpk   ← **和 fpk_path 是同一个文件**！
     #       copy2(fpk_path, _keep_path)   → 同文件复制（不报错，但什么也没多出来）
     #       os.remove(fpk_path)           → ★ **把刚"保留"的副本自己删了**
     #   ⇒ 实机后果（2026-12-13 12:04 实测）：
-    #       /vol1/@appshare/fnstyle/deskdata/docker_desktop/ 是个**空目录**，
+    #       /vol1/@appshare/fnhub/deskdata/docker_desktop/ 是个**空目录**，
     #       一个 fpk 副本都没有 ⇒ 升级后重发壳必然报「安装包不存在」。
     #
     #   ⇒ v1.2.43 修复：**构建目录与留存目录彻底分离**。
@@ -3437,10 +3470,10 @@ def publish_to_desktop(container_name, title=None, port=None,
     # 【实机铁证（老板 NAS，2026-12-07 16:14~16:17）】
     #   install-fpk 之后，appcenter **自己**给每个壳建了一条 entry 行，
     #   open_type 一律是 **iframe**，且**落地时间各壳不同**：
-    #     fnstyle-dk-pansouweb  created_at=16:14:53
-    #     fnstyle-dk-trackferry created_at=16:15:17
-    #     fnstyle-dk-lunatv-core created_at=16:15:43
-    #     fnstyle-dk-openlist   created_at=16:17:07
+    #     fnhub-dk-pansouweb  created_at=16:14:53
+    #     fnhub-dk-trackferry created_at=16:15:17
+    #     fnhub-dk-lunatv-core created_at=16:15:43
+    #     fnhub-dk-openlist   created_at=16:17:07
     #   ⇒ 跨度 **2 分 14 秒**（install_fpk 返回之后很久才陆续落地）
     #   ⇒ 我们在 ⑦ 写的 url 行**被 appcenter 的 iframe 行覆盖**
     #      （实机：4 个壳里 trackferry（最后落地）最终是 iframe，
@@ -3579,10 +3612,10 @@ def _cached_shell_fpk(appname):
 # 实机铁证（老板 NAS，2026-12-13 12:04 实测）：
 #
 #   /vol1/appcenter-downloads/ 下有这些目录：
-#       fnstyle-dk-lunatv-core-1.2.42-tpk
-#       fnstyle-dk-openlist-1.2.42-tpk
-#       fnstyle-dk-pansouweb-1.2.42-tpk
-#       fnstyle-dk-trackferry-1.2.42-tpk
+#       fnhub-dk-lunatv-core-1.2.42-tpk
+#       fnhub-dk-openlist-1.2.42-tpk
+#       fnhub-dk-pansouweb-1.2.42-tpk
+#       fnhub-dk-trackferry-1.2.42-tpk
 #
 #   每个 -tpk 目录就是**壳 fpk 的解包形态**（实测内容）：
 #       manifest      ← appname / version / service_port 全在里面
@@ -3595,12 +3628,12 @@ def _cached_shell_fpk(appname):
 # ★ 为什么必须做这一层：
 #   v1.2.42 才开始留 data-share 副本 ⇒ **所有老版本发布的壳都没有副本**。
 #   实机 12:04 日志：
-#       fnstyle-dk-openlist failed 安装包不存在：.../docker_desktop/fnstyle-dk-openlist.fpk
+#       fnhub-dk-openlist failed 安装包不存在：.../docker_desktop/fnhub-dk-openlist.fpk
 #   ⇒ 没有 tpk 回收，老用户的壳**永远恢复不了**。
 #
 # ⚠️ 安全约束（严格遵守，绝不越界）：
 #   · 只看 `/vol*/appcenter-downloads/` 这一个固定目录
-#   · 只认目录名 `<fnstyle-dk-xxx>-<ver>-tpk`（含 PKG_PREFIX 前缀 + -tpk 后缀）
+#   · 只认目录名 `<fnhub-dk-xxx>-<ver>-tpk`（含 PKG_PREFIX 前缀 + -tpk 后缀）
 #   · 绝不删别人的包、绝不遍历全盘
 #   · 回收时**只读** tpk 目录，产物写到 data-share（应用自己的目录）
 
@@ -3704,7 +3737,7 @@ def list_cached_shells():
     🔴🔴🔴 v1.2.42 新增（事故：老板 2026-12-13 升级后 Docker 桌面图标消失）：
 
     实机事故的完整链条（已由 NAS 实测坐实）：
-      ① 升级 = 先卸载 fnstyle ⇒ **fnstyle-dk-lunatv-core 这个壳被彻底卸载**
+      ① 升级 = 先卸载 fnhub ⇒ **fnhub-dk-lunatv-core 这个壳被彻底卸载**
          （实测：升级后它已不在 appcenter 已装列表，桌面 entry 也没了）；
       ② `list_published_shells()` 只扫**已安装目录**（/var/apps、@appcenter）
          ⇒ 已被卸载的壳**根本不会被发现** ⇒ 重发流程压根不知道它该恢复
@@ -3744,7 +3777,7 @@ def list_cached_shells():
             pass
     # 🔴🔴🔴 v1.2.43：**再扫 -tpk 残留**（老版本发布的壳没有 data-share 副本）
     #   实机 12:04 铁证：/vol1/appcenter-downloads/ 下有
-    #     fnstyle-dk-lunatv-core-1.2.42-tpk / fnstyle-dk-openlist-1.2.42-tpk / ...
+    #     fnhub-dk-lunatv-core-1.2.42-tpk / fnhub-dk-openlist-1.2.42-tpk / ...
     #   ⇒ 这些就是「曾经发布过」的壳的全部线索。
     #   ⚠️ 这里只读目录名做**发现**，不打包（打包在回收时按需做）。
     try:
@@ -3763,7 +3796,7 @@ def list_cached_shells():
 
 
 def _list_tpk_residue_packages():
-    """扫 appcenter-downloads 下所有 `fnstyle-dk-xxx-*-tpk` 目录 ⇒ 包名列表。
+    """扫 appcenter-downloads 下所有 `fnhub-dk-xxx-*-tpk` 目录 ⇒ 包名列表。
 
     🔴🔴🔴 v1.2.43 新增：老版本发布的壳没有 data-share 副本，
        「曾经发布过」的唯一线索就是 appcenter 下载残留里的 -tpk 目录名。
@@ -3777,7 +3810,7 @@ def _list_tpk_residue_packages():
     seen = set()
     # ⚠️ 从 TPK_RESIDUE_GLOBS 派生根目录（与 _tpk_residue_dirs 同一口径）
     for pat in TPK_RESIDUE_GLOBS:
-        # 把 "%s-*-tpk" 还原成 "<root>/fnstyle-dk-*"
+        # 把 "%s-*-tpk" 还原成 "<root>/fnhub-dk-*"
         _root = pat.split("%s")[0].rstrip("/*")
         _pat = _root.rstrip("/") + "/*"
         try:
@@ -3894,7 +3927,7 @@ def list_published_shells():
     """列出桌面上已发布的壳应用。
 
     返回 [{"pkgName", "container", "title"}]：
-      · pkgName —— 壳的包名（fnstyle-dk-xxx）
+      · pkgName —— 壳的包名（fnhub-dk-xxx）
       · container —— 它对应的 Docker 容器名（从包名后缀推导）
       · title —— 桌面显示名
 
@@ -3955,7 +3988,7 @@ def _refresh_lock_path():
         os.makedirs(d, exist_ok=True)
         return os.path.join(d, ".refresh.lock")
     except Exception:
-        return "/tmp/fnstyle_docker_refresh.lock"
+        return "/tmp/fnhub_docker_refresh.lock"
 
 
 class _RefreshLock(object):
@@ -3966,8 +3999,8 @@ class _RefreshLock(object):
          · post_upgrade.sh  后台体（延迟 6s）
          · repair_shells.sh 后台体（延迟 8s）
        实机两份日志**同一秒**各对 trackferry 装了一次：
-         12:04:47 [post-upgrade-bg] 执行安装：…/fnstyle-dk-trackferry.fpk
-         12:04:4x [repair-shells-bg] 执行安装：…/fnstyle-dk-trackferry.fpk
+         12:04:47 [post-upgrade-bg] 执行安装：…/fnhub-dk-trackferry.fpk
+         12:04:4x [repair-shells-bg] 执行安装：…/fnhub-dk-trackferry.fpk
        ⇒ 两个进程同时对**同一个壳**做「卸载 → 安装」⇒ 互相踩踏
        ⇒ 实机报错：install-fpk 输出满屏 "Verifying files." 进度条 ⇒ 失败
        ⇒ 同时 openlist 因「卸载失败（对方正在卸）」而中止
@@ -4057,7 +4090,7 @@ def _refresh_published_shells_locked(dry_run=False, only=None):
     shells = list_published_shells()
     # 🔴🔴🔴 v1.2.42：**并入「缓存里有 fpk 副本但已被卸载」的壳**。
     #   实机事故（老板 2026-12-13 升级后 Docker 桌面图标消失）：
-    #     升级 = 先卸载 ⇒ fnstyle-dk-lunatv-core 这个壳**被彻底卸载**
+    #     升级 = 先卸载 ⇒ fnhub-dk-lunatv-core 这个壳**被彻底卸载**
     #     （实测：已不在 appcenter 已装列表，桌面 entry 也没了）
     #     ⇒ list_published_shells() 只扫已安装目录 ⇒ **发现不了它**
     #     ⇒ 重发流程压根不知道要恢复它 ⇒ 桌面图标永久消失。
@@ -4494,7 +4527,7 @@ def cleanup_work_dir(work_dir=None):
         # 🔴 v1.2.43：先清**构建目录**（临时产物），再清旧工作目录
         targets.extend(BUILD_DIR_CANDIDATES)
         targets.extend(WORK_DIR_CANDIDATES)
-        env = os.environ.get("FNSTYLE_DOCKER_WORK_DIR")
+        env = os.environ.get("FNHUB_DOCKER_WORK_DIR")
         if env:
             targets.insert(0, env)
     for base in targets:

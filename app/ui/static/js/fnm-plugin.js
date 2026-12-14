@@ -31,8 +31,8 @@
 
   function notify(msg, kind) {
     try {
-      if (typeof window.FnStyleToast === 'function') {
-        window.FnStyleToast(msg, kind);
+      if (typeof window.FnHubToast === 'function') {
+        window.FnHubToast(msg, kind);
         return;
       }
     } catch (e) { /* ignore */ }
@@ -298,7 +298,7 @@
   }
 
   /* 暴露给 app.js 的标签切换钩子 */
-  window.FnStyleFnmPlugin = {
+  window.FnHubFnmPlugin = {
     ensure: ensure,
     reload: function () { loaded = true; load(); }
   };

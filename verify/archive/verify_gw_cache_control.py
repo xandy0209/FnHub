@@ -68,7 +68,7 @@ def make_fake(cls, prefix):
     return Fake()
 
 
-PFX = "/app/fnstyle-dk-trackferry"
+PFX = "/app/fnhub-dk-trackferry"
 
 
 def main():

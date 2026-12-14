@@ -3,7 +3,7 @@
 # FN定制化配置 —— 后端 CGI
 #
 # 纯 bash 实现（fnOS 宿主不保证有 python3 / jq）。
-# 路由（全部相对 /cgi/ThirdParty/fnstyle/index.cgi/）：
+# 路由（全部相对 /cgi/ThirdParty/fnhub/index.cgi/）：
 #   GET  /api/config              读取本应用的个性化配置（JSON）
 #   POST /api/config              写入配置（body = {key: value, ...}）
 #   POST /api/apply               把当前配置应用到 fnOS 系统（不写 FnDesk）
@@ -46,7 +46,7 @@ APP_VERSION="__APP_VERSION__"
 # APP_ROOT 是 fnOS 安装后创建的标准软链：
 #   /var/apps/<pkg>/target -> /volN/@appcenter/<pkg>
 # 安装时 app/ 这一层会被剥掉，所以实际内容是 <target>/ui/...
-APP_NAME="fnstyle"
+APP_NAME="fnhub"
 APP_ROOT="/var/apps/${APP_NAME}/target"
 UI_DIR="${APP_ROOT}/ui"
 STATIC_DIR="${UI_DIR}/static"
@@ -79,7 +79,7 @@ SHARE_ROOT="$(resolve_share_root)"
 DATA_DIR="${SHARE_ROOT}/deskdata"
 UPLOAD_DIR="${DATA_DIR}/upload"
 LIB_DIR="${DATA_DIR}/lib"
-CFG_FILE="${DATA_DIR}/fnstyle.json"
+CFG_FILE="${DATA_DIR}/fnhub.json"
 THEME_FILE="${DATA_DIR}/theme.json"
 THEME_LIB_FILE="${DATA_DIR}/theme_list.json"
 BG_LIB_FILE="${DATA_DIR}/bg_list.json"
@@ -90,14 +90,14 @@ if [ -d "/var/apps/fndesk/shares/fndesk" ]; then
 else
     FND_SHARE="/vol1/@appshare/fndesk/deskdata"
 fi
-FND_CFG="${FND_SHARE}/fnstyle.json"
+FND_CFG="${FND_SHARE}/fnhub.json"
 FND_THEME="${FND_SHARE}/theme.json"
 FND_THEME_LIB="${FND_SHARE}/theme_list.json"
 # ---------------------------------------------------------------------------
 # 系统生效侧（fnOS 桌面/登录页真正读取的位置）
 #
 # ⚠️ 关键机制（2026-11-10 实测）：
-#   /usr/trim/www/            ← nginx 对外提供，URL = /deskdata/fnstyle/xxx
+#   /usr/trim/www/            ← nginx 对外提供，URL = /deskdata/fnhub/xxx
 #   /usr/trim/share/.restore/  ← fnOS 的「系统还原点」目录
 #       ├── www.zip            ← 真正的还原源（sysrestore_service 每次从这里解压）
 #       └── tow/               ← www.zip 的解压工作副本
@@ -109,7 +109,7 @@ FND_THEME_LIB="${FND_SHARE}/theme_list.json"
 # ---------------------------------------------------------------------------
 SYS_WWW="/usr/trim/www"
 SYS_DESKDATA="${SYS_WWW}/deskdata"
-SYS_FNSTYLE="${SYS_DESKDATA}/fnstyle"
+SYS_FNHUB="${SYS_DESKDATA}/fnhub"
 RESTORE_DIR="/usr/trim/share/.restore"
 RESTORE_ZIP="${RESTORE_DIR}/www.zip"
 RESTORE_TOW="${RESTORE_DIR}/tow"
@@ -454,11 +454,11 @@ http_json_file_nobom() {
 #     ① resolve_apply_list  → 取 basename  = "高达00_t1.png"
 #     ② resolve_resource_src → 在本地目录里找这个文件
 #     ③ 找不到 → **该资源被跳过**（return 2）
-#   ⇒ 系统侧 /usr/trim/www/deskdata/fnstyle/ 里的老文件原封不动，
+#   ⇒ 系统侧 /usr/trim/www/deskdata/fnhub/ 里的老文件原封不动，
 #     而原生 JS 里写死的引用路径也没变 ⇒ **用户看到「应用主题没生效」**。
 #
-#   同时原生 JS 里的路径是 `/deskdata/fnstyle/loginLogo.png` 这种固定名，
-#   与外链资源的文件名完全对不上 —— 就算把外链原样写进 fnstyle.json，
+#   同时原生 JS 里的路径是 `/deskdata/fnhub/loginLogo.png` 这种固定名，
+#   与外链资源的文件名完全对不上 —— 就算把外链原样写进 fnhub.json，
 #   桌面 SPA 也只认它自己那几个固定路径。
 #
 #   ⇒ 正解：**先把外链下载到本地、按原生写死的固定名落盘，
@@ -468,21 +468,21 @@ http_json_file_nobom() {
 # ⚠️⚠️ 落地文件名的铁律（2026-11-13 实测）：
 #
 #   落地名必须与**原生 JS 里写死的路径完全一致**：
-#     /deskdata/fnstyle/loginLogo.png
-#     /deskdata/fnstyle/loginBackground.png
-#     /deskdata/fnstyle/deviceLogo.png
-#     /deskdata/fnstyle/desktopWallpaper.jpg
-#     /deskdata/fnstyle/webFavicon.png
+#     /deskdata/fnhub/loginLogo.png
+#     /deskdata/fnhub/loginBackground.png
+#     /deskdata/fnhub/deviceLogo.png
+#     /deskdata/fnhub/desktopWallpaper.jpg
+#     /deskdata/fnhub/webFavicon.png
 #
 #   为什么不能沿用外链自己的文件名（如「高达00_t1.png」）：
 #     实测（2026-11-13）—— path 同步机制会把原生 JS 里的写死路径
 #     改写成配置里的实际文件名，于是 JS 变成
-#       /deskdata/fnstyle/钢之炼金术师_t1.png?v=...
+#       /deskdata/fnhub/钢之炼金术师_t1.png?v=...
 #     而 apply 的资源同步按 basename 去本地找「钢之炼金术师_t1.png」，
 #     本地根本没有这个文件（外链从没被下载过）⇒ **资源被跳过**。
 #     ⇒ JS 指向 404 地址 ⇒ 浏览器什么都不显示 ⇒ 「应用主题没生效」。
 #
-#   ⇒ 所以：**下载到固定名**，配置里写 `/deskdata/fnstyle/loginLogo.png`，
+#   ⇒ 所以：**下载到固定名**，配置里写 `/deskdata/fnhub/loginLogo.png`，
 #     原生 JS 的写死路径就与实际文件严丝合缝，不需要任何路径同步。
 #
 # ⚠️ 视频壁纸例外：
@@ -572,7 +572,7 @@ media_is_valid() {
 # 返回: 0=成功（stdout 输出实际落地文件名）；1=失败
 download_media_to_local() {
     local url="$1" stem="$2"
-    local dest_dir="${DATA_DIR}/fnstyle"
+    local dest_dir="${DATA_DIR}/fnhub"
 
     [ -z "$url" ] && return 1
     [ -z "$stem" ] && return 1
@@ -720,7 +720,7 @@ localize_external_media() {
         esac
         fname=$(download_media_to_local "$url" "$stem")
         if [ $? -eq 0 ] && [ -n "$fname" ]; then
-            local_path="/deskdata/fnstyle/${fname}"
+            local_path="/deskdata/fnhub/${fname}"
             # 用 awk 精确重写该行（key 里的正则特殊字符不用转义，比 sed 安全）
             if kv_replace_line "$kv" "$key" "\"$local_path\"" 2>/dev/null; then
                 log_debug "外链资源已本地化：$key ← $url → $local_path"
@@ -791,57 +791,57 @@ fail() {
 # 处理三处（顺序重要）：
 #   1. RESTORE_ZIP  www.zip  ← 真正的还原源，必须先更新
 #   2. RESTORE_TOW  tow/     ← www.zip 的工作副本
-#   3. SYS_FNSTYLE  www/     ← 对外生效目录
+#   3. SYS_FNHUB  www/     ← 对外生效目录
 #
-# 资源清单（兜底）：fnstyle.json + loginBackground.png / loginLogo.png /
+# 资源清单（兜底）：fnhub.json + loginBackground.png / loginLogo.png /
 #           deviceLogo.png / desktopWallpaper.jpg / webFavicon.png
 #
 # ⚠️ 这只是「配置读不出来时」的兜底。
 #    正常路径是 resolve_apply_list() —— 从配置里解析「实际引用的文件名」，
-#    否则前端新上传的图片（文件名带 fnstyle_ 前缀）永远不在清单里，
+#    否则前端新上传的图片（文件名带 fnhub_ 前缀）永远不在清单里，
 #    点「应用到系统」时根本不会被同步到系统侧。
 # ---------------------------------------------------------------------------
-APPLY_RESOURCES="fnstyle.json loginBackground.png loginLogo.png deviceLogo.png desktopWallpaper.jpg webFavicon.png"
+APPLY_RESOURCES="fnhub.json loginBackground.png loginLogo.png deviceLogo.png desktopWallpaper.jpg webFavicon.png"
 
-# 配置里哪些 key 指向图片资源（值形如 /deskdata/fnstyle/xxx.png）
+# 配置里哪些 key 指向图片资源（值形如 /deskdata/fnhub/xxx.png）
 RESOURCE_FIELDS="loginBackground loginLogo deviceLogo desktopWallpaper webFavicon"
 
 # ---------------------------------------------------------------------------
 # 资源源解析 —— 决定「哪个文件会被应用到系统」
 #
 # 背景（2026-11-11 实测修复）：
-#   原实现把资源源硬编码为 FnDesk 目录（${FND_SHARE}/fnstyle/），
+#   原实现把资源源硬编码为 FnDesk 目录（${FND_SHARE}/fnhub/），
 #   导致个性化中心自己上传/导入的图片永远不会被应用——
 #   点「应用到系统」时，落到系统的仍是 FnDesk 那套文件。
 #
 # 现在按优先级依次查找，找到第一个就用它：
-#   1) 本应用的 fnstyle/          ← 用户在界面上编辑/预览的主副本（最高优先）
-#   2) 本应用的 upload/fnstyle/   ← 从 FnDesk 导入 / 上传的副本
-#   3) 本应用的 lib/fnstyle/       ← 主题库缓存
-#   4) FnDesk 的 fnstyle/          ← 回落：FnDesk 原有的资源
+#   1) 本应用的 fnhub/          ← 用户在界面上编辑/预览的主副本（最高优先）
+#   2) 本应用的 upload/fnhub/   ← 从 FnDesk 导入 / 上传的副本
+#   3) 本应用的 lib/fnhub/       ← 主题库缓存
+#   4) FnDesk 的 fnhub/          ← 回落：FnDesk 原有的资源
 #
 # ⚠️ 顺序为什么是这样（2026-11-11 实测）：
-#   导入时资源会同时落在 fnstyle/ 和 upload/fnstyle/，两者内容相同，
+#   导入时资源会同时落在 fnhub/ 和 upload/fnhub/，两者内容相同，
 #   所以 MD5 校验一直看不出问题。但一旦用户在界面上改了图（差异标记法验证），
 #   排在前面的 upload/ 旧副本就会把新改的盖掉 —— 表现为「改了没反应」。
-#   用户编辑的落点是 fnstyle/，所以它必须排第一。
+#   用户编辑的落点是 fnhub/，所以它必须排第一。
 #
-# fnstyle.json 特殊：优先用本应用自己的配置（这才是用户在个性化中心里改的），
+# fnhub.json 特殊：优先用本应用自己的配置（这才是用户在个性化中心里改的），
 # 找不到才回落 FnDesk 的。
 # ---------------------------------------------------------------------------
 resolve_resource_src() {
     local name="$1"
-    if [ "$name" = "fnstyle.json" ]; then
+    if [ "$name" = "fnhub.json" ]; then
         if [ -f "${CFG_FILE}" ]; then printf '%s' "${CFG_FILE}"; return 0; fi
         if [ -f "${FND_CFG}" ]; then printf '%s' "${FND_CFG}"; return 0; fi
         return 1
     fi
     local p
-    for p in "${DATA_DIR}/fnstyle/${name}" \
-             "${UPLOAD_DIR}/fnstyle/${name}" \
+    for p in "${DATA_DIR}/fnhub/${name}" \
+             "${UPLOAD_DIR}/fnhub/${name}" \
              "${UPLOAD_DIR}/${name}" \
-             "${LIB_DIR}/fnstyle/${name}" \
-             "${FND_SHARE}/fnstyle/${name}"; do
+             "${LIB_DIR}/fnhub/${name}" \
+             "${FND_SHARE}/fnhub/${name}"; do
         if [ -f "$p" ]; then printf '%s' "$p"; return 0; fi
     done
     return 1
@@ -852,20 +852,20 @@ resolve_resource_src() {
 #
 # 背景（2026-11-11 实测）：
 #   原实现用硬编码清单 APPLY_RESOURCES（loginLogo.png 等固定名），
-#   但前端上传的图会存成 fnstyle_loginLogo_xxx.png 并把配置里的
+#   但前端上传的图会存成 fnhub_loginLogo_xxx.png 并把配置里的
 #   loginLogo 字段改成这个新文件名 —— 新文件不在固定清单里，
 #   于是点「应用到系统」时它永远不会被同步到系统侧，
 #   表现为「上传了新图，系统还是旧图」。
 #
-# 现在改为：从 fnstyle.json 里读出各资源字段的**实际文件名**，
+# 现在改为：从 fnhub.json 里读出各资源字段的**实际文件名**，
 # 拼成最终清单；读不到的字段再退回固定清单兜底。
 # ---------------------------------------------------------------------------
 resolve_apply_list() {
-    local list="fnstyle.json"
+    local list="fnhub.json"
     local f name
     for f in $RESOURCE_FIELDS; do
         name=""
-        # 配置值形如 "/deskdata/fnstyle/loginLogo.png" → 取 basename
+        # 配置值形如 "/deskdata/fnhub/loginLogo.png" → 取 basename
         if [ -f "${CFG_FILE}" ]; then
             name=$(json_get_str "${CFG_FILE}" "$f" 2>/dev/null)
             if [ -n "$name" ]; then
@@ -901,7 +901,7 @@ is_root() {
 # apply_index_html —— 把「网站标题 / 描述」写进 fnOS 桌面页 index.html
 #
 # 背景（2026-11-10 实测，用户反馈「配置了网站标题但实际没变化」）：
-#   fnOS 的 index.html 里，标题是**写死的字面量**，不是从 fnstyle.json 读的：
+#   fnOS 的 index.html 里，标题是**写死的字面量**，不是从 fnhub.json 读的：
 #
 #     <title>飞牛 fnOS</title>                                  ← 静态标题
 #     <meta property="og:title" content="Stone‘s Wish">        ← 字面量
@@ -913,7 +913,7 @@ is_root() {
 #       h=location.hostname,m=!e.some(d=>h.includes(d));
 #       m&&setTimeout(()=>{document.title="Stone‘s Wish"},500)})
 #
-#   也就是说：**只改 fnstyle.json 的 appTitle 对浏览器标签页标题没有任何影响**，
+#   也就是说：**只改 fnhub.json 的 appTitle 对浏览器标签页标题没有任何影响**，
 #   除非同时改写 HTML 里的这几处字面量。
 #
 #   ⚠️ 其中 <title> 是「首屏」标题（浏览器标签页立即显示的就是它），
@@ -1062,8 +1062,8 @@ rewrite_index_html() {
     #
     # 背景（2026-11-11 取证）：
     #   fnOS 的 index.html 里写死的是
-    #     <link rel="icon" href="/deskdata/fnstyle/deviceLogo.png?v=...">
-    #     <meta property="og:image" content="/deskdata/fnstyle/deviceLogo.png">
+    #     <link rel="icon" href="/deskdata/fnhub/deviceLogo.png?v=...">
+    #     <meta property="og:image" content="/deskdata/fnhub/deviceLogo.png">
     #   而配置里有两个独立字段：
     #     webFavicon  → 网页 favicon（浏览器标签页图标）
     #     deviceLogo  → 设备 LOGO（登录页/桌面用）
@@ -1071,7 +1071,7 @@ rewrite_index_html() {
     #   ⇒ 不改的话，用户在「网页 favicon」里换了图，浏览器标签页仍是旧的设备 LOGO。
     local fav_attr=""
     if [ -n "$favicon" ]; then
-        # favicon 是路径（/deskdata/fnstyle/xxx.png），不含 HTML 实体，
+        # favicon 是路径（/deskdata/fnhub/xxx.png），不含 HTML 实体，
         # 直接做 sed 替换串转义即可（& \ # 三个特殊字符）。
         fav_attr=$(sed_repl_escape "$favicon")
     fi
@@ -1108,11 +1108,11 @@ rewrite_index_html() {
 
     [ -s "$tmp" ] || { rm -f "$tmp"; return 1; }
 
-    # ---- 注入 FnStyle 运行时脚本 ----
+    # ---- 注入 FnHub 运行时脚本 ----
     #
     # 为什么需要（2026-11-13 取证）：
-    #   fnOS 原生代码里**根本没有** fnstyle.json 的消费端
-    #   （实测纯净基线 raw/assets/ 里 '/deskdata/fnstyle' 出现 0 次）。
+    #   fnOS 原生代码里**根本没有** fnhub.json 的消费端
+    #   （实测纯净基线 raw/assets/ 里 '/deskdata/fnhub' 出现 0 次）。
     #   桌面壁纸、隐藏登录框名字、图标排序、点击音效、任务栏置底、
     #   隐藏系统图标这些项在原生里没有任何消费端 ——
     #   它们原本由 FnDesk 的 fndesk.js 实现，而该脚本已被彻底清理。
@@ -1146,7 +1146,7 @@ rewrite_index_html() {
         #     被 sed 删掉，再插入裸标签 <script src="./fnstyle-runtime.js">；
         #     ⇒ URL 不变 ⇒ 浏览器继续用旧缓存 ⇒ 「升级后桌面个性化没生效」
         #     （内容其实已更新，浏览器拿不到）。
-        #   实测还观察到 index.html 里同时出现 3 个 fnstyle 标签
+        #   实测还观察到 index.html 里同时出现 3 个 fnhub 标签
         #   （runtime?v= + login?v= + 裸 login.js）⇒ 标签堆积、重复执行。
         #
         #   ⇒ 策略：**保留原有带指纹的标签，一个字节都不动**。
@@ -1236,7 +1236,7 @@ apply_index_html() {
     [ "$waited" -gt 0 ] && log_debug "apply_index_html: 等待 nginx 重建完成（${waited}s）"
 
     # 先在 www 上改写出一份新内容
-    local work="/tmp/.fnstyle_html.$$"
+    local work="/tmp/.fnhub_html.$$"
     cp -f "$src_html" "$work" 2>/dev/null || {
         log_debug "apply_index_html: 复制 www/index.html 到临时文件失败"
         return 1
@@ -1255,7 +1255,7 @@ apply_index_html() {
     #   而下发日志照样报「✓」（假绿）。
     local zip_ok=0
     if [ -f "$RESTORE_ZIP" ] && command -v zip >/dev/null 2>&1; then
-        local stage="/tmp/.fnstyle_htmlzip.$$"
+        local stage="/tmp/.fnhub_htmlzip.$$"
         rm -rf "$stage"
         mkdir -p "$stage" 2>/dev/null
         cp -f "$work" "$stage/index.html" 2>/dev/null
@@ -1320,7 +1320,7 @@ apply_index_html() {
 #   【v3 踩的坑（已决定性复现）】
 #     违反 immutable 契约 ⇒ 浏览器 14 天内一直用旧版：
 #       ① 换图/调位置后点「应用到系统」→ 页面毫无变化
-#       ② 卸载 FnStyle 后服务端已恢复纯净版 → 浏览器仍是旧版
+#       ② 卸载 FnHub 后服务端已恢复纯净版 → 浏览器仍是旧版
 #          ⇒ 表现为「登录页 LOGO 破图 + 卡片跑到 60vw + 背景变深蓝灰」
 #     实测：注入 11/10 版 assets → LOGO naturalWidth 80→0、卡片 left 500→932
 #
@@ -1345,10 +1345,10 @@ apply_style_overrides() {
     [ -f "$script" ] || { log_debug "样式改写脚本不存在: $script"; return 2; }
     command -v python3 >/dev/null 2>&1 || { log_debug "python3 不可用"; return 2; }
 
-    # 配置源：本应用的 fnstyle.json（用户在界面上改的）
+    # 配置源：本应用的 fnhub.json（用户在界面上改的）
     local cfg="${CFG_FILE}"
     [ -f "$cfg" ] || cfg="${FND_CFG}"
-    [ -f "$cfg" ] || { log_debug "找不到 fnstyle.json，跳过样式改写"; return 2; }
+    [ -f "$cfg" ] || { log_debug "找不到 fnhub.json，跳过样式改写"; return 2; }
 
     local out
     out=$(python3 "$script" "${SYS_WWW}" "$cfg" --log "${DATA_DIR}/style_override.log" 2>&1)
@@ -1427,14 +1427,14 @@ apply_title_overrides() {
 # ⚠️⚠️ 为什么必须有这一步（2026-11-13 实测取证）：
 #
 #   fnOS 原生 JS 里个性化图片的引用 URL 被 FnDesk 当年写死了固定时间戳：
-#     /deskdata/fnstyle/loginBackground.png?v=1794315021351
+#     /deskdata/fnhub/loginBackground.png?v=1794315021351
 #   实测解码 = 2026-11-10 20:50:21（FnDesk 注入那一刻），是**常量**。
 #
-#   ⇒ 用户在 FnStyle 里换了新图 → 服务端文件确实换了，
+#   ⇒ 用户在 FnHub 里换了新图 → 服务端文件确实换了，
 #     但浏览器请求的还是那个老 URL → 命中本地缓存 → 继续显示旧图。
 #   ⇒ 表现就是「配置应用到系统没生效」，而 apply 日志全是绿的。
 #
-#   （fnstyle.json 自身没这问题：主包 R3() 用的是动态时间戳。）
+#   （fnhub.json 自身没这问题：主包 R3() 用的是动态时间戳。）
 #
 #   本步骤把 assets/*.js 里这些 ?v= 统一刷新为当前时间戳，
 #   并同步到 tow/ 与 www.zip（还原源）三处。
@@ -1447,10 +1447,10 @@ apply_cache_bust() {
     local out
     # ⚠️ 必须用 export：在 $( ) 内做「VAR=x cmd」的前缀赋值，
     #    该变量不会出现在命令替换子进程的环境里（非交互式 shell 的行为）。
-    #    之前写成 FNSTYLE_DATA_DIR="${DATA_DIR}" python3 ... 导致
+    #    之前写成 FNHUB_DATA_DIR="${DATA_DIR}" python3 ... 导致
     #    状态文件路径落到了 /tmp ⇒ 指纹永远读不到 ⇒ 缓存永不刷新。
-    export FNSTYLE_DATA_DIR="${DATA_DIR}"
-    export FNSTYLE_CFG_FILE="${CFG_FILE}"
+    export FNHUB_DATA_DIR="${DATA_DIR}"
+    export FNHUB_CFG_FILE="${CFG_FILE}"
     out=$(python3 "$script" "${SYS_WWW}" --log "${DATA_DIR}/cache_bust.log" 2>&1)
     local rc=$?
     if [ $rc -ne 0 ]; then
@@ -1483,21 +1483,21 @@ stage_zip_resources() {
     [ -f "$RESTORE_ZIP" ] || return 1
     command -v zip >/dev/null 2>&1 || return 1
 
-    local stage="/tmp/.fnstyle_zipstage.$$"
+    local stage="/tmp/.fnhub_zipstage.$$"
     rm -rf "$stage" 2>/dev/null
-    mkdir -p "$stage/deskdata/fnstyle" 2>/dev/null || return 1
+    mkdir -p "$stage/deskdata/fnhub" 2>/dev/null || return 1
 
     local staged=0
     for name in $list; do
         src=$(resolve_resource_src "$name") || continue
         [ -f "$src" ] || continue
-        cp -f "$src" "$stage/deskdata/fnstyle/${name}" 2>/dev/null || continue
-        chmod 644 "$stage/deskdata/fnstyle/${name}" 2>/dev/null
+        cp -f "$src" "$stage/deskdata/fnhub/${name}" 2>/dev/null || continue
+        chmod 644 "$stage/deskdata/fnhub/${name}" 2>/dev/null
         staged=$((staged+1))
-        # fnstyle.json 在 zip 里有两个位置，www/deskdata/fnstyle.json 是 fnOS 读取的
-        if [ "$name" = "fnstyle.json" ]; then
-            cp -f "$src" "$stage/deskdata/fnstyle.json" 2>/dev/null
-            chmod 644 "$stage/deskdata/fnstyle.json" 2>/dev/null
+        # fnhub.json 在 zip 里有两个位置，www/deskdata/fnhub.json 是 fnOS 读取的
+        if [ "$name" = "fnhub.json" ]; then
+            cp -f "$src" "$stage/deskdata/fnhub.json" 2>/dev/null
+            chmod 644 "$stage/deskdata/fnhub.json" 2>/dev/null
         fi
     done
 
@@ -1512,17 +1512,17 @@ stage_zip_resources() {
     #   fnOS 的 nginx 用 ngx_http_trim_recover 从 www.zip 重建 www/ 时，
     #   **只认 zip 里显式存在的目录条目**。
     #   而 `zip file1 file2`（不带 -r）**只写文件条目、不写目录条目**。
-    #   ⇒ zip 里没有 "deskdata/" 和 "deskdata/fnstyle/" 这两个目录条目
-    #   ⇒ 重建时无法识别路径边界，deskdata/fnstyle/xxx.png 被**平铺到 www 根目录**
-    #   ⇒ 浏览器请求 /deskdata/fnstyle/loginLogo.png → 404
-    #   ⇒ 注入脚本 fetch('deskdata/fnstyle.json') → 404 → 拿不到配置 → 全部配置不生效
+    #   ⇒ zip 里没有 "deskdata/" 和 "deskdata/fnhub/" 这两个目录条目
+    #   ⇒ 重建时无法识别路径边界，deskdata/fnhub/xxx.png 被**平铺到 www 根目录**
+    #   ⇒ 浏览器请求 /deskdata/fnhub/loginLogo.png → 404
+    #   ⇒ 注入脚本 fetch('deskdata/fnhub.json') → 404 → 拿不到配置 → 全部配置不生效
     #
     #   实测佐证：
     #     www.zip 里 deskdata/ 目录条目缺失 ⇒ www/ 根目录散落着 loginLogo.png 等
-    #     补上目录条目后重建 ⇒ www/deskdata/fnstyle/ 路径完全正确
+    #     补上目录条目后重建 ⇒ www/deskdata/fnhub/ 路径完全正确
     #
     # 用 -r 加目录即可自动带上目录条目；.keep 占位保证空目录也会被记录。
-    ( cd "$stage" && touch "deskdata/fnstyle/.keep" 2>/dev/null )
+    ( cd "$stage" && touch "deskdata/fnhub/.keep" 2>/dev/null )
 
     # 一次性写入（-q 静默，失败不输出到 stdout）
     if ( cd "$stage" && zip -q -r "$RESTORE_ZIP" "deskdata" ) 2>/dev/null; then
@@ -1540,7 +1540,7 @@ stage_zip_resources() {
 # 参数: <文件名>
 apply_one_resource() {
     local name="$1"
-    # 源路径按优先级解析：本应用 upload/fnstyle → 本应用 fnstyle → lib/fnstyle → FnDesk
+    # 源路径按优先级解析：本应用 upload/fnhub → 本应用 fnhub → lib/fnhub → FnDesk
     local src
     src=$(resolve_resource_src "$name") || return 2
     [ -f "$src" ] || return 2
@@ -1555,25 +1555,25 @@ apply_one_resource() {
     # 2) 还原点工作副本 tow/
     #    ⚠️ 必须先 mkdir -p：目录不存在时 cp 会静默失败（2>/dev/null 吞掉错误），
     #    症状是 tow/ 里缺文件 → 后续 nginx 重建从 tow 恢复时又丢内容。
-    mkdir -p "$RESTORE_TOW/deskdata/fnstyle" 2>/dev/null
-    cp -f "$src" "$RESTORE_TOW/deskdata/fnstyle/${name}" 2>/dev/null && n=$((n+1))
-    [ "$name" = "fnstyle.json" ] && cp -f "$src" "$RESTORE_TOW/deskdata/fnstyle.json" 2>/dev/null
+    mkdir -p "$RESTORE_TOW/deskdata/fnhub" 2>/dev/null
+    cp -f "$src" "$RESTORE_TOW/deskdata/fnhub/${name}" 2>/dev/null && n=$((n+1))
+    [ "$name" = "fnhub.json" ] && cp -f "$src" "$RESTORE_TOW/deskdata/fnhub.json" 2>/dev/null
     # 3) 对外生效目录 www/
-    mkdir -p "$SYS_FNSTYLE" 2>/dev/null
-    cp -f "$src" "$SYS_FNSTYLE/${name}" 2>/dev/null && n=$((n+1))
-    [ "$name" = "fnstyle.json" ] && cp -f "$src" "$SYS_DESKDATA/fnstyle.json" 2>/dev/null
+    mkdir -p "$SYS_FNHUB" 2>/dev/null
+    cp -f "$src" "$SYS_FNHUB/${name}" 2>/dev/null && n=$((n+1))
+    [ "$name" = "fnhub.json" ] && cp -f "$src" "$SYS_DESKDATA/fnhub.json" 2>/dev/null
     # 4) 强制权限 644 —— 关键！
     #    cp 会保留源文件权限；若源是 700（仅 root 可读），
     #    nginx worker（www-data）就读不到 → 403。
-    chmod 644 "${SYS_FNSTYLE}/${name}" 2>/dev/null
-    [ "$name" = "fnstyle.json" ] && chmod 644 "${SYS_DESKDATA}/fnstyle.json" 2>/dev/null
-    chmod 644 "${RESTORE_TOW}/deskdata/fnstyle/${name}" 2>/dev/null
-    [ "$name" = "fnstyle.json" ] && chmod 644 "${RESTORE_TOW}/deskdata/fnstyle.json" 2>/dev/null
+    chmod 644 "${SYS_FNHUB}/${name}" 2>/dev/null
+    [ "$name" = "fnhub.json" ] && chmod 644 "${SYS_DESKDATA}/fnhub.json" 2>/dev/null
+    chmod 644 "${RESTORE_TOW}/deskdata/fnhub/${name}" 2>/dev/null
+    [ "$name" = "fnhub.json" ] && chmod 644 "${RESTORE_TOW}/deskdata/fnhub.json" 2>/dev/null
     return 0
 }
 
 # ---------------------------------------------------------------------------
-# 部署 FnStyle 运行时脚本到三处（www / tow / www.zip）
+# 部署 FnHub 运行时脚本到三处（www / tow / www.zip）
 #
 # 运行时脚本放在应用的 static/js/ 下（随 fpk 一起分发），
 # apply 时复制到 www/ 根目录（index.html 里用 ./fnstyle-runtime.js 引用）。
@@ -1605,7 +1605,7 @@ deploy_runtime() {
         #
         # ⚠️ v1.2.47：zip 写失败必须可见（旧代码 2>/dev/null 吞掉错误 ⇒ 假绿）。
         if [ -f "$RESTORE_ZIP" ] && command -v zip >/dev/null 2>&1; then
-            local stage="/tmp/.fnstyle_rtzip.$$"
+            local stage="/tmp/.fnhub_rtzip.$$"
             rm -rf "$stage"; mkdir -p "$stage" 2>/dev/null
             cp -f "$src" "${stage}/${rel}" 2>/dev/null
             if [ -f "${stage}/${rel}" ]; then
@@ -1666,7 +1666,7 @@ deploy_runtime() {
 
     log_debug "运行时脚本已部署（$n 处）"
     # ⚠️ v1.2.47：**失败必须返回非 0**。
-    #   旧代码永远 return 0 ⇒ 三处全失败也报「✓ FnStyle 运行时」（假绿）。
+    #   旧代码永远 return 0 ⇒ 三处全失败也报「✓ FnHub 运行时」（假绿）。
     if [ "$failed" -ne 0 ]; then
         return 1
     fi
@@ -1759,7 +1759,7 @@ repair_triple_from_zip() {
     local rel tmpf
     local fixed=0
     for rel in fnstyle-runtime.js fnstyle-login.js index.html; do
-        tmpf="/tmp/.fnstyle_chk.$$.${rel}"
+        tmpf="/tmp/.fnhub_chk.$$.${rel}"
         unzip -p "$RESTORE_ZIP" "$rel" > "$tmpf" 2>/dev/null || {
             rm -f "$tmpf" 2>/dev/null; continue; }
         [ -s "$tmpf" ] || { rm -f "$tmpf" 2>/dev/null; continue; }
@@ -1830,7 +1830,7 @@ verify_and_repair_triple() {
 #
 #    ⇒ 所以本函数**只能在响应发出之后**运行：
 #      正常模式：/api/apply 先回响应，再由 apply_worker.sh 独立后台调用本函数；
-#      内部模式：FNSTYLE_INTERNAL=1 时本函数独占执行（此时父连接已结束）。
+#      内部模式：FNHUB_INTERNAL=1 时本函数独占执行（此时父连接已结束）。
 # ------------------------------------------------------------------
 apply_to_system() {
     local verbose="${1:-0}"
@@ -1931,7 +1931,7 @@ apply_to_system() {
     APPLY_ZIP_STAGED=""
 
     # ---- 第 2 步：同步更新 index.html 里的标题/描述字面量 ----
-    # 浏览器标签页标题读的是 HTML 里的写死字面量，不是 fnstyle.json。
+    # 浏览器标签页标题读的是 HTML 里的写死字面量，不是 fnhub.json。
     # 不做这一步，用户改了「网站标题」也不会有任何可见变化。
     #
     # ⚠️⚠️ v1.2.47：这一项**同时负责注入两个运行时脚本的 <script> 标签**
@@ -1948,7 +1948,7 @@ apply_to_system() {
         [ "$verbose" = "1" ] && printf '  ✗ index.html (标题/描述 + 运行时脚本标签) — 失败\n' >&2
     fi
 
-    # ---- 第 2.5 步：部署 FnStyle 运行时脚本 ----
+    # ---- 第 2.5 步：部署 FnHub 运行时脚本 ----
     #
     # 桌面壁纸 / 隐藏登录框名字 / 图标排序 / 点击音效 / 任务栏置底 /
     # 隐藏系统图标 —— 这些项在 fnOS 原生代码里没有任何消费端，
@@ -1960,11 +1960,11 @@ apply_to_system() {
     #   （2026-11-13 实测踩坑）。
     if deploy_runtime; then
         applied=$((applied + 1))
-        [ "$verbose" = "1" ] && printf '  ✓ FnStyle 运行时（桌面壁纸/图标/音效/任务栏）\n' >&2
+        [ "$verbose" = "1" ] && printf '  ✓ FnHub 运行时（桌面壁纸/图标/音效/任务栏）\n' >&2
     else
         # ⚠️ v1.2.47：失败要计入 failed（旧版只打一行提示，计数仍是「失败 0」⇒ 假绿）
         failed=$((failed + 1))
-        [ "$verbose" = "1" ] && printf '  ✗ FnStyle 运行时（部署失败，见 debug.log）\n' >&2
+        [ "$verbose" = "1" ] && printf '  ✗ FnHub 运行时（部署失败，见 debug.log）\n' >&2
     fi
 
     # ---- 第 3 步：资源缓存时间戳刷新（破浏览器缓存）----
@@ -1972,7 +1972,7 @@ apply_to_system() {
     # ⚠️ 必须排在最后：指纹依赖「资源文件的最终内容」，
     #   必须等所有资源都写入 www/ 之后再算。
     #
-    # 没有这一步：用户在 FnStyle 换了新图 → 服务端文件换了，
+    # 没有这一步：用户在 FnHub 换了新图 → 服务端文件换了，
     # 但浏览器请求的 URL 里的 ?v= 是写死的旧时间戳 → 命中缓存 → 显示旧图。
     BUST_OK=0
     if apply_cache_bust; then
@@ -2001,7 +2001,7 @@ apply_to_system() {
 
 # 写一行到调试日志（不污染 stdout）
 log_debug() {
-    printf '%s [fnstyle] %s\n' "$(date '+%F %T')" "$1" >> "${DATA_DIR}/debug.log" 2>/dev/null
+    printf '%s [fnhub] %s\n' "$(date '+%F %T')" "$1" >> "${DATA_DIR}/debug.log" 2>/dev/null
 }
 
 # ---------------------------------------------------------------------------
@@ -2027,18 +2027,18 @@ spawn_apply_worker() {
     local script="${UI_DIR}/apply_worker.sh"
     [ -f "$script" ] || { log_debug "应用脚本不存在: $script"; return 1; }
 
-    FNSTYLE_LIST="$list" \
-    FNSTYLE_DATA_DIR="$DATA_DIR" \
-    FNSTYLE_ZIP="$RESTORE_ZIP" \
-    FNSTYLE_TOW="$RESTORE_TOW" \
-    FNSTYLE_WWW="$SYS_WWW" \
-    FNSTYLE_SYS_FNSTYLE="$SYS_FNSTYLE" \
-    FNSTYLE_SYS_DESKDATA="$SYS_DESKDATA" \
-    FNSTYLE_CFG="$CFG_FILE" \
-    FNSTYLE_UPLOAD="$UPLOAD_DIR" \
-    FNSTYLE_LIB="$LIB_DIR" \
-    FNSTYLE_FND="$FND_SHARE" \
-    FNSTYLE_FND_CFG="$FND_CFG" \
+    FNHUB_LIST="$list" \
+    FNHUB_DATA_DIR="$DATA_DIR" \
+    FNHUB_ZIP="$RESTORE_ZIP" \
+    FNHUB_TOW="$RESTORE_TOW" \
+    FNHUB_WWW="$SYS_WWW" \
+    FNHUB_SYS_FNHUB="$SYS_FNHUB" \
+    FNHUB_SYS_DESKDATA="$SYS_DESKDATA" \
+    FNHUB_CFG="$CFG_FILE" \
+    FNHUB_UPLOAD="$UPLOAD_DIR" \
+    FNHUB_LIB="$LIB_DIR" \
+    FNHUB_FND="$FND_SHARE" \
+    FNHUB_FND_CFG="$FND_CFG" \
     setsid nohup bash "$script" >/dev/null 2>&1 &
 
     disown 2>/dev/null
@@ -2135,7 +2135,7 @@ url_decode() {
 # 返回 updateAvailable，由前端弹出更新提醒横幅。
 #
 # 远程清单可由环境变量覆盖（便于自托管 / 本地测试）：
-#   FNSTYLE_VERSION_URL → 单一清单地址（默认走下方多镜像候选列表，不再用单一 GitHub raw）
+#   FNHUB_VERSION_URL → 单一清单地址（默认走下方多镜像候选列表，不再用单一 GitHub raw）
 #   默认候选（按国内可达性优先）：jsDelivr 镜像 → ghproxy 代理 → GitHub raw → GitHub Releases API
 #   任一条成功即返回；全部失败则 CHECK_ERR=1（后端仍返回 200 JSON，前端据 checkError 提示网络不可达）。
 # 清单 JSON 两种形状都认：
@@ -2323,7 +2323,7 @@ REQ_METHOD="${REQUEST_METHOD:-GET}"
 URI="${REQUEST_URI:-/}"
 QUERY="${QUERY_STRING:-}"
 
-# 剥掉 /cgi/ThirdParty/fnstyle/index.cgi 前缀，得到相对路径
+# 剥掉 /cgi/ThirdParty/fnhub/index.cgi 前缀，得到相对路径
 REL="$URI"
 case "$REL" in
     */index.cgi/*) REL="/${REL#*/index.cgi/}" ;;
@@ -2348,10 +2348,10 @@ case "$REL" in
         _BEST_SHA=""; _BEST_VIA=""
         # ⚠️ set -u 下必须先给默认值：NAS 生产环境不会设置该变量，
         #    直接引用会导致 unbound variable 使 CGI 整体崩溃（前端表现为"检查失败"）
-        FNSTYLE_VERSION_URL="${FNSTYLE_VERSION_URL:-}"
-        if [ -n "$FNSTYLE_VERSION_URL" ]; then
+        FNHUB_VERSION_URL="${FNHUB_VERSION_URL:-}"
+        if [ -n "$FNHUB_VERSION_URL" ]; then
             # 自托管 / 测试：仅用单一清单地址（串行）
-            for u in $FNSTYLE_VERSION_URL; do
+            for u in $FNHUB_VERSION_URL; do
                 if get_remote_version "$u"; then CHECK_ERR=0; VIA="$u"; break; fi
                 ATTEMPTS="${ATTEMPTS}${u}	exit=99	http=0
 "
@@ -2443,7 +2443,7 @@ https://ghproxy.cc/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/vers
         fi
         # 诊断日志：NAS 上可直接 cat <data-share>/deskdata/version_check.log 查看每次探测结果
         #
-        # ⚠️ v1.1.75 修复：原来写死 /tmp/fnstyle_version_check.log，
+        # ⚠️ v1.1.75 修复：原来写死 /tmp/fnhub_version_check.log，
         #    而该文件一旦被别的身份（root）先创建，CGI 以另一身份追加时
         #    就会报 "Permission denied" 并刷进 server.log 的 CGI stderr。
         #    /tmp 是全局共享目录、文件名又太通用，容易和别人撞车。
@@ -2455,7 +2455,7 @@ https://ghproxy.cc/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/vers
             _vd="$(dirname "$_vp")"
             if [ -d "$_vd" ] && [ -w "$_vd" ]; then VLOG_FILE="$_vp"; break; fi
         done
-        [ -n "${VLOG_FILE}" ] || VLOG_FILE="/tmp/fnstyle_version_check.log"
+        [ -n "${VLOG_FILE}" ] || VLOG_FILE="/tmp/fnhub_version_check.log"
         {
             echo "[$(date '+%Y-%m-%d %H:%M:%S')] check: err=$CHECK_ERR via=$VIA"
             printf '%s' "$ATTEMPTS" | sed 's/^/    /'
@@ -2519,7 +2519,7 @@ PY
             #   python3 不可用时回退到原始文件，绝不返回空。
             _CFG_OUT="${DATA_DIR}/.cfg_out.$$"
             if command -v python3 >/dev/null 2>&1; then
-                python3 - "$CFG_FILE" "${SEED_DIR}/fnstyle.json" > "$_CFG_OUT" 2>/dev/null <<'PY'
+                python3 - "$CFG_FILE" "${SEED_DIR}/fnhub.json" > "$_CFG_OUT" 2>/dev/null <<'PY'
 import json, sys
 cfg_path, seed_path = sys.argv[1], sys.argv[2]
 
@@ -2555,8 +2555,8 @@ PY
         fi
         # POST：body 形如 {"key": value, ...}，批量写入
         BODY=$(read_body)
-        # 诊断：记录原始 body 与解析结果（可用 FNSTYLE_DEBUG=1 关闭）
-        if [ "${FNSTYLE_DEBUG:-0}" = "1" ]; then
+        # 诊断：记录原始 body 与解析结果（可用 FNHUB_DEBUG=1 关闭）
+        if [ "${FNHUB_DEBUG:-0}" = "1" ]; then
             {
                 echo "=== ts=$(date '+%F %T') pid=$$ ==="
                 echo "CONTENT_LENGTH=[${CONTENT_LENGTH:-unset}]"
@@ -2664,7 +2664,7 @@ PY
     # ------------------------------------------------------------------
     # /api/sync  已移除（2026-11-10，用户要求）
     #
-    # 原功能：把本应用配置写回 FnDesk 的 fnstyle.json + theme_list.json，
+    # 原功能：把本应用配置写回 FnDesk 的 fnhub.json + theme_list.json，
     #           再调用 apply_to_system 应用到系统。
     #
     # 移除原因：个性化中心与 FnDesk 应完全解耦 —— 改本应用不该动 FnDesk 的数据，
@@ -2682,14 +2682,14 @@ PY
             exit 0
         fi
 
-        # ⚠★⚠★ 内部模式（由 apply_worker.sh 以 FNSTYLE_INTERNAL=1 调起）
+        # ⚠★⚠★ 内部模式（由 apply_worker.sh 以 FNHUB_INTERNAL=1 调起）
         #
         #   此时父进程（浏览器那次请求）已经拿到响应并结束，
         #   所以这里可以放心地直接写 /usr/trim/www/ —— 触发 nginx 重建
         #   不会切断任何在途连接。
         #
         #   内部模式不输出 HTTP 响应（响应由外层已发完）。
-        if [ "${FNSTYLE_INTERNAL:-0}" = "1" ]; then
+        if [ "${FNHUB_INTERNAL:-0}" = "1" ]; then
             apply_to_system 1
             # 🔴🔴🔴 2026-12-13：等 nginx 重建完成后复查三件套。
             #   这是「升级后除了登录页外个性化全废」的**最后一道防线** ——
@@ -2708,10 +2708,10 @@ PY
             # 🔴🔴 v1.2.41：把结果**打到 stdout**（不是只进 debug.log）。
             #   post_upgrade.sh 的后台体靠这一行判定「下发是否成功」⇒
             #   缺了它，重试逻辑看不到任何成功标记 ⇒ 永远重试到耗尽。
-            #   ⚠️ 只在「自动下发」场景打印（FNSTYLE_APPLY_INTERNAL=1），
+            #   ⚠️ 只在「自动下发」场景打印（FNHUB_APPLY_INTERNAL=1），
             #      避免污染 apply_worker.sh 的正常输出。
-            if [ "${FNSTYLE_APPLY_INTERNAL:-0}" = "1" ]; then
-                printf 'FNSTYLE_APPLY_RESULT 生效 %s / 跳过 %s / 失败 %s\n' \
+            if [ "${FNHUB_APPLY_INTERNAL:-0}" = "1" ]; then
+                printf 'FNHUB_APPLY_RESULT 生效 %s / 跳过 %s / 失败 %s\n' \
                     "${APPLIED_COUNT:-0}" "${SKIPPED_COUNT:-0}" "${FAILED_COUNT:-0}"
             fi
             exit 0
@@ -2805,7 +2805,7 @@ PY
             if [ -z "$SNAP_KEY" ] && command -v python3 >/dev/null 2>&1; then
                 SNAP_KEY="$(CLEAN_URL="$CLEAN_URL" python3 -c 'import os,hashlib;print(hashlib.md5(os.environ["CLEAN_URL"].encode()).hexdigest())' 2>/dev/null)"
             fi
-            SNAP_FILE="${LIB_DIR}/fnstyle_theme_cache/${SNAP_KEY}.json"
+            SNAP_FILE="${LIB_DIR}/fnhub_theme_cache/${SNAP_KEY}.json"
             if [ -n "$SNAP_KEY" ] && [ -s "$SNAP_FILE" ]; then
                 cp -f "$SNAP_FILE" "$RESP_FILE" 2>/dev/null
                 log_debug "proxy 远程不可用，回退出厂快照 ${SNAP_KEY}.json：$URL"
@@ -2871,7 +2871,7 @@ PY
         # 临时文件放 TMPDIR（不用 DATA_DIR）：CGI 可能在应用未完全初始化时
         # 被调用，那时 share 目录未必可写。
         MON_URL="http://127.0.0.1:9910/api/monitor"
-        MON_FILE="${TMPDIR:-/tmp}/fnstyle_monitor.$$"
+        MON_FILE="${TMPDIR:-/tmp}/fnhub_monitor.$$"
         if curl -s --max-time 8 -o "$MON_FILE" "$MON_URL" 2>/dev/null && [ -s "$MON_FILE" ]; then
             http_json_file_nobom "200 OK" "$MON_FILE"
         else
@@ -2903,7 +2903,7 @@ PY
         if [ -n "$MH_METRICS" ]; then
             MH_URL="${MH_URL}&metrics=${MH_METRICS}"
         fi
-        MH_FILE="${TMPDIR:-/tmp}/fnstyle_mhist.$$"
+        MH_FILE="${TMPDIR:-/tmp}/fnhub_mhist.$$"
         if curl -s --max-time 15 -o "$MH_FILE" "$MH_URL" 2>/dev/null && [ -s "$MH_FILE" ]; then
             http_json_file_nobom "200 OK" "$MH_FILE"
         else
@@ -2916,7 +2916,7 @@ PY
     /api/monitor/thresholds)
         # 系统监控阈值门限配置：GET 读 / POST 写
         # 同样转发给本机 9910 —— 配置文件的读写在采集服务那边（要 root 才能写 var 目录）。
-        TH_FILE="${TMPDIR:-/tmp}/fnstyle_th.$$"
+        TH_FILE="${TMPDIR:-/tmp}/fnhub_th.$$"
         if [ "$REQ_METHOD" = "POST" ]; then
             TH_BODY="$(read_body)"
             if [ -z "$TH_BODY" ]; then
@@ -2955,7 +2955,7 @@ PY
         #   （采集服务常驻，浏览器关了也能推）。
         AL_PATH="${REL#/api/monitor}"
         AL_URL="http://127.0.0.1:9910/api/monitor${AL_PATH}"
-        AL_FILE="${TMPDIR:-/tmp}/fnstyle_al.$$"
+        AL_FILE="${TMPDIR:-/tmp}/fnhub_al.$$"
         if [ "$REQ_METHOD" = "POST" ]; then
             AL_BODY="$(read_body)"
             printf '%s' "$AL_BODY" > "$AL_FILE.req"
@@ -2994,7 +2994,7 @@ PY
         # ⚠️ 扫描是**只读**的，但耗时可能到几十秒 ⇒ 超时给足。
         CL_PATH="${REL#/api/cleanup}"
         CL_URL="http://127.0.0.1:9910/api/cleanup${CL_PATH}"
-        CL_FILE="${TMPDIR:-/tmp}/fnstyle_cleanup.$$"
+        CL_FILE="${TMPDIR:-/tmp}/fnhub_cleanup.$$"
 
         if [ "$CL_PATH" = "/execute" ] || [ "$CL_PATH" = "/execute_batch" ] || [ "$CL_PATH" = "/history_add" ] || [ "$CL_PATH" = "/scope" ]; then
             # 这些是写接口：必须 POST + 转发 body
@@ -3045,7 +3045,7 @@ PY
         # ⚠️ install/upgrade 是写接口：必须 POST + 转发 body。
         FNM_PATH="${REL#/api/fnm}"
         FNM_URL="http://127.0.0.1:9910/api/fnm${FNM_PATH}"
-        FNM_FILE="${TMPDIR:-/tmp}/fnstyle_fnm.$$"
+        FNM_FILE="${TMPDIR:-/tmp}/fnhub_fnm.$$"
 
         if [ "$FNM_PATH" = "/install" ] || [ "$FNM_PATH" = "/upgrade" ]; then
             if [ "$REQ_METHOD" != "POST" ]; then
@@ -3080,7 +3080,7 @@ PY
         # 手动触发一次硬盘巡检（POST）。巡检要跑 smartctl，耗时可达十几秒，
         # 所以统一转发给本机 9910 的采集服务执行。
         SCAN_URL="http://127.0.0.1:9910/api/storage/scan"
-        SCAN_FILE="${TMPDIR:-/tmp}/fnstyle_scan.$$"
+        SCAN_FILE="${TMPDIR:-/tmp}/fnhub_scan.$$"
         if [ "$REQ_METHOD" = "POST" ] && \
            curl -s --max-time 120 -X POST -o "$SCAN_FILE" "$SCAN_URL" 2>/dev/null && [ -s "$SCAN_FILE" ]; then
             http_json_file_nobom "200 OK" "$SCAN_FILE"
@@ -3103,7 +3103,7 @@ PY
             ""|*"/"*|*".."*) http_json "400 Bad Request" '{"success":false,"error":"缺少或非法的 dev 参数"}'; exit 0 ;;
         esac
         HIST_URL="http://127.0.0.1:9910/api/storage/history?dev=${HIST_DEV}&serial=${HIST_SERIAL}&limit=${HIST_LIMIT}"
-        HIST_FILE="${TMPDIR:-/tmp}/fnstyle_hist.$$"
+        HIST_FILE="${TMPDIR:-/tmp}/fnhub_hist.$$"
         if curl -s --max-time 15 -o "$HIST_FILE" "$HIST_URL" 2>/dev/null && [ -s "$HIST_FILE" ]; then
             http_json_file_nobom "200 OK" "$HIST_FILE"
         else
@@ -3123,7 +3123,7 @@ PY
         #   现在前端改成相对路径 BASE + 'power/stats'（与 monitor / storage 一致），
         #   这里补上对应路由，转发给本机 9910 —— 采集服务才有历史库与功耗采样。
         PWS_URL="http://127.0.0.1:9910/api/power/stats"
-        PWS_FILE="${TMPDIR:-/tmp}/fnstyle_pstats.$$"
+        PWS_FILE="${TMPDIR:-/tmp}/fnhub_pstats.$$"
         if curl -s --max-time 15 -o "$PWS_FILE" "$PWS_URL" 2>/dev/null && [ -s "$PWS_FILE" ]; then
             http_json_file_nobom "200 OK" "$PWS_FILE"
         else
@@ -3143,7 +3143,7 @@ PY
         esac
         [ "$PD_DAYS" -gt 400 ] && PD_DAYS=400
         PDO_URL="http://127.0.0.1:9910/api/power/daily?days=${PD_DAYS}"
-        PDO_FILE="${TMPDIR:-/tmp}/fnstyle_pdaily.$$"
+        PDO_FILE="${TMPDIR:-/tmp}/fnhub_pdaily.$$"
         if curl -s --max-time 15 -o "$PDO_FILE" "$PDO_URL" 2>/dev/null && [ -s "$PDO_FILE" ]; then
             http_json_file_nobom "200 OK" "$PDO_FILE"
         else
@@ -3160,23 +3160,23 @@ PY
         case "$NAME" in
             *..*|/*) fail "非法文件名"; exit 0 ;;
         esac
-        # 查找顺序：data/fnstyle/（用户编辑的主副本，最高优先）→ upload/ 根 →
-        #           upload/fnstyle/（FnDesk 导入旧副本）→ lib/fnstyle/ → FnDesk 原件
+        # 查找顺序：data/fnhub/（用户编辑的主副本，最高优先）→ upload/ 根 →
+        #           upload/fnhub/（FnDesk 导入旧副本）→ lib/fnhub/ → FnDesk 原件
         #
-        # ⚠️ 为什么 data/fnstyle/ 必须排第一（2026-11-13 实测修复）：
+        # ⚠️ 为什么 data/fnhub/ 必须排第一（2026-11-13 实测修复）：
         #   旧顺序把 upload/ 副本排在前面。用户在界面里改图后，新图落在
-        #   data/fnstyle/ 并同步到系统侧 /usr/trim/www/deskdata/fnstyle/，
-        #   而 upload/fnstyle/ 里的旧副本会把预览盖回去 ——
+        #   data/fnhub/ 并同步到系统侧 /usr/trim/www/deskdata/fnhub/，
+        #   而 upload/fnhub/ 里的旧副本会把预览盖回去 ——
         #   表现为「配置页缩略图是旧图，登录页/桌面却是新图」
         #   （实测：loginLogo.png 配置页显示 Windows logo 旧副本 90378cbd，
         #    登录页实际是新图 66a8fa74）。
         #   与 resolve_resource_src（应用到系统）的顺序保持一致。
         FILE=""
-        for cand in "${DATA_DIR}/fnstyle/${NAME}" \
+        for cand in "${DATA_DIR}/fnhub/${NAME}" \
                     "${UPLOAD_DIR}/${NAME}" \
-                    "${UPLOAD_DIR}/fnstyle/${NAME}" \
-                    "${LIB_DIR}/fnstyle/${NAME}" \
-                    "${FND_SHARE}/fnstyle/${NAME}"; do
+                    "${UPLOAD_DIR}/fnhub/${NAME}" \
+                    "${LIB_DIR}/fnhub/${NAME}" \
+                    "${FND_SHARE}/fnhub/${NAME}"; do
             if [ -f "$cand" ]; then FILE="$cand"; break; fi
         done
         if [ "$REQ_METHOD" = "DELETE" ]; then
@@ -3220,7 +3220,7 @@ PY
 
         if [ -n "$BOUNDARY" ]; then
             # ---------- 方式 B：multipart ----------
-            TMPF=$(mktemp /tmp/fnstyle_up.XXXXXX)
+            TMPF=$(mktemp /tmp/fnhub_up.XXXXXX)
             cat > "$TMPF"
             # 第 1 段是 field，第 2 段是文件
             FIELD=$(awk -v b="--$BOUNDARY" '
@@ -3280,7 +3280,7 @@ PY
             esac
         fi
         # 加上时间戳避免同名覆盖
-        SAFE="fnstyle_${SAFE}"
+        SAFE="fnhub_${SAFE}"
 
         if [ ! -s "$RAWFILE" ]; then
             rm -f "$RAWFILE"
@@ -3291,9 +3291,9 @@ PY
         # 图片只落到本应用的 upload 目录（独立存储，不写 FnDesk）
         mv -f "$RAWFILE" "${UPLOAD_DIR}/${SAFE}"
 
-        # 路径统一用 /deskdata/fnstyle/xxx（fnOS 桌面静态目录可直接解析）
-        URL="/deskdata/fnstyle/${SAFE}"
-        PREVIEW="/cgi/ThirdParty/fnstyle/index.cgi/api/file?name=${SAFE}"
+        # 路径统一用 /deskdata/fnhub/xxx（fnOS 桌面静态目录可直接解析）
+        URL="/deskdata/fnhub/${SAFE}"
+        PREVIEW="/cgi/ThirdParty/fnhub/index.cgi/api/file?name=${SAFE}"
         json_set "$CFG_FILE" "$FIELD" "\"${URL}\""
         ok "上传成功：$SAFE" ",\"data\":{\"field\":\"${FIELD}\",\"name\":\"${SAFE}\",\"url\":\"${URL}\",\"preview\":\"${PREVIEW}\"}}"
         exit 0
@@ -3306,7 +3306,7 @@ PY
             cat "${UI_DIR}/index.html"
         else
             printf 'Content-Type: text/plain; charset=utf-8\r\n\r\n'
-            printf 'fnstyle: UI not found\n'
+            printf 'fnhub: UI not found\n'
         fi
         exit 0
         ;;

@@ -66,7 +66,7 @@ def _setup_mock_env():
     os.environ["PATH"] = mock_bin + os.pathsep + os.environ.get("PATH", "")
     os.environ["MOCK_APP_ROOT"] = os.path.join(
         here, "fixtures", "dockermock", "_run", "apps")
-    # 🔴 清空 mock 应用目录：API 探针跑过之后会留下 fnstyle-dk-* 目录，
+    # 🔴 清空 mock 应用目录：API 探针跑过之后会留下 fnhub-dk-* 目录，
     #    UI 探针读到就误判成「已在桌面」→ 断言假红。
     #    这里只清探针自建的 _run/ 目录，不碰任何用户数据。
     mock_root = os.environ["MOCK_APP_ROOT"]
@@ -86,11 +86,11 @@ def get(url):
 
 
 def start_server():
-    os.environ["FNSTYLE_PORT"] = "19911"
-    os.environ["FNSTYLE_UI_DIR"] = UI
-    os.environ["FNSTYLE_BIND"] = "127.0.0.1"
-    os.environ["FNSTYLE_SERVER_LOG"] = "/tmp/ddtest_front.log"
-    import fnstyle_server as fs
+    os.environ["FNHUB_PORT"] = "19911"
+    os.environ["FNHUB_UI_DIR"] = UI
+    os.environ["FNHUB_BIND"] = "127.0.0.1"
+    os.environ["FNHUB_SERVER_LOG"] = "/tmp/ddtest_front.log"
+    import fnhub_server as fs
     mock_root = os.environ["MOCK_APP_ROOT"]
     os.makedirs(mock_root, exist_ok=True)
     fs._dd_published_map = lambda: {
@@ -130,7 +130,7 @@ def main():
         check("panel-tools 已激活",
               page.eval_on_selector("#panel-tools", "e => e.classList.contains('active')"))
         check("系统工具模块已加载",
-              page.evaluate("() => !!window.FnStyleDockerDesktop"))
+              page.evaluate("() => !!window.FnHubDockerDesktop"))
         # ⚠️ v1.2.44：系统工具卡片改为**默认收起** ⇒ 卡片体内元素不可见
         #    ⇒ 后续要 wait_for_selector('.docker-item') 可见，必须先展开卡片。
         expand_tools_cards(page, ["#toolsDockerCard"])
@@ -291,7 +291,7 @@ def main():
         }""")
         ol_un = [a for a in un if a["name"] == "openlist"][0]
         check("openlist 有「撤下」按钮", ol_un["unpublish"] is not None, ol_un)
-        check("撤下按钮带包名", ol_un["unpublish"] == "fnstyle-dk-openlist", ol_un)
+        check("撤下按钮带包名", ol_un["unpublish"] == "fnhub-dk-openlist", ol_un)
         check("撤下按钮文案正确", (ol_un["btnText"] or "").strip() == "撤下", ol_un)
 
         print("\n[F9] 刷新请求不会被静默丢弃（loadPending 队列）")

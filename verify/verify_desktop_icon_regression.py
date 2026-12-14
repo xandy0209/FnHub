@@ -158,23 +158,23 @@ ck(callable(gate), "存在 shell_needs_refresh()")
 if callable(gate):
     # 构造一个假的已安装壳（direct 形态 + shell_version=0.0.0）
     import tempfile
-    tmp = tempfile.mkdtemp(prefix="fnstyle_gate_")
-    ui_dir = os.path.join(tmp, "fnstyle-dk-test", "target", "ui")
+    tmp = tempfile.mkdtemp(prefix="fnhub_gate_")
+    ui_dir = os.path.join(tmp, "fnhub-dk-test", "target", "ui")
     os.makedirs(ui_dir, exist_ok=True)
     with open(os.path.join(ui_dir, "shell_version"), "w") as f:
         f.write("0.0.0\n")
     with open(os.path.join(ui_dir, "config"), "w") as f:
-        f.write('{"url":{"fnstyle-dk-test.main":{"type":"url",'
+        f.write('{"url":{"fnhub-dk-test.main":{"type":"url",'
                 '"protocol":"http","port":"5244"}}}')
     bases = (tmp,)
 
-    need, why, inst, cur = gate("fnstyle-dk-test", current_version="1.2.4",
+    need, why, inst, cur = gate("fnhub-dk-test", current_version="1.2.4",
                                  mode=dd.MODE_DIRECT, bases=bases)
     ck(need is False,
        "防线 C：inst=0.0.0 ⇒ 不判需刷新（否则无限重装冲掉桌面布局）",
        "need=%r why=%r" % (need, why))
 
-    need2, why2, _i2, _c2 = gate("fnstyle-dk-test", current_version="",
+    need2, why2, _i2, _c2 = gate("fnhub-dk-test", current_version="",
                                   mode=dd.MODE_DIRECT, bases=bases)
     ck(need2 is False,
        "防线 C：cur 读不出来 ⇒ 放行（不许把老板拦在门外）",
@@ -183,7 +183,7 @@ if callable(gate):
     # 正常落后 ⇒ 仍要判需刷新（不能把闸门废掉）
     with open(os.path.join(ui_dir, "shell_version"), "w") as f:
         f.write("1.0.0\n")
-    need3, why3, inst3, cur3 = gate("fnstyle-dk-test", current_version="1.2.4",
+    need3, why3, inst3, cur3 = gate("fnhub-dk-test", current_version="1.2.4",
                                      mode=dd.MODE_DIRECT, bases=bases)
     ck(need3 is True, "正常语义：1.0.0 落后于 1.2.4 ⇒ 判需刷新",
        "need=%r why=%r" % (need3, why3))
@@ -191,7 +191,7 @@ if callable(gate):
     # 相同版本 ⇒ 放行
     with open(os.path.join(ui_dir, "shell_version"), "w") as f:
         f.write("1.2.4\n")
-    need4, why4, _i4, _c4 = gate("fnstyle-dk-test", current_version="1.2.4",
+    need4, why4, _i4, _c4 = gate("fnhub-dk-test", current_version="1.2.4",
                                   mode=dd.MODE_DIRECT, bases=bases)
     ck(need4 is False, "正常语义：版本一致 ⇒ 放行",
        "need=%r why=%r" % (need4, why4))
@@ -231,9 +231,9 @@ import tarfile  # noqa: E402
 import tempfile as _tf  # noqa: E402
 
 try:
-    _tmpf = os.path.join(_tf.mkdtemp(prefix="fnstyle_shell_"), "shell.fpk")
+    _tmpf = os.path.join(_tf.mkdtemp(prefix="fnhub_shell_"), "shell.fpk")
     ok, msg = dd.build_shell_fpk(
-        "fnstyle-dk-regress", "回归壳", 5244, _tmpf, "regress", "0.0.0")
+        "fnhub-dk-regress", "回归壳", 5244, _tmpf, "regress", "0.0.0")
     ck(ok, "build_shell_fpk 接受 0.0.0 入参并兜底", msg)
     # ⚠️ ui/ 在 **app.tgz 内部**（不是 fpk 顶层）⇒ 必须解两层
     _sv = None
@@ -318,21 +318,21 @@ except Exception as e:
 # 构造一个「坏壳」环境：shell_version = 0.0.0
 try:
     import tempfile as _tf
-    _base = _tf.mkdtemp(prefix="fnstyle_v125_")
-    _ui = os.path.join(_base, "fnstyle-dk-bad", "target", "ui")
+    _base = _tf.mkdtemp(prefix="fnhub_v125_")
+    _ui = os.path.join(_base, "fnhub-dk-bad", "target", "ui")
     os.makedirs(_ui, exist_ok=True)
     with open(os.path.join(_ui, "shell_version"), "w") as f:
         f.write("0.0.0")
     # 造一个直连形态的 config（让 installed_shell_mode 认出 direct）
     with open(os.path.join(_ui, "config"), "w") as f:
-        f.write(json.dumps({".url": {"fnstyle-dk-bad.main": {
+        f.write(json.dumps({".url": {"fnhub-dk-bad.main": {
             "type": "url", "protocol": "http", "port": "5244"}}}))
-    _n1, _w1, _i1, _c1 = _gate("fnstyle-dk-bad", bases=(_base,),
+    _n1, _w1, _i1, _c1 = _gate("fnhub-dk-bad", bases=(_base,),
                                repair_broken=False)
     ck(_n1 is False,
        "坏壳在「交互式发布」路径下被放行（不触发重装，防无限循环）",
        "need=%r why=%s" % (_n1, _w1))
-    _n2, _w2, _i2, _c2 = _gate("fnstyle-dk-bad", bases=(_base,),
+    _n2, _w2, _i2, _c2 = _gate("fnhub-dk-bad", bases=(_base,),
                                repair_broken=True)
     ck(_n2 is True,
        "坏壳在「批量刷新/自动修复」路径下判需修复（不会永远停在 0.0.0）",

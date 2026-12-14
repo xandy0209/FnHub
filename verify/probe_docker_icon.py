@@ -277,8 +277,8 @@ def main():
                                  b"<rect/></svg>", "image/svg+xml"),
     }
     port, shutdown = serve(routes)
-    old_host = os.environ.get("FNSTYLE_DOCKER_HOST")
-    os.environ["FNSTYLE_DOCKER_HOST"] = "127.0.0.1"
+    old_host = os.environ.get("FNHUB_DOCKER_HOST")
+    os.environ["FNHUB_DOCKER_HOST"] = "127.0.0.1"
     try:
         # D1：PNG 直取
         png, note = dd.fetch_container_icon(port, ["/icons/icon-192x192.png"])
@@ -366,9 +366,9 @@ def main():
             check("build_icon_pair 失败时返回 None", True)
     finally:
         if old_host is None:
-            os.environ.pop("FNSTYLE_DOCKER_HOST", None)
+            os.environ.pop("FNHUB_DOCKER_HOST", None)
         else:
-            os.environ["FNSTYLE_DOCKER_HOST"] = old_host
+            os.environ["FNHUB_DOCKER_HOST"] = old_host
         shutdown()
 
     print("=" * 74)
@@ -379,7 +379,7 @@ def main():
         _safe_unlink(out_fpk)
     icon_big = make_test_png(256, 256, colorful)
     icon_small = make_test_png(64, 64, colorful)
-    ok, msg = dd.build_shell_fpk("fnstyle-dk-iconprobe", "IconProbe", 5244,
+    ok, msg = dd.build_shell_fpk("fnhub-dk-iconprobe", "IconProbe", 5244,
                                  out_fpk, desc="图标探针",
                                  icon_png=icon_big, icon_64_png=icon_small)
     check("build_shell_fpk 成功", ok, msg)
@@ -455,7 +455,7 @@ def main():
     out_fpk2 = "/tmp/_probe_icon_pkg2.fpk"
     if os.path.exists(out_fpk2):
         _safe_unlink(out_fpk2)
-    ok2, msg2 = dd.build_shell_fpk("fnstyle-dk-iconprobe2", "IconProbe2",
+    ok2, msg2 = dd.build_shell_fpk("fnhub-dk-iconprobe2", "IconProbe2",
                                    5244, out_fpk2, desc="图标降级探针")
     check("无图标时 build_shell_fpk 仍成功（降级不崩）", ok2, msg2)
     if os.path.exists(out_fpk2):
@@ -506,8 +506,8 @@ def main():
                                             "image/png"),
     }
     ip_port, ip_shutdown = serve(icon_routes)
-    old_host = os.environ.get("FNSTYLE_DOCKER_HOST")
-    os.environ["FNSTYLE_DOCKER_HOST"] = "127.0.0.1"
+    old_host = os.environ.get("FNHUB_DOCKER_HOST")
+    os.environ["FNHUB_DOCKER_HOST"] = "127.0.0.1"
     try:
         big_r, small_r, note_r = dd.build_icon_pair(ip_port,
                                                      container="whatever")
@@ -523,9 +523,9 @@ def main():
                   len(colors) > 1, len(colors))
     finally:
         if old_host is None:
-            os.environ.pop("FNSTYLE_DOCKER_HOST", None)
+            os.environ.pop("FNHUB_DOCKER_HOST", None)
         else:
-            os.environ["FNSTYLE_DOCKER_HOST"] = old_host
+            os.environ["FNHUB_DOCKER_HOST"] = old_host
         ip_shutdown()
 
     # 源码层断言（辅助）：发布流程确实把图标一路传下去

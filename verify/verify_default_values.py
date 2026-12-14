@@ -18,7 +18,7 @@
   ④ 前端桌面运行时           app/ui/static/js/fnstyle-runtime.js num()
   ⑤ 后端样式覆盖             app/ui/apply_style_overrides.py    map_values()
   ⑥ 后端 null 归一化         app/ui/index.cgi                SWITCH_NULL_DEFAULTS
-  ⑦ 首次安装播种             app/seed/fnstyle.json
+  ⑦ 首次安装播种             app/seed/fnhub.json
 
   漏改任何一处 → 「界面显示的默认」与「实际生效的默认」脱节，
   典型症状：界面显示 60% 但登录框没右移（界面骗人）。
@@ -152,8 +152,8 @@ def main():
                  mm is not None and mm.group(1) == "2",
                  "实际=%s" % (mm.group(1) if mm else "未找到"))
 
-    # ⑦ seed/fnstyle.json
-    seed = json.loads(read("app/seed/fnstyle.json"))
+    # ⑦ seed/fnhub.json
+    seed = json.loads(read("app/seed/fnhub.json"))
     ck.check("⑦ seed FndeskGlass = 8", seed.get("FndeskGlass") == 8,
              "实际=%s" % seed.get("FndeskGlass"))
     ck.check("⑦ seed fndeskLoginVW = '60'",

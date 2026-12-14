@@ -57,7 +57,7 @@ SANDBOX = None
 
 def make_sandbox():
     global SANDBOX
-    SANDBOX = Path(tempfile.mkdtemp(prefix='fnstyle_ov_host_'))
+    SANDBOX = Path(tempfile.mkdtemp(prefix='fnhub_ov_host_'))
     SANDBOX.joinpath('static').symlink_to(UI / 'static', target_is_directory=True)
     return SANDBOX
 
@@ -146,12 +146,12 @@ def run_tests(page):
     # ----------------------------------------------------------
     section('L 概览模块加载')
     # ----------------------------------------------------------
-    eq('加载', 'window.FnStyleOverview 已定义',
-       page.evaluate('typeof window.FnStyleOverview'), 'object')
+    eq('加载', 'window.FnHubOverview 已定义',
+       page.evaluate('typeof window.FnHubOverview'), 'object')
     truthy('加载', '对外接口含 render',
-           page.evaluate('typeof window.FnStyleOverview.render'), 'function')
+           page.evaluate('typeof window.FnHubOverview.render'), 'function')
     truthy('加载', '对外接口含 reset',
-           page.evaluate('typeof window.FnStyleOverview.reset'), 'function')
+           page.evaluate('typeof window.FnHubOverview.reset'), 'function')
 
     # ----------------------------------------------------------
     section('A 大数字（普通字体，非点阵）')
@@ -161,7 +161,7 @@ def run_tests(page):
     #    下面断言：文本内容正确 + **不含 SVG 点阵** + 字体族/字重正确。
     page.evaluate("""() => {
       const host = document.getElementById('monOverview');
-      window.FnStyleOverview.render(host, %s);
+      window.FnHubOverview.render(host, %s);
     }""" % json.dumps(SNAP, ensure_ascii=False))
 
     res = page.evaluate("""() => {
@@ -201,7 +201,7 @@ def run_tests(page):
     section('A2 分级着色（rampInk / rampAt）')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       const r = {};
       // rampInk：4 档硬色
       r.cpuOk = I.rampInk(10, 'cpu');
@@ -298,7 +298,7 @@ def run_tests(page):
     section('A3 官方图标（fnmonitor sprite 内联）')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       const r = {};
       // 图标构建器：24×24 坐标系
       const g = I.buildIcon(I.ICONS.cpu);
@@ -347,7 +347,7 @@ def run_tests(page):
     section('B 环形仪表 makeGauge')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       const g = I.makeGauge(null);
       const val = g.el.childNodes[0].childNodes[1];
       const C = 2 * Math.PI * 40, A = C * 0.75;
@@ -378,7 +378,7 @@ def run_tests(page):
     section('C 迷你趋势线')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       const p2 = I.monoPath([0, 1, 2], [0, 10, 0]);
       const ys = (p2.match(/[-\\d.]+,[-\\d.]+/g) || [])
         .map(s => parseFloat(s.split(',')[1]));
@@ -406,7 +406,7 @@ def run_tests(page):
     section('D 阈值分级')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       return {
         cpu: [I.lvCPU(0), I.lvCPU(84.9), I.lvCPU(85), I.lvCPU(94.9),
               I.lvCPU(95), I.lvCPU(null)],
@@ -425,7 +425,7 @@ def run_tests(page):
     section('E 温度取值')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       return {
         t1: I.tempOf({ temp: { temps: [{ type: 'cpu', value: 45 }] } }).main,
         t2: I.tempOf({ temp: { cpuTemp: 50 } }).main,
@@ -454,7 +454,7 @@ def run_tests(page):
     section('F 存储汇总')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       const r1 = I.diskOf({ storage: {
         summary: { total: 1000, used: 700, percent: 70,
                    poolCount: 2, diskCount: 4 },
@@ -485,7 +485,7 @@ def run_tests(page):
     section('G 格式化')
     # ----------------------------------------------------------
     res = page.evaluate("""() => {
-      const I = window.FnStyleOverview._internal;
+      const I = window.FnHubOverview._internal;
       return {
         i1: I.fmtInt(42.4), i2: I.fmtInt(null), i3: I.fmtInt(NaN),
         f1: I.fmt1(29.04), f2: I.fmt1(null),
@@ -532,7 +532,7 @@ def run_tests(page):
     # ----------------------------------------------------------
     page.evaluate("""(snap) => {
       const host = document.getElementById('monOverview');
-      window.FnStyleOverview.render(host, snap);
+      window.FnHubOverview.render(host, snap);
     }""", SNAP)
 
     res = page.evaluate("""() => {
@@ -1289,7 +1289,7 @@ def run_tests(page):
     # ----------------------------------------------------------
     page.evaluate("""() => {
       const host = document.getElementById('monOverview');
-      window.FnStyleOverview.render(host, {
+      window.FnHubOverview.render(host, {
         cpu: { available: true, percent: 95 },
         mem: { available: true, percent: 85 },
         storage: { summary: { total: 100, used: 95, percent: 95 },
@@ -1338,7 +1338,7 @@ def run_tests(page):
         page.evaluate("""([disks, pct]) => {
           const host = document.getElementById('monOverview');
           const total = 8589934592;
-          window.FnStyleOverview.render(host, {
+          window.FnHubOverview.render(host, {
             cpu: { available: true, percent: 30 },
             mem: { available: true, percent: 40 },
             storage: { summary: { total: total, used: Math.round(total*pct/100),
@@ -1416,7 +1416,7 @@ def run_tests(page):
         page.evaluate("""([disks, pct, volumes]) => {
           const host = document.getElementById('monOverview');
           const total = 8589934592;
-          window.FnStyleOverview.render(host, {
+          window.FnHubOverview.render(host, {
             cpu: { available: true, percent: 30 },
             mem: { available: true, percent: 40 },
             storage: { summary: { total: total, used: Math.round(total*pct/100),
@@ -1542,7 +1542,7 @@ def run_tests(page):
     #    这里把页面恢复成 J 段的告警快照，让后续断言读到正确状态。
     page.evaluate("""() => {
       const host = document.getElementById('monOverview');
-      window.FnStyleOverview.render(host, {
+      window.FnHubOverview.render(host, {
         cpu: { available: true, percent: 95 },
         mem: { available: true, percent: 85 },
         storage: { summary: { total: 100, used: 95, percent: 95 },
@@ -1573,12 +1573,12 @@ def run_tests(page):
     res = page.evaluate("""() => {
       const out = {};
       const host = document.getElementById('monOverview');
-      try { window.FnStyleOverview.render(host, null); out.nullOk = true; }
+      try { window.FnHubOverview.render(host, null); out.nullOk = true; }
       catch (e) { out.nullOk = false; out.nullErr = e.message; }
-      try { window.FnStyleOverview.render(host, {}); out.emptyOk = true; }
+      try { window.FnHubOverview.render(host, {}); out.emptyOk = true; }
       catch (e) { out.emptyOk = false; out.emptyErr = e.message; }
       try {
-        window.FnStyleOverview.render(host, {
+        window.FnHubOverview.render(host, {
           cpu: null, mem: null, storage: null, network: null,
           temp: null, power: null });
         out.nullsOk = true;
@@ -1597,7 +1597,7 @@ def run_tests(page):
         rx: aria('[data-ov-val="rxV"]'),
       };
       try {
-        window.FnStyleOverview.render(host, {
+        window.FnHubOverview.render(host, {
           cpu: { percent: NaN }, mem: { percent: Infinity },
           network: { available: true, rxRate: NaN, txRate: NaN } });
         out.nanOk = true;
@@ -1674,7 +1674,7 @@ def main():
                     if m.type == 'error' else None)
             page.on('pageerror', lambda e: page_errors.append(str(e)))
             page.goto(base + '/_verify_overview_host.html')
-            page.wait_for_function('window.FnStyleOverview !== undefined')
+            page.wait_for_function('window.FnHubOverview !== undefined')
 
             run_tests(page)
 

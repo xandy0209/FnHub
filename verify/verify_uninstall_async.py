@@ -2,7 +2,7 @@
 """
 验证「卸载回调不再切断应用中心请求」的两段式还原架构。
 
-真机故障（2026-11-14）：卸载 fnstyle 时弹窗「无法卸载 fnstyle / Failed to fetch」。
+真机故障（2026-11-14）：卸载 fnhub 时弹窗「无法卸载 fnhub / Failed to fetch」。
 根因：fnOS nginx 的 ngx_http_trim_recover 用 inotify 监控 /usr/trim/www/，
 卸载回调同步写该目录 → stop nginx → 从 www.zip 重建 → start（约 2~10 秒），
 应用中心这条卸载请求被切断。
@@ -12,7 +12,7 @@
      还原源 www.zip / tow / raw 已被中和，并排程了后台任务。
   B. 后台延迟结束后 www/ 才被处理，完整还原 + 自检通过。
   C. 开关关闭时不启动任何后台任务、不碰任何文件。
-  D. FNSTYLE_SYNC_RESTORE=1 同步钩子仍可用（本地验证/排障用）。
+  D. FNHUB_SYNC_RESTORE=1 同步钩子仍可用（本地验证/排障用）。
 """
 import importlib.util
 import json
@@ -38,7 +38,7 @@ def _safe_rmtree(path, ignore_errors=True):
 
 
 ROOT = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_uninstall_async')
+S = Path('/tmp/fnhub_uninstall_async')
 WWW = S / 'www'
 RESTORE = S / 'restore'
 TOW = RESTORE / 'tow'
@@ -68,8 +68,8 @@ def rec(group, item, ok, detail=''):
 def build_state(auto_restore=None):
     if S.exists():
         _safe_rmtree(str(S))
-    for p in (WWW, WWW / 'assets', WWW / 'deskdata/fnstyle',
-              TOW, TOW / 'assets', TOW / 'deskdata/fnstyle',
+    for p in (WWW, WWW / 'assets', WWW / 'deskdata/fnhub',
+              TOW, TOW / 'assets', TOW / 'deskdata/fnhub',
               RAW / 'assets', GUARD, DATA, CB,
               S / 'var', S / 'target'):
         p.mkdir(parents=True, exist_ok=True)
@@ -84,8 +84,8 @@ def build_state(auto_restore=None):
         (base / 'fndesk.js').write_bytes(V.APPLIED_FNDESK)
         (base / 'fnstyle-login.js').write_bytes(b'/* injected */')
         (base / 'fnstyle-runtime.js').write_bytes(b'/* injected */')
-        (base / 'deskdata/fnstyle.json').write_bytes(V.CFG)
-        (base / 'deskdata/fnstyle/bg.png').write_bytes(b'\x89PNG')
+        (base / 'deskdata/fnhub.json').write_bytes(V.CFG)
+        (base / 'deskdata/fnhub/bg.png').write_bytes(b'\x89PNG')
     with zipfile.ZipFile(str(ZIP), 'w') as z:
         z.writestr('index.html', V.APPLIED_HTML)
         z.writestr('assets/', b'')
@@ -94,9 +94,9 @@ def build_state(auto_restore=None):
         z.writestr('deskdata/', b'')
         z.writestr('fnstyle-login.js', b'/* injected */')
         z.writestr('fnstyle-runtime.js', b'/* injected */')
-        z.writestr('deskdata/fnstyle.json', V.CFG)
-        z.writestr('deskdata/fnstyle/', b'')
-        z.writestr('deskdata/fnstyle/bg.png', b'\x89PNG')
+        z.writestr('deskdata/fnhub.json', V.CFG)
+        z.writestr('deskdata/fnhub/', b'')
+        z.writestr('deskdata/fnhub/bg.png', b'\x89PNG')
         z.writestr('locales/', b'')
     # 回调与还原资产投递到「应用安装目录」
     for name in ('uninstall_callback', 'restore_system.py',
@@ -109,19 +109,19 @@ def build_state(auto_restore=None):
 def env(sync=False, delay='1'):
     e = os.environ.copy()
     e.update({
-        'FNSTYLE_GUARD_DIR': str(GUARD),
-        'FNSTYLE_WWW': str(WWW),
-        'FNSTYLE_RESTORE_ROOT': str(RESTORE),
-        'FNSTYLE_DATA_DIR': str(GUARD / 'run-data'),
-        'FNSTYLE_RESTORE_DELAY': delay,
-        'FNSTYLE_RESTORE_SETTLE': '0.3',
-        'FNSTYLE_SKIP_KILL': '1',
+        'FNHUB_GUARD_DIR': str(GUARD),
+        'FNHUB_WWW': str(WWW),
+        'FNHUB_RESTORE_ROOT': str(RESTORE),
+        'FNHUB_DATA_DIR': str(GUARD / 'run-data'),
+        'FNHUB_RESTORE_DELAY': delay,
+        'FNHUB_RESTORE_SETTLE': '0.3',
+        'FNHUB_SKIP_KILL': '1',
         'TRIM_DATA_SHARE_PATHS': str(SHARE),
         'TRIM_PKGVAR': str(S / 'var'),
         'TRIM_APPDEST': str(S / 'target'),
     })
     if sync:
-        e['FNSTYLE_SYNC_RESTORE'] = '1'
+        e['FNHUB_SYNC_RESTORE'] = '1'
     return e
 
 
@@ -143,7 +143,7 @@ def run_callback(e, timeout=40):
 def zip_state():
     with zipfile.ZipFile(str(ZIP)) as z:
         return {
-            'cfg': z.read('deskdata/fnstyle.json'),
+            'cfg': z.read('deskdata/fnhub.json'),
             'login': z.read('fnstyle-login.js'),
             'runtime': z.read('fnstyle-runtime.js'),
             'html': z.read('index.html'),
@@ -207,7 +207,7 @@ def async_phase_a():
     rec('A', 'tow/ 注入脚本已中和',
         V.is_stub((TOW / 'fnstyle-login.js').read_bytes()))
     rec('A', 'tow/ 配置已中和',
-        V.is_neutral((TOW / 'deskdata/fnstyle.json').read_bytes()))
+        V.is_neutral((TOW / 'deskdata/fnhub.json').read_bytes()))
     rec('A', '后台任务已排程（restore_pending 存在）',
         (GUARD / 'restore_pending').is_file())
     log = GUARD / 'uninstall_callback.log'
@@ -230,9 +230,9 @@ def async_phase_b(before):
         V.is_stub((WWW / 'fnstyle-login.js').read_bytes()) and
         V.is_stub((WWW / 'fnstyle-runtime.js').read_bytes()))
     rec('B', '后台阶段配置被中和（读不出任何样式）',
-        V.is_neutral((WWW / 'deskdata/fnstyle.json').read_bytes()))
+        V.is_neutral((WWW / 'deskdata/fnhub.json').read_bytes()))
     rec('B', '后台阶段自定义图片已清除',
-        not (WWW / 'deskdata/fnstyle').exists())
+        not (WWW / 'deskdata/fnhub').exists())
     st = GUARD / 'restore_status.json'
     rec('B', '后台自检 restore_status.json 标记 ok',
         st.is_file() and json.loads(st.read_text(encoding='utf-8'))['ok'] is True)
@@ -266,7 +266,7 @@ def sync_hook():
         (r.stdout + r.stderr)[-160:])
     rec('D', '同步钩子下 www/ 在回调返回时已还原',
         (WWW / 'index.html').read_bytes() == V.NATIVE_HTML and
-        V.is_neutral((WWW / 'deskdata/fnstyle.json').read_bytes()))
+        V.is_neutral((WWW / 'deskdata/fnhub.json').read_bytes()))
     rec('D', '同步钩子不排程后台任务',
         not (GUARD / 'restore_pending').exists())
 

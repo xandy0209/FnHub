@@ -63,7 +63,7 @@ def _setup_mock_env():
     os.environ["MOCK_APP_ROOT"] = os.path.join(
         here, "fixtures", "dockermock", "_run", "apps")
     # 🔴 清空 mock 应用目录：保证每次跑都是干净的「未发布」初始态，
-    #    否则上一轮探针留下的 fnstyle-dk-* 目录会让 T7 断言假红。
+    #    否则上一轮探针留下的 fnhub-dk-* 目录会让 T7 断言假红。
     mock_root = os.environ["MOCK_APP_ROOT"]
     if os.path.isdir(mock_root):
         _safe_rmtree(mock_root, ignore_errors=True)
@@ -113,12 +113,12 @@ def post(url, obj):
 
 def main():
     _setup_mock_env()
-    os.environ["FNSTYLE_PORT"] = "19910"
-    os.environ["FNSTYLE_UI_DIR"] = UI
-    os.environ["FNSTYLE_BIND"] = "127.0.0.1"
-    os.environ["FNSTYLE_SERVER_LOG"] = "/tmp/ddtest_server.log"
+    os.environ["FNHUB_PORT"] = "19910"
+    os.environ["FNHUB_UI_DIR"] = UI
+    os.environ["FNHUB_BIND"] = "127.0.0.1"
+    os.environ["FNHUB_SERVER_LOG"] = "/tmp/ddtest_server.log"
 
-    import fnstyle_server as fs
+    import fnhub_server as fs
     # mock 安装目录：让「已发布」判定生效（真机是 /var/apps/<pkg>）
     mock_root = os.environ["MOCK_APP_ROOT"]
     os.makedirs(mock_root, exist_ok=True)
@@ -147,8 +147,8 @@ def main():
         ol = [i for i in items if i["name"] == "openlist"][0]
         check("openlist 端口=5244", ol["suggestPort"] == 5244, ol)
         check("openlist 状态=running", ol["state"] == "running", ol)
-        check("openlist 包名=fnstyle-dk-openlist",
-              ol["pkgName"] == "fnstyle-dk-openlist", ol)
+        check("openlist 包名=fnhub-dk-openlist",
+              ol["pkgName"] == "fnhub-dk-openlist", ol)
         ps = [i for i in items if i["name"] == "pansouweb"][0]
         check("pansouweb 状态=exited", ps["state"] == "exited", ps)
         check("pansouweb 端口=8888", ps["suggestPort"] == 8888, ps)
@@ -182,7 +182,7 @@ def main():
     try:
         r = post(base + "/api/docker/publish", {"container": "openlist"})
         check("发布成功", r.get("success") is True, r)
-        check("返回包名", r.get("appname") == "fnstyle-dk-openlist", r)
+        check("返回包名", r.get("appname") == "fnhub-dk-openlist", r)
         check("返回端口", r.get("port") == 5244, r)
         check("有步骤日志", isinstance(r.get("steps"), list) and len(r["steps"]) >= 3, r.get("steps"))
         print("     steps: %s" % r.get("steps"))
@@ -278,7 +278,7 @@ def main():
         icon = dd.make_placeholder_icon((80, 140, 220))
         tmp_fpk = "/tmp/dd_probe_shell.fpk"
         ok, msg = dd.build_shell_fpk(
-            "fnstyle-dk-probe", "探针应用", 5244, tmp_fpk, "probe", "1.0.0", icon)
+            "fnhub-dk-probe", "探针应用", 5244, tmp_fpk, "probe", "1.0.0", icon)
         check("壳应用 fpk 生成成功", ok, msg)
         tf = tarfile.open(tmp_fpk, mode="r:gz")
 
@@ -310,7 +310,7 @@ def main():
         it = tarfile.open(fileobj=inner, mode="r:gz")
         names_inner = it.getnames()
         cfg = json.loads(it.extractfile("ui/config").read().decode("utf-8"))
-        entry = (cfg.get(".url") or {}).get("fnstyle-dk-probe.main")
+        entry = (cfg.get(".url") or {}).get("fnhub-dk-probe.main")
         check("ui/config 含 .main 入口", isinstance(entry, dict), cfg)
         if isinstance(entry, dict):
             check("入口 type=url（直连）", entry.get("type") == "url", entry)
@@ -341,7 +341,7 @@ def main():
         # 🔴 v1.2.3：**录入了外网 URL** ⇒ 必须带承载页（iframe 内嵌）
         tmp_fpk2 = "/tmp/dd_probe_shell_web.fpk"
         ok2, msg2 = dd.build_shell_fpk(
-            "fnstyle-dk-probe2", "探针应用2", 5244, tmp_fpk2, "probe", "1.0.0", icon,
+            "fnhub-dk-probe2", "探针应用2", 5244, tmp_fpk2, "probe", "1.0.0", icon,
             external_url="https://example.com/app")
         check("带外网 URL 的壳 fpk 生成成功", ok2, msg2)
         tf2 = tarfile.open(tmp_fpk2, mode="r:gz")
@@ -363,7 +363,7 @@ def main():
               "https://example.com/app" in html, html[:300])
         # 主入口仍是直连（承载页是**另一个**入口，不污染 .main）
         cfg2 = json.loads(it2.extractfile("ui/config").read().decode("utf-8"))
-        e2 = (cfg2.get(".url") or {}).get("fnstyle-dk-probe2.main")
+        e2 = (cfg2.get(".url") or {}).get("fnhub-dk-probe2.main")
         check("带外网 URL 时主入口仍是 type=url 直连",
               isinstance(e2, dict) and e2.get("type") == "url"
               and e2.get("protocol") == "http", e2)
@@ -373,7 +373,7 @@ def main():
         # manifest 关键字段
         man = tf.extractfile("manifest").read().decode("utf-8", "replace")
         check("manifest 含 desktop_applaunchname",
-              "desktop_applaunchname = fnstyle-dk-probe.main" in man, man)
+              "desktop_applaunchname = fnhub-dk-probe.main" in man, man)
         check("manifest 含 checkport=false",
               "checkport             = false" in man, man)
         check("manifest 含 desktop_uidir", "desktop_uidir" in man, man)
@@ -437,7 +437,7 @@ def main():
         #       源码注释里复述「为什么删掉日志」是正常的，全文匹配会假红。
         try:
             import docker_desktop as _dd3
-            cgi_src = _dd3.cgi_redirect("fnstyle-dk-x", "X", "/app/x/")
+            cgi_src = _dd3.cgi_redirect("fnhub-dk-x", "X", "/app/x/")
             # 只取 CGI 脚本的**可执行部分**（跳过注释行与 heredoc 里的 HTML）
             shell_lines = []
             in_html = False

@@ -29,7 +29,7 @@ import json, os, re, subprocess, sys
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DST = "/tmp/fnstyle_cl_selall"
+DST = "/tmp/fnhub_cl_selall"
 
 # 合成数据里的 safe/caution 分布
 # ⚠️ **必须从预览数据的 MIX 精确推算，不能手估**：
@@ -106,7 +106,7 @@ def page_state(p):
 def global_state(p):
     """通过 _test 接口读**全局**勾选状态（跨分类）。"""
     return p.evaluate("""() => {
-        const t = window.FnStyleCleanup._test;
+        const t = window.FnHubCleanup._test;
         return {
           allSafeCount: t.allSafeCount(),
           isAllSafeChecked: t.isAllSafeChecked(),
@@ -332,7 +332,7 @@ with sync_playwright() as pw:
     p.wait_for_timeout(250)
     p.click("#btnCleanupSelectCurrent")
     p.wait_for_timeout(400)
-    shot = "/tmp/fnstyle_cl_selall/shot_after_select.png"
+    shot = "/tmp/fnhub_cl_selall/shot_after_select.png"
     p.screenshot(path=shot, full_page=True)
     print("   已存 %s" % shot)
 

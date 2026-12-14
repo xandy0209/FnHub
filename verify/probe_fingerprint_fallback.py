@@ -12,7 +12,7 @@
    没有 md5sum、或 UI_DIR/static/js/*.js 不在），它会**先 sed 删掉原有
    带 `?v=` 的标签，再插入裸标签** ⇒ URL 不变 ⇒ 浏览器继续用旧缓存
    ⇒ 明明内容已更新，用户却看不到变化。
-   实机还观察到 index.html 里同时出现 3 个 fnstyle 标签。
+   实机还观察到 index.html 里同时出现 3 个 fnhub 标签。
 
 2. **标签重复插入**
    `apply_style_overrides.ensure_index_html_tag()` 用**裸标签字符串**判断
@@ -49,15 +49,15 @@ import zipfile
 from pathlib import Path
 
 SRC = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_fp_probe')
-UI = S / 'var/apps/fnstyle/target/ui'
+S = Path('/tmp/fnhub_fp_probe')
+UI = S / 'var/apps/fnhub/target/ui'
 WWW = S / 'www'
 RESTORE = S / '.restore'
 TOW = RESTORE / 'tow'
 ZIP = RESTORE / 'www.zip'
-SHARE = S / 'appshare/fnstyle/deskdata'
+SHARE = S / 'appshare/fnhub/deskdata'
 BIN = S / 'bin'
-GUARD = RESTORE / 'fnstyle-guard'
+GUARD = RESTORE / 'fnhub-guard'
 
 SEED_IMAGES = ('loginBackground.png', 'loginLogo.png', 'deviceLogo.png',
                'webFavicon.png', 'desktopWallpaper.jpg')
@@ -92,20 +92,20 @@ def build(mutate=None):
     if S.exists():
         _safe_rmtree(S)
     for d in (UI.parent, WWW / 'assets', RESTORE, TOW, GUARD,
-              SHARE / 'fnstyle', SHARE / 'upload', SHARE / 'lib',
+              SHARE / 'fnhub', SHARE / 'upload', SHARE / 'lib',
               S / 'appshare/fndesk/deskdata', BIN):
         d.mkdir(parents=True, exist_ok=True)
 
     shutil.copytree(SRC / 'app/ui', UI, dirs_exist_ok=True)
 
     repl = [
-        ('/var/apps/fnstyle/target', str(S / 'var/apps/fnstyle/target')),
-        ('/vol1/@appshare/fnstyle/deskdata', str(SHARE)),
+        ('/var/apps/fnhub/target', str(S / 'var/apps/fnhub/target')),
+        ('/vol1/@appshare/fnhub/deskdata', str(SHARE)),
         ('/vol1/@appshare/fndesk/deskdata', str(S / 'appshare/fndesk/deskdata')),
         ('/usr/trim/share/.restore', str(RESTORE)),
         ('/usr/trim/www', str(WWW)),
         ('APP_ROOT="/var/apps/${APP_NAME}/target"',
-         'APP_ROOT="%s/var/apps/fnstyle/target"' % S),
+         'APP_ROOT="%s/var/apps/fnhub/target"' % S),
     ]
     for p in UI.rglob('*'):
         if not p.is_file():
@@ -120,7 +120,7 @@ def build(mutate=None):
         for a, b in repl:
             t = t.replace(a, b)
         t = t.replace('if ! is_root; then',
-                      'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                      'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
         if mutate:
             t = mutate(t)
         if t != orig:
@@ -132,7 +132,7 @@ def build(mutate=None):
         'printf "  %s\\n" "$f"; done\n')
     (BIN / 'md5sum').chmod(0o755)
 
-    # 原生 index.html（带 fnstyle 标签 —— 模拟"已注入过"的状态）
+    # 原生 index.html（带 fnhub 标签 —— 模拟"已注入过"的状态）
     (WWW / 'index.html').write_text(
         '<!DOCTYPE html><html><head><meta charset="utf-8">'
         '<title>飞牛 fnOS</title>'
@@ -154,9 +154,9 @@ def build(mutate=None):
         z.write(WWW / 'assets/index-D1auxRov.js', 'assets/index-D1auxRov.js')
     shutil.copytree(WWW, TOW, dirs_exist_ok=True)
 
-    shutil.copyfile(SRC / 'app/seed/fnstyle.json', SHARE / 'fnstyle.json')
+    shutil.copyfile(SRC / 'app/seed/fnhub.json', SHARE / 'fnhub.json')
     for n in SEED_IMAGES:
-        shutil.copyfile(SRC / 'app/seed/fnstyle' / n, SHARE / 'fnstyle' / n)
+        shutil.copyfile(SRC / 'app/seed/fnhub' / n, SHARE / 'fnhub' / n)
 
 
 # ============================================================
@@ -191,7 +191,7 @@ def run_rewrite_index_html(env_extra=None):
         'RESTORE_TOW="%s"\n'
         '. "%s"\n'
         'rewrite_index_html "%s/index.html"\n'
-        % (S / 'var/apps/fnstyle/target', WWW, ZIP, TOW, cgi, WWW),
+        % (S / 'var/apps/fnhub/target', WWW, ZIP, TOW, cgi, WWW),
         encoding='utf-8')
     env = dict(os.environ)
     env['PATH'] = '%s:%s' % (BIN, env.get('PATH', ''))

@@ -61,8 +61,8 @@ def main():
         c.js("(function(){var b=document.querySelector('[data-tab=monitor]');"
              "if(b)b.click();return 'ok';})()")
         c.pump(2)
-        c.js("(function(){window.FnStyleCompute.open('%s', "
-             "window.FnStyleMonitor.lastData());return 'ok';})()" % kind)
+        c.js("(function(){window.FnHubCompute.open('%s', "
+             "window.FnHubMonitor.lastData());return 'ok';})()" % kind)
         c.pump(3)
         r = c.js("""(function(){
           var ico = document.querySelector('#monComputeIcon');

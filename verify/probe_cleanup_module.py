@@ -87,7 +87,7 @@ def build_sandbox():
     mkd("@apphome/gone-app")
     mkd("@appshare/gone-app/deskdata")
     # --- 正在运行的应用（**不该**被当成残留）---
-    mkd("@appmeta/fnstyle-dk-live")
+    mkd("@appmeta/fnhub-dk-live")
     # --- B AI 工具操作残留 ---
     mkd("1000/.nas-probe/x")
     # ⚠️ fnOS 系统约定目录（**不该**被当成探针残留）
@@ -95,16 +95,16 @@ def build_sandbox():
     #    原实现「凡 `.` 开头就算探针残留」⇒ 标 safe + 默认勾选 ⇒ 一勾就删系统目录。
     mkd("1000/.@#local/x")
     mkd("1000/.@recycle/x")
-    mkf("1000/fnstyle_1.2.0_all.fpk", "f")
+    mkf("1000/fnhub_1.2.0_all.fpk", "f")
     mkf("1000/probe152.sh", "#!/bin/sh")
     # --- 老板自己的业务文件（**不该**被当成垃圾）---
     mkf("1000/mydata.txt", "keep")
     # --- 助手自身 var（软链形态，模拟 fnOS 的软链矩阵）---
     # ⚠️ 必须造出**真实软链**：助手 var 在 fnOS 上是指向卷上 @appdata 的软链，
     #    _self_var_roots() 靠 realpath 解出真实落点 ⇒ 不造软链测不到。
-    mkd("@appdata/fnstyle/var/tmp")
+    mkd("@appdata/fnhub/var/tmp")
     try:
-        os.symlink(os.path.join(vol, "@appdata", "fnstyle", "var"),
+        os.symlink(os.path.join(vol, "@appdata", "fnhub", "var"),
                    os.path.join(vol, "selfvar"))
     except OSError:
         pass
@@ -122,13 +122,13 @@ def install_fakes(C):
     """把卷枚举 / 应用清单 / 数据目录替换成沙箱版本。"""
     C.list_volumes = lambda: [VOL]
     C.glob_volumes = lambda: [VOL]
-    C.list_installed_apps = lambda: {"fnstyle-dk-live"}
-    C.proc_exe_apps = lambda: {"fnstyle-dk-live"}
+    C.list_installed_apps = lambda: {"fnhub-dk-live"}
+    C.proc_exe_apps = lambda: {"fnhub-dk-live"}
     # 数据目录也指向沙箱 —— 否则 save_scope 会往真实路径写盘
     C._data_dir = lambda: VOL
     # 助手自身 var 根：沙箱里用真实软链模拟 fnOS 的软链矩阵
     C._self_var_roots = lambda: [os.path.realpath(
-        os.path.join(VOL, "@appdata", "fnstyle", "var"))]
+        os.path.join(VOL, "@appdata", "fnhub", "var"))]
 
 
 def main():
@@ -248,7 +248,7 @@ def main():
         section("[C] 误报防护：运行中应用 / 用户文件 / 非空目录 / Docker 系统目录")
         leaks = []
         for kind, names in by.items():
-            for bad in ("fnstyle-dk-live", "mydata.txt", "myapp", "overlay2"):
+            for bad in ("fnhub-dk-live", "mydata.txt", "myapp", "overlay2"):
                 if bad in names:
                     leaks.append((kind, bad))
         check("零误报（运行中应用 / 用户文件 / 非空目录 / Docker 系统目录）",
@@ -268,17 +268,17 @@ def main():
               i1["default_checked"] is True and i2["default_checked"] is False)
 
         section("[E] 保护路径不可删")
-        protected = ["/var/apps", "/var/apps/fnstyle", "/usr/local/apps/@appcenter/x",
+        protected = ["/var/apps", "/var/apps/fnhub", "/usr/local/apps/@appcenter/x",
                      "/usr/local/apps/@appdata/x", "/usr/local/apps/@appconf/x",
                      "/usr/local/apps/@apphome/x", "/usr/local/apps/@appmeta/x",
                      "/etc", "/usr/bin", "/proc/1", "/boot/x",
-                     "/vol1/1000/fnstyle-dk-x", "/vol1/1000/fnstyle"]
+                     "/vol1/1000/fnhub-dk-x", "/vol1/1000/fnhub"]
         bad = [p for p in protected if not C.is_protected(p)]
         check("保护名单覆盖 %d 条" % len(protected), not bad, bad)
         ok, msg, _ = C.execute_one("sys_tmp_old", "/etc/passwd")
         check("execute_one 拒绝 /etc/passwd", not ok, msg)
-        ok, msg, _ = C.execute_one("app_data_residue", "/var/apps/fnstyle")
-        check("execute_one 拒绝 /var/apps/fnstyle", not ok, msg)
+        ok, msg, _ = C.execute_one("app_data_residue", "/var/apps/fnhub")
+        check("execute_one 拒绝 /var/apps/fnhub", not ok, msg)
 
         section("[F] 路径形态白名单 + 路径穿越")
         shape_cases = [
@@ -405,7 +405,7 @@ def main():
         with open(os.path.join(gone_app, "leftover.cfg"), "w") as f:
             f.write("x")
         # ★ 绝对红线样本：自身目录 / 自身壳 / fnOS 约定目录（**绝不可删**）
-        for bad_name in ("fnstyle", "fnstyle-dk-x", ".@#local"):
+        for bad_name in ("fnhub", "fnhub-dk-x", ".@#local"):
             os.makedirs(os.path.join(host_root, "@appconf", bad_name),
                         exist_ok=True)
         # ★ sys_trim_log 沙箱（另一个受影响的 kind）
@@ -470,8 +470,8 @@ def main():
 
             # ② ★★ 绝对红线**永不可豁免**（防止把修复做成安全漏洞）
             for bad_name, why in (
-                    ("fnstyle", "自身目录"),
-                    ("fnstyle-dk-x", "自身壳"),
+                    ("fnhub", "自身目录"),
+                    ("fnhub-dk-x", "自身壳"),
                     (".@#local", "fnOS 约定目录")):
                 p = os.path.join(host_root, "@appconf", bad_name)
                 ok2, msg2, _ = C.execute_one("app_host_conf_residue", p)
@@ -534,14 +534,14 @@ def main():
         # ★★★ 事故现象（2026-12-12 实机）：
         #   「有 4 项未能清理：appcenter_download 受保护路径」
         #   ⇒ 实机被拒的正是 4 个壳的解包残留目录：
-        #      /vol1/appcenter-downloads/fnstyle-dk-{openlist,trackferry,
+        #      /vol1/appcenter-downloads/fnhub-dk-{openlist,trackferry,
         #                                     lunatv-core,pansouweb}-1.2.36-tpk
         # 根因：is_protected() 用 `base.startswith(PKG + "-dk-")` 判定「自家壳」
-        #      ⇒ **前缀匹配过宽** ⇒ 解包残留目录（basename 也以 fnstyle-dk- 开头）
+        #      ⇒ **前缀匹配过宽** ⇒ 解包残留目录（basename 也以 fnhub-dk- 开头）
         #         被当成「自家壳目录」而保护
         #      ⇒ 后果：appcenter_download 扫描得到、列表可见、**执行必被拒**。
         #
-        # ★ 修复：自家壳的目录名必须**精确等于包名**（fnstyle-dk-openlist），
+        # ★ 修复：自家壳的目录名必须**精确等于包名**（fnhub-dk-openlist），
         #   不能带版本/后缀尾巴（-1.2.36-tpk / _1.2.36_all-tpk …）。
         #
         # ⚠️ 本段必须**独立于卷前缀**判定（is_protected 不依赖卷），
@@ -549,7 +549,7 @@ def main():
 
         # ① ★★ 解包残留**必须放行**（这 4 个是老板实机报的）
         for shell in ("openlist", "trackferry", "lunatv-core", "pansouweb"):
-            residue = "/vol1/appcenter-downloads/fnstyle-dk-%s-1.2.36-tpk" % shell
+            residue = "/vol1/appcenter-downloads/fnhub-dk-%s-1.2.36-tpk" % shell
             check("★★ 解包残留 %s **不被保护**（误判修复）" % shell,
                   C.is_protected(residue) is False,
                   "is_protected=%s" % C.is_protected(residue))
@@ -558,21 +558,21 @@ def main():
                   "for_kind=%s" % C.is_protected_for_kind(
                       residue, "appcenter_download"))
         # 主应用自身的解包残留同理
-        check("★★ 主应用解包残留 fnstyle_1.2.36_all-tpk 不被保护",
-              C.is_protected("/vol1/appcenter-downloads/fnstyle_1.2.36_all-tpk")
+        check("★★ 主应用解包残留 fnhub_1.2.36_all-tpk 不被保护",
+              C.is_protected("/vol1/appcenter-downloads/fnhub_1.2.36_all-tpk")
               is False)
 
         # ② ★★★ 自家壳目录**必须仍然受保护**（修复不能打开自我删除口子）
         for shell in ("openlist", "trackferry", "lunatv-core", "pansouweb"):
             for d in ("@appcenter", "@appdata", "@appmeta", "@appconf",
                       "@apphome", "@appshare"):
-                p = "/vol1/%s/fnstyle-dk-%s" % (d, shell)
-                check("★★ 自家壳目录 %s/fnstyle-dk-%s **仍受保护**" % (d, shell),
+                p = "/vol1/%s/fnhub-dk-%s" % (d, shell)
+                check("★★ 自家壳目录 %s/fnhub-dk-%s **仍受保护**" % (d, shell),
                       C.is_protected(p) is True,
                       "is_protected=%s" % C.is_protected(p))
-        for p in ("/usr/local/apps/@appcenter/fnstyle",
-                  "/vol1/@appdata/fnstyle",
-                  "/usr/local/apps/@appcenter/fnstyle-dk-x"):
+        for p in ("/usr/local/apps/@appcenter/fnhub",
+                  "/vol1/@appdata/fnhub",
+                  "/usr/local/apps/@appcenter/fnhub-dk-x"):
             check("★★ 自身目录 %s **仍受保护**" % p,
                   C.is_protected(p) is True,
                   "is_protected=%s" % C.is_protected(p))
@@ -583,7 +583,7 @@ def main():
         try:
             C._vol_prefixes = lambda: [VOL]
             residue = os.path.join(VOL, "appcenter-downloads",
-                                   "fnstyle-dk-openlist-1.2.36-tpk")
+                                   "fnhub-dk-openlist-1.2.36-tpk")
             os.makedirs(residue, exist_ok=True)
             with open(os.path.join(residue, "leftover.bin"), "w") as f:
                 f.write("x")
@@ -597,7 +597,7 @@ def main():
                   msg_r != "受保护路径", msg_r)
 
             # ④ ★★★ 自家壳目录端到端**依然删不掉**（不被误放行）
-            shell_dir = os.path.join(VOL, "@appdata", "fnstyle-dk-openlist")
+            shell_dir = os.path.join(VOL, "@appdata", "fnhub-dk-openlist")
             os.makedirs(shell_dir, exist_ok=True)
             ok_s, msg_s, _ = C.execute_one("app_data_residue", shell_dir)
             check("★★ 自家壳目录端到端**依然删不掉**",
@@ -608,7 +608,7 @@ def main():
         # ⑤ ★★ 其他红线不得被这次修复放宽
         for p in ("/vol1/1000/.@#local", "/vol1/1000/.@trash",
                   "/vol1/1000/.@recycle", "/etc/passwd", "/usr/trim/logs/x.log",
-                  "/usr/local/apps/@appcenter/fnstyle-dk-openlist"):
+                  "/usr/local/apps/@appcenter/fnhub-dk-openlist"):
             check("★★ 红线 %s 未被放宽" % p, C.is_protected(p) is True,
                   "is_protected=%s" % C.is_protected(p))
 
@@ -888,7 +888,7 @@ def main():
     #   ⇒ 必须真跑 cleanup.js，断言「全选后 caution 项仍全部未勾」。
     #
     # 做法：Node + 最小 DOM 桩加载**真实的** app/ui/static/js/cleanup.js，
-    #   通过 window.FnStyleCleanup._test 驱动全选（见 verify/cleanup_select_all_harness.js）。
+    #   通过 window.FnHubCleanup._test 驱动全选（见 verify/cleanup_select_all_harness.js）。
     # -----------------------------------------------------------------------
     section("[M] 前端全选能力（行为级：只勾 safe，绝不碰 caution）")
     harness = os.path.join(ROOT, "verify", "cleanup_select_all_harness.js")

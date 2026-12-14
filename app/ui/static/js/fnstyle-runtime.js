@@ -1,10 +1,10 @@
 /*!
- * fnstyle-runtime.js —— FnStyle 桌面运行时（注入到 fnOS 桌面页）
+ * fnstyle-runtime.js —— FnHub 桌面运行时（注入到 fnOS 桌面页）
  *
  * ══════════════════════════════════════════════════════════════════════
  * 一、为什么需要这个文件
  * ══════════════════════════════════════════════════════════════════════
- * fnOS 桌面原生只消费 fnstyle.json 里的 4 个字段：
+ * fnOS 桌面原生只消费 fnhub.json 里的 4 个字段：
  *     appTitle / deviceLogo / loginLogo / loginBackground
  * 其余个性化项（桌面壁纸、隐藏登录框名字、图标排序、点击音效、
  * 任务栏置底、隐藏系统图标）在 fnOS 原生代码里**没有任何消费端**。
@@ -12,9 +12,9 @@
  * 这些功能原本由 FnDesk 的 fndesk.js（209KB 注入脚本）实现。
  * FnDesk 卸载后该脚本被彻底清理 ⇒ 配置写进去了，但没人读 ⇒ 页面无变化。
  *
- * 本文件是 FnStyle 自己的等价实现：纯原生 JS、零外部依赖、
+ * 本文件是 FnHub 自己的等价实现：纯原生 JS、零外部依赖、
  * 不含任何 FnDesk 残留逻辑（不含右键菜单注入、不含 Live2D、
- * 不含应用启动器），只负责兑现 fnstyle.json 里的个性化配置。
+ * 不含应用启动器），只负责兑现 fnhub.json 里的个性化配置。
  *
  * ══════════════════════════════════════════════════════════════════════
  * 二、注入方式
@@ -29,9 +29,9 @@
 (function () {
   'use strict';
 
-  var LOG_PREFIX = '[FnStyle]';
+  var LOG_PREFIX = '[FnHub]';
   function log() {
-    if (window.__FNSTYLE_DEBUG__) {
+    if (window.__FNHUB_DEBUG__) {
       try { console.log.apply(console, [LOG_PREFIX].concat([].slice.call(arguments))); } catch (e) {}
     }
   }
@@ -49,7 +49,7 @@
     if (CFG_PROMISE && (now - CFG_AT) < CFG_TTL) return CFG_PROMISE;
     CFG_AT = now;
     // 始终带时间戳破缓存 —— 配置内容变了必须重新拉
-    CFG_PROMISE = fetch('deskdata/fnstyle.json?v=' + now)
+    CFG_PROMISE = fetch('deskdata/fnhub.json?v=' + now)
       .then(function (r) { return r.ok ? r.json() : {}; })
       .catch(function (e) { log('配置读取失败，降级为空', e); return {}; })
       .then(function (c) { CFG = c || {}; return CFG; });
@@ -59,7 +59,7 @@
   /* ------------------------------------------------------------------
    * 卸载 / 还原后的「自禁用」开关（2026-11-14）
    *
-   * 还原脚本会把 deskdata/fnstyle.json 写成 {"__fnstyleDisabled":true}。
+   * 还原脚本会把 deskdata/fnhub.json 写成 {"__fnstyleDisabled":true}。
    * 旧标签页里本脚本早把配置缓存在内存里，且 MutationObserver 会在每次
    * DOM 重绘时把自定义壁纸再贴回去 —— 这正是「先显示系统原生样式，
    * 随后又跳回软件配置样式」的浏览器侧成因。
@@ -70,7 +70,7 @@
    * ---------------------------------------------------------------- */
   function isDisabled(cfg) {
     return !!(cfg && (cfg.__fnstyleDisabled === true ||
-                      cfg.fnstyleDisabled === true));
+                      cfg.fnhubDisabled === true));
   }
 
   function purgeInjected() {
@@ -78,7 +78,9 @@
       if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
       var el = document.getElementById('fnstyle_wallpaper');
       if (el) el.remove();
-      var styles = document.querySelectorAll('style[id^="fnstyle"]');
+      // ★ v1.2.53 改名兼容：旧版注入的 style id 以 fnstyle 开头 ⇒ 双前缀清理
+      var styles = document.querySelectorAll(
+        'style[id^="fnhub"], style[id^="fnstyle"]');
       Array.prototype.forEach.call(styles, function (s) { s.remove(); });
       var items = document.querySelectorAll('[style*="padding-bottom: 60px"]');
       Array.prototype.forEach.call(items, function (n) {
@@ -93,15 +95,15 @@
     purgeInjected();
     if (!first) return;
     try {
-      if (sessionStorage.getItem('fnstyle_restored') === '1') return;
-      sessionStorage.setItem('fnstyle_restored', '1');
+      if (sessionStorage.getItem('fnhub_restored') === '1') return;
+      sessionStorage.setItem('fnhub_restored', '1');
       setTimeout(function () { location.reload(); }, 60);
     } catch (e) {}
   }
 
   function markEnabled() {
     window.__fnstyleDisabled = false;
-    try { sessionStorage.removeItem('fnstyle_restored'); } catch (e) {}
+    try { sessionStorage.removeItem('fnhub_restored'); } catch (e) {}
   }
 
   /* ------------------------------------------------------------------
@@ -138,7 +140,7 @@
   /* ------------------------------------------------------------------
    * 功能 1：桌面壁纸
    *   字段：desktopWallpaper
-   *   形如 /deskdata/fnstyle/desktopWallpaper.jpg
+   *   形如 /deskdata/fnhub/desktopWallpaper.jpg
    *   也支持 .mp4 / .webm 视频壁纸
    * ---------------------------------------------------------------- */
   function applyWallpaper(cfg) {
@@ -285,7 +287,7 @@
      *   样式表  —— 负责所有「会被 React 重绘覆盖」的属性（尺寸、方向、定位）
      *   inline  —— 负责「React 根本不会碰」的补充属性
      * ════════════════════════════════════════════════════════════════ */
-    var K = 'fnstyle-tb';   // data 属性前缀
+    var K = 'fnhub-tb';   // data 属性前缀
 
     /* --- L3 的三个直接子元素 --- */
     var a = i.children[0];   // J5e：桌面 + 所有应用
@@ -416,7 +418,7 @@
       '}',
     ].join('\n');
 
-    ensureStyle('fnstyle_taskbar_css', css);
+    ensureStyle('fnhub_taskbar_css', css);
 
     /* --- inline 补充：React 不会碰、样式表也没覆盖到的 --- */
     // 任务栏浮在最上层，桌面区留白靠上面的 padding-bottom
@@ -606,7 +608,7 @@
     // v11：优先用内层（bottom-inner = 真实 fnOS 的 Y5e 内层），
     // 兼容只有外层（bottom）的结构 ⇒ querySelectorAll 找不到内层就退外层
     var scope = document.querySelector(
-      '[data-fnstyle-tb="bottom-inner"],[data-fnstyle-tb="bottom"]');
+      '[data-fnhub-tb="bottom-inner"],[data-fnhub-tb="bottom"]');
     var cands = scope
       ? scope.querySelectorAll('.flex.h-5.w-full')
       : [];
@@ -614,7 +616,7 @@
     var best = null, bestD = Infinity;
     for (var i = 0; i < cands.length; i++) {
       // 双保险：候选必须仍在任务栏容器内（防止动态重组后误命中外部元素）
-      if (!cands[i].closest('[data-fnstyle-tb]')) continue;
+      if (!cands[i].closest('[data-fnhub-tb]')) continue;
       var r = cands[i].getBoundingClientRect();
       if (!r.width || !r.height) continue;
       // v11：识别两种 Semi 定位模式（实测 v9 只认模式 A，
@@ -731,7 +733,7 @@
       releaseExpiredHolds();
 
       // （v12 删除原 ①「Modal 搬到 body」兜底）
-      //   理由：任务栏 root 是整屏容器（.desktop 也在其中），closest('[data-fnstyle-tb]')
+      //   理由：任务栏 root 是整屏容器（.desktop 也在其中），closest('[data-fnhub-tb]')
       //   会把**所有应用**（文件管理器等）里弹出的 Modal 一律误判为「被困在任务栏」，
       //   强制搬到 body。而 Semi Modal 是 React portal 渲染的 —— DOM 被搬出 React
       //   根容器后事件委托失效 ⇒ 弹窗显示正常但按钮/开关全部点不动（v12 用户实测）。
@@ -782,7 +784,7 @@
         if (!t || !t.closest) return;
         var slot = t.closest('.flex.h-5.w-full');
         if (!slot) return;
-        if (!slot.closest('[data-fnstyle-tb="bottom-inner"],[data-fnstyle-tb="bottom"]')) return;
+        if (!slot.closest('[data-fnhub-tb="bottom-inner"],[data-fnhub-tb="bottom"]')) return;
         lastTbClick.el = slot;
         lastTbClick.t = Date.now();
       } catch (err) {}
@@ -822,18 +824,18 @@
   /* ------------------------------------------------------------------
    * 功能 6：点击音效
    *   字段：fndeskClickSound  1=左键 2=右键 3=两者
-   *   ⚠️ 音频路径必须指向 FnStyle 自己的静态目录，
+   *   ⚠️ 音频路径必须指向 FnHub 自己的静态目录，
    *      不能沿用 /app/fndesk/static/（FnDesk 卸载后该路径已不存在）
    * ---------------------------------------------------------------- */
   function applyClickSound(cfg) {
     var mode = num(cfg.fndeskClickSound, 0);
     if (mode !== 1 && mode !== 2 && mode !== 3) return;
-    if (window.__fnstyleSoundBound) return;
-    window.__fnstyleSoundBound = true;
+    if (window.__fnhubSoundBound) return;
+    window.__fnhubSoundBound = true;
 
     function play(file) {
       try {
-        var a = new Audio('/app/fnstyle/static/' + file);
+        var a = new Audio('/app/fnhub/static/' + file);
         a.volume = 0.5;
         a.play().catch(function () {});
       } catch (e) {}
@@ -899,7 +901,7 @@
    * 桌面是 SPA，图标 / 容器会反复重绘 ⇒ 用 MutationObserver 补应用
    * ---------------------------------------------------------------- */
   function hookObserver() {
-    if (window.__fnstyleObserver) return;
+    if (window.__fnhubObserver) return;
     var pending = null;
     var obs = new MutationObserver(function () {
       // 合并高频回调
@@ -922,7 +924,7 @@
     } else {
       start();
     }
-    window.__fnstyleObserver = true;
+    window.__fnhubObserver = true;
   }
 
   function boot() {

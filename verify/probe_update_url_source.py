@@ -19,7 +19,7 @@
    ① 从 index.cgi 里**抽出真实的 parse_remote 函数**并执行（subprocess 调 bash），
       喂给它**真实形状的清单 JSON**，断言输出的 URL 正确。
    ② 用**真的 GitHub API 响应**做端到端断言（网络不可达时跳过并说明）。
-   ③ 对 fnstyle_server.py 的三道防线做**行为级**断言：
+   ③ 对 fnhub_server.py 的三道防线做**行为级**断言：
       喂 API 端点 URL 给 _handle_update_start 的校验逻辑 ⇒ 必须被拒。
 
 ★ 防假绿：第 ④ 段做**变异测试** —— 把修复改回旧逻辑，断言必须判红。
@@ -33,7 +33,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CGI = os.path.join(ROOT, "app", "ui", "index.cgi")
-SERVER = os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+SERVER = os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 
 PASS = []
 FAIL = []
@@ -117,21 +117,21 @@ RELEASE_API_JSON = json.dumps({
         {
             "url": "https://api.github.com/repos/xandy0209/Fnstyle/releases/assets/874809273",
             "id": 874809273,
-            "name": "fnstyle_1.2.51_all.fpk",
+            "name": "fnhub_1.2.51_all.fpk",
             "content_type": "application/octet-stream",
             "size": 1774777,
             "digest": "sha256:fa91a0843b380bfaf9491164e433ba8a0599a21acf7c63cf8e934a12e58465cb",
             "browser_download_url":
                 "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/"
-                "fnstyle_1.2.51_all.fpk",
+                "fnhub_1.2.51_all.fpk",
         }
     ],
 }, ensure_ascii=False)
 
 VERSION_JSON = json.dumps({
     "version": "1.2.51",
-    "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk",
-    "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk",
+    "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnhub_1.2.51_all.fpk",
+    "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnhub_1.2.51_all.fpk",
     "changelog": "1.2.51：★★ 全站卡片每次打开都默认收起",
     "sha256": "fa91a0843b380bfaf9491164e433ba8a0599a21acf7c63cf8e934a12e58465cb",
     "md5": "b264e25af640646a1639eb40ce25d59e",
@@ -170,7 +170,7 @@ def main():
     vals, _ = run_parse_remote(func, RELEASE_API_JSON)
     check("A1 ★ Release API 形状 ⇒ URL = assets[].browser_download_url",
           vals is not None and vals[1].endswith(
-              "/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk"),
+              "/releases/download/v1.2.51/fnhub_1.2.51_all.fpk"),
           "得到 %r" % (vals[1] if vals else None))
     check("A2 ★ Release API 形状 ⇒ 版本号取自 tag_name（原样带出 v）",
           vals is not None and vals[0] == "v1.2.51",
@@ -187,7 +187,7 @@ def main():
     vals2, _ = run_parse_remote(func, VERSION_JSON)
     check("A5 ★ version.json 形状 ⇒ URL = downloadUrl（不受形状分派影响）",
           vals2 is not None and vals2[1].endswith(
-              "/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk"),
+              "/releases/download/v1.2.51/fnhub_1.2.51_all.fpk"),
           "得到 %r" % (vals2[1] if vals2 else None))
     check("A6 ★ version.json 形状 ⇒ sha256 保持原值",
           vals2 is not None and vals2[4].startswith("fa91a084"),
@@ -247,7 +247,7 @@ def main():
             pass
 
     # ===== C 段：后端三道防线（行为级）=====
-    print("\n=== C 段：fnstyle_server.py 的下载 URL 校验（行为断言）===")
+    print("\n=== C 段：fnhub_server.py 的下载 URL 校验（行为断言）===")
     ssrc = open(SERVER, encoding="utf-8").read()
     check("C1 ★ 后端拒绝 API 端点当下载地址",
           "api.github.com" in ssrc and "拒绝 API 端点当下载地址" in ssrc,
@@ -421,7 +421,7 @@ def main():
                   "得到 %r" % (mv[1] if mv else None))
             check("E2 ★ 变异后 A1 判红（URL 不再是 browser_download_url）",
                   not (mv is not None and mv[1].endswith(
-                      "/releases/download/v1.2.51/fnstyle_1.2.51_all.fpk")),
+                      "/releases/download/v1.2.51/fnhub_1.2.51_all.fpk")),
                   "变异后 URL=%r" % (mv[1] if mv else None))
             check("E3 ★ 变异后 A4 判红（URL 成了 API 端点）",
                   not (mv is not None and "api.github.com" not in mv[1]),
@@ -514,7 +514,7 @@ def _probe_download_direct(func):
         raise RuntimeError("无法从 %r 解析出发布版本号" % final_url)
     ver = m.group(1)
     url = ("https://github.com/xandy0209/Fnstyle/releases/download/v%s/"
-           "fnstyle_%s_all.fpk" % (ver, ver))
+           "fnhub_%s_all.fpk" % (ver, ver))
     out["url"] = url
     out["ver"] = ver
 
@@ -583,8 +583,8 @@ function $(sel) {
 
 /* ---- 全局状态（与 app.js 真实代码保持同名） ---- */
 var APP_VERSION = '1.2.52';
-var UPDATE_IGNORE_KEY = 'fnstyle_ignored_version_v1';
-var AUTOINSTALL_KEY = 'fnstyle_autoinstall_update_v1';
+var UPDATE_IGNORE_KEY = 'fnhub_ignored_version_v1';
+var AUTOINSTALL_KEY = 'fnhub_autoinstall_update_v1';
 var pendingUpdate = null;
 var updatePollTimer = null;
 var autoUpdateStartedFor = null;
@@ -643,7 +643,7 @@ function verdict(u) {
 }
 console.log('CASE_API=' + verdict('https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597'));
 console.log('CASE_API_NUM=' + verdict('https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597/'));
-console.log('CASE_DIRECT=' + verdict('https://github.com/xandy0209/Fnstyle/releases/download/v1.2.52/fnstyle_1.2.52_all.fpk'));
+console.log('CASE_DIRECT=' + verdict('https://github.com/xandy0209/Fnstyle/releases/download/v1.2.52/fnhub_1.2.52_all.fpk'));
 console.log('CASE_EMPTY=' + verdict(''));
 console.log('CASE_BADPROTO=' + verdict('ftp://example.com/a.fpk'));
 
@@ -670,7 +670,7 @@ checkForUpdate({ silent: false }).then(function () {
   /* ---- 场景 3：后端返回 success=false ⇒ 错误不被吞 ---- */
   API_CALLS.length = 0;
   pendingUpdate = { latest: '1.2.52', downloadUrl:
-    'https://github.com/xandy0209/Fnstyle/releases/download/v1.2.52/fnstyle_1.2.52_all.fpk' };
+    'https://github.com/xandy0209/Fnstyle/releases/download/v1.2.52/fnhub_1.2.52_all.fpk' };
   startUpdate(pendingUpdate);
   return new Promise(function (res) { setTimeout(res, 30); });
 }).then(function () {
@@ -762,7 +762,7 @@ def run_frontend_url_gate():
 # ---------------------------------------------------------------------------
 BACKEND_PROBE = r'''
 import json, os, sys, importlib.util
-spec = importlib.util.spec_from_file_location("fnstyle_server", %r)
+spec = importlib.util.spec_from_file_location("fnhub_server", %r)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
@@ -799,7 +799,7 @@ print("CASE1_BODY=%%s" %% json.dumps(h.body, ensure_ascii=False))
 # ② 正常文件直链 ⇒ 必须放行（会真的起下载线程 ⇒ 这里只看它没被 400 拒）
 h2 = probe({"downloadUrl":
             "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/"
-            "fnstyle_1.2.51_all.fpk",
+            "fnhub_1.2.51_all.fpk",
             "version": "1.2.51", "sha256": ""})
 print("CASE2_STATUS=%%s" %% h2.status)
 print("CASE2_BODY=%%s" %% json.dumps(h2.body, ensure_ascii=False))
@@ -807,7 +807,7 @@ print("CASE2_BODY=%%s" %% json.dumps(h2.body, ensure_ascii=False))
 
 
 def run_backend_url_gate():
-    """真加载 fnstyle_server.py 并调用 _handle_update_start，看它是否拒 API 端点。"""
+    """真加载 fnhub_server.py 并调用 _handle_update_start，看它是否拒 API 端点。"""
     out = {}
     code = BACKEND_PROBE % SERVER
     try:

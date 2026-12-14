@@ -29,8 +29,8 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "app", "ui")
 
-TMP = tempfile.mkdtemp(prefix="fnstyle_tariff_season_")
-os.environ["FNSTYLE_DATA_DIR"] = TMP
+TMP = tempfile.mkdtemp(prefix="fnhub_tariff_season_")
+os.environ["FNHUB_DATA_DIR"] = TMP
 sys.path.insert(0, UI)
 
 import power_tariff as pt  # noqa: E402

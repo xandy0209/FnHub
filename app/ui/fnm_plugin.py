@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FnStyle —— Fn在线影视插件（fnm-lite）管理模块（系统工具 → Fn在线影视插件卡片）
+FnHub —— Fn在线影视插件（fnm-lite）管理模块（系统工具 → Fn在线影视插件卡片）
 
 能力：
   1. 读取 NAS 上 fnm-lite 的**已装版本**（权威判据：appcenter.app 表 + appcenter-cli list）。
@@ -136,7 +136,7 @@ def _appcenter_cli():
 def _http_get(url, timeout=20):
     """GET 一个 URL，返回 (ok, text)。失败返回 (False, 错误描述)。"""
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (fnstyle fnm-plugin)",
+        "User-Agent": "Mozilla/5.0 (fnhub fnm-plugin)",
         "Accept": "application/vnd.github+json",
     })
     try:
@@ -260,7 +260,7 @@ def _parse_appcenter_table(text):
         │ fnm-lite │ Fn在线影视插件 │ 1.0.0  │ running │ trim.media  │
         └──────────┴──────────────┴─────────┴────────┴──────────────┘
     ⚠️ 表格里有**全角空格与边框**，不能直接 split('│') 后 strip 就完事——
-       旧实现踩过「整行包含匹配导致 fnstyle-dk-openlist 误命中 fnm-lite」的坑。
+       旧实现踩过「整行包含匹配导致 fnhub-dk-openlist 误命中 fnm-lite」的坑。
     ⇒ 正解：按列切分后**精确比对首列**。
 
     返回 {app_name: {"version":..,"status":..,"display":..}}。
@@ -435,7 +435,7 @@ def _snapshot_desktop():
     """
     sql = ("SELECT entry.app_name, entry.service_name, entry.open_type, "
            "entry.url, entry.protocol, entry.port FROM trim_sac.entry "
-           "entry WHERE entry.is_display = true AND entry.app_name NOT LIKE 'fnstyle%' "
+           "entry WHERE entry.is_display = true AND entry.app_name NOT LIKE 'fnhub%' "
            "ORDER BY entry.id;")
     rc, out, err = _psql("trim_sac", sql)
     if rc != 0:

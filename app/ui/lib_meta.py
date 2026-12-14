@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FnStyle —— 主题库源元信息解析器
+"""FnHub —— 主题库源元信息解析器
 
 用途：给 index.cgi 的 /api/proxy-json 路由提供 JSON 处理能力。
 
@@ -36,9 +36,9 @@ import urllib.request
 DEFAULT_LIST_URL = "https://fndesk.imcq.top/theme/theme_list.json"
 
 # 允许用环境变量覆盖，便于离线环境自建清单
-LIST_URL = os.environ.get("FNSTYLE_THEME_LIST_URL", DEFAULT_LIST_URL)
+LIST_URL = os.environ.get("FNHUB_THEME_LIST_URL", DEFAULT_LIST_URL)
 
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FnStyle/1.0"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) FnHub/1.0"
 
 _TIMEOUT = 30
 

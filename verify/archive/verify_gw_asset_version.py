@@ -11,7 +11,7 @@
   根路径 /assets/            = 40 条   ← TrackFerry chunk 全部 404
 
 老板 17:33:43 的完整序列：
-  GET /app/fnstyle-dk-trackferry/            → 200 (491)
+  GET /app/fnhub-dk-trackferry/            → 200 (491)
   ★ 主 JS / 主 CSS 无请求（缓存命中）★
   GET /assets/Account-I9ies4W-.css           → 404   ← 设置页样式丢失
   GET /assets/Onboarding-DIdq7JFd.js         → 404
@@ -81,7 +81,7 @@ def load(path, name):
 def main():
     gw = load(GW, "gwproxy")
     H = gw.ProxyHandler
-    H.prefix = "/app/fnstyle-dk-openlist"
+    H.prefix = "/app/fnhub-dk-openlist"
 
     def new_handler():
         return object.__new__(H)
@@ -97,13 +97,13 @@ def main():
             '</head></html>')
     out = h._prefix_asset_paths(html)
     check("/assets/*.js 带 ?v=",
-          "/app/fnstyle-dk-openlist/assets/index-C0c7hR9q.js?v=abc123def456" in out, out)
+          "/app/fnhub-dk-openlist/assets/index-C0c7hR9q.js?v=abc123def456" in out, out)
     check("/assets/*.css 带 ?v=",
-          "/app/fnstyle-dk-openlist/assets/index-CEjh6L5N.css?v=abc123def456" in out, out)
+          "/app/fnhub-dk-openlist/assets/index-CEjh6L5N.css?v=abc123def456" in out, out)
     check("/manifest.json 带 ?v=",
-          "/app/fnstyle-dk-openlist/manifest.json?v=abc123def456" in out, out)
+          "/app/fnhub-dk-openlist/manifest.json?v=abc123def456" in out, out)
     check("/favicon.ico 带 ?v=",
-          "/app/fnstyle-dk-openlist/favicon.ico?v=abc123def456" in out, out)
+          "/app/fnhub-dk-openlist/favicon.ico?v=abc123def456" in out, out)
     check("css url() 也带 ?v=",
           h._rewrite_css('a{background:url(/assets/x.woff2)}').count("?v=abc123def456") == 1,
           h._rewrite_css('a{background:url(/assets/x.woff2)}'))
@@ -114,30 +114,30 @@ def main():
                'var v="/api/me"\n'
                'var w="/api/public/init_status"')
     out2 = h._rewrite_text_paths(api_txt)
-    check("API 路径仍加前缀", "/app/fnstyle-dk-openlist/api/public/settings" in out2, out2)
+    check("API 路径仍加前缀", "/app/fnhub-dk-openlist/api/public/settings" in out2, out2)
     check("API 路径无 ?v=", "?v=" not in out2, out2)
 
     print("[3] 无版本号 → 行为与改动前一致（回归安全）")
     H.asset_version = ""
     h0 = new_handler()
     out0 = h0._prefix_asset_paths(html)
-    check("assets js 仅加前缀", "/app/fnstyle-dk-openlist/assets/index-C0c7hR9q.js" in out0, out0)
+    check("assets js 仅加前缀", "/app/fnhub-dk-openlist/assets/index-C0c7hR9q.js" in out0, out0)
     check("assets js 无 ?v=", "?v=" not in out0, out0)
-    check("manifest 仅加前缀", "/app/fnstyle-dk-openlist/manifest.json" in out0, out0)
+    check("manifest 仅加前缀", "/app/fnhub-dk-openlist/manifest.json" in out0, out0)
 
     print("[4] 既有改写能力不得被破坏")
     H.asset_version = "abc123def456"
     h = new_handler()
     js = 'const hb="modulepreload",mb=function(a){return"/"+a},dy={}'
     out3 = h._patch_slash_join(js)
-    check("slash-join 仍改写", 'return"/app/fnstyle-dk-openlist/"+a' in out3, out3)
+    check("slash-join 仍改写", 'return"/app/fnhub-dk-openlist/"+a' in out3, out3)
     out4 = h._patch_dynamic_base('window.OPENLIST_CONFIG = { cdn: "", base_path: "/" }')
-    check("cdn 仍改写", 'cdn: "/app/fnstyle-dk-openlist"' in out4, out4)
+    check("cdn 仍改写", 'cdn: "/app/fnhub-dk-openlist"' in out4, out4)
     out5 = h._prefix_js_root_paths('window.OPENLIST_CONFIG = { base_path: "/" }')
-    check("base_path 仍改写", "/app/fnstyle-dk-openlist" in out5, out5)
+    check("base_path 仍改写", "/app/fnhub-dk-openlist" in out5, out5)
     out6 = h._rewrite_text_paths('{"attrs":{"src":"/assets/index-C0c7hR9q.js"}}')
     check("JSON 字面量带前缀 + ?v=",
-          "/app/fnstyle-dk-openlist/assets/index-C0c7hR9q.js?v=abc123def456" in out6, out6)
+          "/app/fnhub-dk-openlist/assets/index-C0c7hR9q.js?v=abc123def456" in out6, out6)
 
     print("[5] 反向验证：缓存里的旧内容与新 URL 必然不同")
     # 模拟「浏览器磁盘缓存」：旧版 HTML（cdn:'' + base_path:'/'，无 ?v=）
@@ -154,7 +154,7 @@ def main():
     old_js = 'const hb="modulepreload",mb=function(a){return"/"+a},dy={}'
     old_chunk = old_js and ("/" + "assets/Account-I9ies4W-.css")
     new_js = h._patch_slash_join(old_js)
-    new_chunk = "/app/fnstyle-dk-openlist/assets/Account-I9ies4W-.css"
+    new_chunk = "/app/fnhub-dk-openlist/assets/Account-I9ies4W-.css"
     check("旧 chunk 走站点根（404 源头）", old_chunk == "/assets/Account-I9ies4W-.css", old_chunk)
     check("新 chunk 带前缀（正确）", new_chunk in new_js, new_js)
 
@@ -193,9 +193,9 @@ def main():
     check("preloads 里带 ?v= 的数量 >= 2",
           len(re.findall(r"\?v=abc123def456", o8)) >= 2, o8[:300])
     check("preloads **不得**出现双重前缀",
-          ("/app/fnstyle-dk-openlist/app/" not in o8), o8[:300])
+          ("/app/fnhub-dk-openlist/app/" not in o8), o8[:300])
     check("preloads 不得加前缀（__dynamic_base__ 会二次拼接）",
-          "/app/fnstyle-dk-openlist/assets/" not in o8, o8[:300])
+          "/app/fnhub-dk-openlist/assets/" not in o8, o8[:300])
 
     ds_html = ('<script nomodule crossorigin id="vite-legacy-entry" '
                'data-src="/assets/index-legacy-CSIaS1TP.js"></script>')

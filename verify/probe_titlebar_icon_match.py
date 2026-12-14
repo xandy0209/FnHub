@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""探针：FnStyle 标题栏按钮的「图标 + 文字」规格是否与私人手册**完全一致**（v1.1.107）
+"""探针：FnHub 标题栏按钮的「图标 + 文字」规格是否与私人手册**完全一致**（v1.1.107）
 
 【为什么要有这个探针】
 老板 2026-11-30 两张实机截图并排对照后指出：
   「标题栏红框中的图标字体大小样式调整为与私人手册标题栏的一致。」
 原实现用 15px 描边 SVG，而私人手册用 13px Unicode 字符（↻ / ↗）
-⇒ 并排看 FnStyle 的图标明显更大。
+⇒ 并排看 FnHub 的图标明显更大。
 
 ★★★ 本探针**不写死规格字面值**，而是：
    ① 在 harness 里**注入私人手册 v1.3.0 的原版实现**（逐行照抄）；
@@ -158,9 +158,9 @@ MOCK_CHROME = """<!DOCTYPE html>
     <div class="body">私人手册窗口（对照基准）</div>
   </div>
 
-  <div class="trim-ui__app-layout" id="win-fnstyle" style="left:20px;top:520px;width:900px;">
+  <div class="trim-ui__app-layout" id="win-fnhub" style="left:20px;top:520px;width:900px;">
     <div class="trim-ui__app-layout--header">
-      <div class="trim-ui__app-layout--header-title">FnStyle</div>
+      <div class="trim-ui__app-layout--header-title">FnHub</div>
       <div class="mock-ctrl-group">
         <div class="app-layout-header-minimize" title="最小化"><svg width="12" height="12"><rect x="1" y="6" width="10" height="1"/></svg></div>
         <div class="app-layout-header-maximize" title="最大化"><svg width="12" height="12"><rect x="1" y="1" width="10" height="10"/></svg></div>
@@ -272,11 +272,11 @@ def main():
 
             print("=== [A] 两边都注入了按钮 ===")
             pb_raw = collect(page, "#win-pb", "#__pb_titlebar_actions__")
-            fs_raw = collect(page, "#win-fnstyle", "#__fnstyle_titlebar_actions__")
+            fs_raw = collect(page, "#win-fnhub", "#__fnhub_titlebar_actions__")
             pb = (pb_raw or {}).get("btns") or []
             fs = (fs_raw or {}).get("btns") or []
             check("[A] 私人手册对照组有 2 枚按钮", pb and len(pb) == 2, pb)
-            check("[A] FnStyle 有 2 枚按钮", fs and len(fs) == 2, fs)
+            check("[A] FnHub 有 2 枚按钮", fs and len(fs) == 2, fs)
             if not pb or not fs or len(pb) != 2 or len(fs) != 2:
                 browser.close()
                 return 1
@@ -343,21 +343,21 @@ def main():
                       "PB=%s FS=%s" % (p.get("btnW"), f.get("btnW")))
 
             print("=== [D2] 已知结构差异（记录，非失败）===")
-            # ★ FnStyle 的按钮组插在**控制按钮组内部**（ctrlZone 内），
+            # ★ FnHub 的按钮组插在**控制按钮组内部**（ctrlZone 内），
             #   私人手册插在**控制组外面**（header 内、ctrlZone 前）。
-            #   ⇒ harness 里 mock 的 ctrlZone 只有 184px 宽 ⇒ FnStyle 的 wrap 被压到 46px，
+            #   ⇒ harness 里 mock 的 ctrlZone 只有 184px 宽 ⇒ FnHub 的 wrap 被压到 46px，
             #     而私人手册的 wrap 是 146.8px。
             #   ⇒ 这是**有意的设计**（三级兜底定位，避免按钮跑到别的窗口），
             #     且真实 fnOS 标题栏宽 ~1040px ⇒ 285px 的按钮组不会被压扁。
             #   ⇒ 这里只记录数值，不作为失败项；但要保证「按钮自身几何」不受影响（已在 [D] 断言）。
-            print("  ℹ️ 私人手册 wrap 在 header 内、FnStyle wrap 在 ctrlZone 内（已知设计差异）")
+            print("  ℹ️ 私人手册 wrap 在 header 内、FnHub wrap 在 ctrlZone 内（已知设计差异）")
             print("     wrap 宽: PB=%.1f FS=%.1f（按钮自身宽度已在 [D] 逐项断言一致）"
                   % (pb_wrap_w, fs_wrap_w))
 
             print("=== [E] 防止回退成 15px SVG（v1.1.104 的旧实现）===")
-            check("[E] FnStyle 侧已不是 SVG 图标",
+            check("[E] FnHub 侧已不是 SVG 图标",
                   all(not b.get("hasSvg") for b in fs), fs)
-            check("[E] FnStyle 图标高度 ≤ 14px（不得回退成 15px SVG）",
+            check("[E] FnHub 图标高度 ≤ 14px（不得回退成 15px SVG）",
                   all((b.get("iconH") or 0) <= 14.5 for b in fs),
                   [(b.get("iconCh"), b.get("iconH")) for b in fs])
 

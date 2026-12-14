@@ -11,7 +11,7 @@ v1 的策略是「把应用写入的文件删掉」。但 fnOS 上有两个复�
   ① ngx_http_trim_recover：/usr/trim/www/ 里任何文件被改动，都会
      stop nginx → 从 /usr/trim/share/.restore/www.zip 重建整个 www/ → start。
      只要 zip 没被彻底改写（写失败 / 条目名不匹配 / 权限不足 / 旧的 zip
-     副本又被覆盖回来），注入脚本和 fnstyle.json 就会在 1~10 秒后复活。
+     副本又被覆盖回来），注入脚本和 fnhub.json 就会在 1~10 秒后复活。
   ② apply_worker.sh / recheck.sh 是 setsid 后台进程（sleep 3 / sleep 4）。
      卸载时如果它们还在延时窗口内，会在还原之后把配置再写一遍。
 
@@ -29,7 +29,7 @@ v2 策略
   1) 先终止残留的 apply_worker / recheck 后台进程（切断复活源 ②）；
   2) 三处（www.zip / tow / www）**不再删除，而是中和**：
        fnstyle-runtime.js / fnstyle-login.js → 无操作 stub（条目保留）
-       deskdata/fnstyle.json                 → {"__fnstyleDisabled": true}
+       deskdata/fnhub.json                 → {"__fnstyleDisabled": true}
      ⇒ 即便 zip 重建把条目放回来、或 index.html 里还残留 script 标签，
        旧版运行时也读不到任何样式值，只能回退原生。
   3) index.html 在 zip 内也做通用清理（无原生副本时重置标题/剥离标签）；
@@ -37,11 +37,11 @@ v2 策略
   5) 两轮执行 + 中间等待，覆盖 nginx 渐进重建与后台复查的延时写入；
   6) 结尾逐项自检，把 VERIFY: PASS / FAIL 与明细写进日志与 restore_status.json。
 
-原生基线来源（按可信度）：raw/ → fnstyle-guard/ → data-share/system_baseline/。
+原生基线来源（按可信度）：raw/ → fnhub-guard/ → data-share/system_baseline/。
 含注入痕迹的候选一律跳过 —— 用户可能「先卸旧版再装新版」，那份基线本身是脏的。
 
 用法：
-    python3 restore_system.py --data-dir <appshare/fnstyle/deskdata> [--settle 5]
+    python3 restore_system.py --data-dir <appshare/fnhub/deskdata> [--settle 5]
     python3 restore_system.py --data-dir ... --verify-only
     python3 restore_system.py --data-dir ... --www ... --restore ...  # 沙箱测试
 返回码：还原流程恒 0（卸载回调不能因还原失败而中断卸载）；--verify-only 失败返回 1。
@@ -60,21 +60,40 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-INJECTED_SCRIPTS = ('fnstyle-login.js', 'fnstyle-runtime.js')
+# ★★ v1.2.53 改名兼容（fnstyle → fnhub）：
+#   注入到系统 /usr/trim/www/ 的脚本名**已经存在于老板的系统里**（旧名），
+#   卸载还原必须能认出**并中和**它们 ⇒ 旧名 + 新名都要认。
+#   ⚠️ 只认新名 ⇒ 旧脚本残留 ⇒ 卸载后样式仍生效（还原失败）。
+#   ⚠️ 只认旧名 ⇒ 新注入的脚本不会被中和 ⇒ 同上。
+INJECTED_SCRIPTS = ('fnhub-login.js', 'fnhub-runtime.js',
+                    'fnstyle-login.js', 'fnstyle-runtime.js')
 INJECT_MARKS = (
+    b'deskdata/fnhub.json?v=',
     b'deskdata/fnstyle.json?v=',
+    b'fnhub-login.js',
+    b'fnhub-runtime.js',
     b'fnstyle-login.js',
     b'fnstyle-runtime.js',
 )
 CSS_MARK = b'fnstyle-login-style'
 NATIVE_TITLE = '飞牛 fnOS'
 
+# ★★ v1.2.53 改名兼容：**新旧两套名字都必须认**
+#   · 注入脚本名保持旧名（已存在于老板系统里，且原生 index.html 仍在引用）
+#   · 配置与图片目录改名后落到新路径（deskdata/fnhub.json / deskdata/fnhub/）
+#   ⇒ 中和 / 清理 / 自检三处都必须同时处理两套名字，否则：
+#     旧名没处理 ⇒ 卸载后旧运行时或旧样式复活（nginx 从 www.zip 重建）
+LEGACY_CONFIG_NAMES = ('deskdata/fnstyle.json', 'deskdata/fnhub.json')
+CONFIG_NAMES = ('deskdata/fnhub.json', 'deskdata/fnstyle.json')
+IMAGE_DIR_NAMES = ('deskdata/fnhub', 'deskdata/fnstyle')
+IMAGE_DIR_PREFIXES = ('deskdata/fnhub/', 'deskdata/fnstyle/')
+
 # 中和后的配置：旧版运行时只认具体字段，读不到就是原生；
 # 新版运行时看到 __fnstyleDisabled 会主动清掉已注入的 DOM。
 NEUTRAL_CFG = b'{"__fnstyleDisabled": true}\n'
 STUB_MARK = b'__FNSTYLE_RESTORED_NOOP__'
 STUB_JS = b'''/*! __FNSTYLE_RESTORED_NOOP__
- * FnStyle has been restored to the fnOS native theme.
+ * FnHub has been restored to the fnOS native theme.
  * Kept as a no-op instead of deleting the entry: fnOS rebuilds www/ from
  * www.zip, so an empty placeholder is the only way to guarantee the real
  * runtime can never come back through a stale script tag or a zip rebuild.
@@ -86,7 +105,11 @@ STUB_JS = b'''/*! __FNSTYLE_RESTORED_NOOP__
       var el = document.getElementById(id);
       if (el) el.remove();
     });
-    var styles = document.querySelectorAll('style[id^="fnstyle_"], style[id^="fnstyle-"]');
+    // v1.2.53 rename compat: legacy injected style ids start with "fnstyle"
+    // (e.g. fnstyle_taskbar_css); new ones start with "fnhub".
+    // Clear BOTH prefixes, otherwise legacy styles survive the restore.
+    var styles = document.querySelectorAll(
+      'style[id^="fnhub"], style[id^="fnstyle"]');
     Array.prototype.forEach.call(styles, function (el) { el.remove(); });
     window.__fnstyleDisabled = true;
   } catch (e) {}
@@ -103,7 +126,7 @@ STYLE_KEYS = (
 NEW_R3 = (
     b'R3=e=>{let t=_?`${nk}`:`${XO} ${nk}`;'
     b'if(!e){document.title=t;return}'
-    b'fetch("deskdata/fnstyle.json?v="+(new Date).getTime())'
+    b'fetch("deskdata/fnhub.json?v="+(new Date).getTime())'
     b'.then(r=>r.ok?r.json():null)'
     b'.then(c=>{document.title=(c&&c.appTitle)||(`${e} - ${t}`)})'
     b'.catch(()=>{document.title=`${e} - ${t}`})}'
@@ -142,7 +165,7 @@ def find_zip():
 
     返回：可执行的 zip 命令数组（找不到返回 None）
     """
-    override = os.environ.get('FNSTYLE_ZIP_BIN', '').strip()
+    override = os.environ.get('FNHUB_ZIP_BIN', '').strip()
     if override:
         return [override]
     p = shutil.which('zip')
@@ -180,10 +203,13 @@ def is_stub(data):
 def sanitize_html(data):
     """没有干净原生首页时，通用地剥掉注入痕迹并把标题改回系统原生值。"""
     t = data.decode('utf-8', 'replace')
-    # 注入的 <script src="./fnstyle-*.js[?v=...]"></script>（任意写法）
-    t = re.sub(r'<script[^>]*fnstyle-[^>]*>\s*</script>', '', t, flags=re.I)
+    # 注入的 <script src="./fnhub-*.js[?v=...]"></script>（任意写法）
+    # ★ v1.2.53：注入脚本名**刻意保持旧名**（fnstyle-*.js，已存在于老板系统里
+    #   且原生 index.html 仍在引用它）⇒ 新旧两个前缀都要剥，
+    #   否则通用净化路径剥不干净 ⇒ 自检报「仍有注入脚本标签」。
+    t = re.sub(r'<script[^>]*fn(?:hub|style)-[^>]*>\s*</script>', '', t, flags=re.I)
     # 内联注入块（历史版本可能直接写 <script>…</script>）
-    t = re.sub(r'<script[^>]*>\s*/\*\s*fnstyle[^<]*?</script>', '', t,
+    t = re.sub(r'<script[^>]*>\s*/\*\s*fn(?:hub|style)[^<]*?</script>', '', t,
                flags=re.I | re.S)
     t = re.sub(r'<title>[^<]*</title>',
                '<title>%s</title>' % NATIVE_TITLE, t, count=1, flags=re.I)
@@ -210,9 +236,9 @@ def reverse_patch(rel, data):
         if NEW_R3 in data:
             data = data.replace(NEW_R3, OLD_R3)
             notes.append('R3() 已反向还原为原生标题逻辑')
-        elif b'deskdata/fnstyle.json?v=' in data:
+        elif b'deskdata/fnhub.json?v=' in data:
             pat = re.compile(
-                br'R3=e=>\{[^{}]*?deskdata/fnstyle\.json\?v=[^{}]*?\}', re.S)
+                br'R3=e=>\{[^{}]*?deskdata/fnhub\.json\?v=[^{}]*?\}', re.S)
             data, n = pat.subn(OLD_R3, data)
             if n:
                 notes.append('R3() 变体已按正则反向还原 %d 处' % n)
@@ -235,7 +261,7 @@ class Restore:
         self.tow = self.restore / 'tow'
         self.raw = self.restore / 'raw'
         self.zip_path = self.restore / 'www.zip'
-        self.guard = Path(guard) if guard else self.restore / 'fnstyle-guard'
+        self.guard = Path(guard) if guard else self.restore / 'fnhub-guard'
         self.baseline = self.data / 'system_baseline'
         self.settle = max(0.0, settle)
         # 同步阶段专用：绝不写 /usr/trim/www/ —— 那是 nginx inotify 监控目录，
@@ -323,7 +349,7 @@ class Restore:
                     'utf-8', 'replace')
                 if 'apply_worker.sh' not in cmd and 'recheck.sh' not in cmd:
                     continue
-                # 只杀这两个脚本，绝不匹配「cmdline 里带 fnstyle 路径」的其它进程
+                # 只杀这两个脚本，绝不匹配「cmdline 里带 fnhub 路径」的其它进程
                 os.kill(int(d.name), signal.SIGKILL)
                 self.stats['killed'] += 1
                 self.log('  已终止残留后台写入进程 pid=%s (%s)' % (d.name, cmd[:100]))
@@ -388,7 +414,7 @@ class Restore:
                         continue
                     name = info.filename
                     n = norm_entry(name)
-                    if n.startswith('deskdata/fnstyle/'):
+                    if n.startswith(IMAGE_DIR_PREFIXES):
                         continue
                     try:
                         plain[name] = z.read(name)
@@ -401,7 +427,7 @@ class Restore:
                 if info.is_dir():
                     continue
                 # 应用图片：删文件条目，保留目录条目（fnOS 重建依赖显式目录项）
-                if n.startswith('deskdata/fnstyle/'):
+                if n.startswith(IMAGE_DIR_PREFIXES):
                     del_names.append(name)
                     continue
                 # 🔴 加密条目**一律不动**（不是我们的中和目标，且读不了）
@@ -412,7 +438,9 @@ class Restore:
                     continue
                 if n in INJECTED_SCRIPTS:
                     upd[name] = STUB_JS
-                elif n == 'deskdata/fnstyle.json':
+                elif n in CONFIG_NAMES:
+                    # v1.2.53 rename compat: the legacy zip entry name must be
+                    # neutralised too, otherwise the old config is restored.
                     upd[name] = NEUTRAL_CFG
                 elif n == 'index.html' or n == 'fndesk.js' or (
                         n.startswith('assets/') and
@@ -422,7 +450,7 @@ class Restore:
                         upd[name] = new
                 else:
                     continue
-                if n in INJECTED_SCRIPTS or n == 'deskdata/fnstyle.json':
+                if n in INJECTED_SCRIPTS or n in CONFIG_NAMES:
                     replaced += 1
 
             if not del_names and not upd:
@@ -535,9 +563,13 @@ class Restore:
         self.log('处理目录：%s' % base)
 
         # 1) 注入脚本 → 无操作 stub；配置 → 空配置（不删，防重建复活）
+        # ★ v1.2.53：脚本名保持旧名（已在老板系统里），配置新旧都清
         neutral = {
             'fnstyle-login.js': STUB_JS,
             'fnstyle-runtime.js': STUB_JS,
+            'fnhub-login.js': STUB_JS,
+            'fnhub-runtime.js': STUB_JS,
+            'deskdata/fnhub.json': NEUTRAL_CFG,
             'deskdata/fnstyle.json': NEUTRAL_CFG,
         }
         for rel, content in neutral.items():
@@ -552,13 +584,14 @@ class Restore:
                 self.log('  ! 中和 %s 失败：%s' % (rel, e))
 
         # 2) 自定义图片目录：不再被任何配置引用，直接清掉
-        imgdir = base / 'deskdata/fnstyle'
-        if imgdir.is_dir():
-            try:
-                shutil.rmtree(str(imgdir))
-                self.stats['tree_removed'] += 1
-            except Exception as e:
-                self.log('  ! 清理图片目录失败：%s' % e)
+        for imgname in IMAGE_DIR_NAMES:
+            imgdir = base / imgname
+            if imgdir.is_dir():
+                try:
+                    shutil.rmtree(str(imgdir))
+                    self.stats['tree_removed'] += 1
+                except Exception as e:
+                    self.log('  ! 清理图片目录失败 %s：%s' % (imgname, e))
 
         # 3) 首页 / 桌面主包 / fndesk.js / 历史 CSS 注入
         targets = []
@@ -608,15 +641,15 @@ class Restore:
                     p.write_bytes(STUB_JS)
                     os.chmod(str(p), 0o644)
                     self.log('  raw/%s 已中和为无操作 stub' % rel)
-            cfg = self.raw / 'deskdata/fnstyle.json'
+            cfg = self.raw / 'deskdata/fnhub.json'
             if cfg.is_file() and not is_neutral(cfg.read_bytes()):
                 cfg.write_bytes(NEUTRAL_CFG)
                 os.chmod(str(cfg), 0o644)
-                self.log('  raw/deskdata/fnstyle.json 已中和为空配置')
-            imgdir = self.raw / 'deskdata/fnstyle'
+                self.log('  raw/deskdata/fnhub.json 已中和为空配置')
+            imgdir = self.raw / 'deskdata/fnhub'
             if imgdir.is_dir():
                 shutil.rmtree(str(imgdir))
-                self.log('  raw/deskdata/fnstyle/ 自定义图片已清除')
+                self.log('  raw/deskdata/fnhub/ 自定义图片已清除')
         except Exception as e:
             self.log('  ! 中和 raw/ 失败：%s' % e)
 
@@ -643,7 +676,7 @@ class Restore:
                         nn = norm_entry(n)
                         if nn.endswith('/'):
                             continue
-                        if nn.startswith('deskdata/fnstyle/'):
+                        if nn.startswith(IMAGE_DIR_PREFIXES):
                             problems.append('zip 仍有应用图片条目 %s' % nn)
                             continue
                         # 🔴🔴🔴 加密条目**跳过自检**（2026-12-01 实机踩坑）。
@@ -662,12 +695,12 @@ class Restore:
                             continue
                         if nn in INJECTED_SCRIPTS and not is_stub(d):
                             problems.append('zip/%s 仍是真实运行时' % nn)
-                        elif nn == 'deskdata/fnstyle.json' and not is_neutral(d):
-                            problems.append('zip/deskdata/fnstyle.json 仍含样式配置')
+                        elif nn in CONFIG_NAMES and not is_neutral(d):
+                            problems.append('zip/%s 仍含样式配置' % nn)
                         elif nn == 'index.html' and is_patched(d):
                             problems.append('zip/index.html 仍有注入脚本标签')
                         elif (nn.startswith('assets/') or nn == 'fndesk.js') and \
-                                b'deskdata/fnstyle.json?v=' in d:
+                                b'deskdata/fnhub.json?v=' in d:
                             problems.append('zip/%s 仍含动态标题补丁' % nn)
                         elif nn.endswith('.css') and CSS_MARK in d:
                             problems.append('zip/%s 仍含样式注入块' % nn)
@@ -681,12 +714,14 @@ class Restore:
                 p = self.raw / rel
                 if p.is_file() and not is_stub(p.read_bytes()):
                     problems.append('raw/%s 仍是真实运行时' % rel)
-            rcfg = self.raw / 'deskdata/fnstyle.json'
-            if rcfg.is_file() and not is_neutral(rcfg.read_bytes()):
-                problems.append('raw/deskdata/fnstyle.json 仍含样式配置')
-            rimg = self.raw / 'deskdata/fnstyle'
-            if rimg.is_dir() and any(x.is_file() for x in rimg.iterdir()):
-                problems.append('raw/deskdata/fnstyle/ 仍有自定义图片')
+            for cfgname in CONFIG_NAMES:
+                rcfg = self.raw / cfgname
+                if rcfg.is_file() and not is_neutral(rcfg.read_bytes()):
+                    problems.append('raw/%s 仍含样式配置' % cfgname)
+            for imgname in IMAGE_DIR_NAMES:
+                rimg = self.raw / imgname
+                if rimg.is_dir() and any(x.is_file() for x in rimg.iterdir()):
+                    problems.append('raw/%s/ 仍有自定义图片' % imgname)
 
         for base in (self.tow, self.www):
             tag = base.name
@@ -694,9 +729,10 @@ class Restore:
                 p = base / rel
                 if p.is_file() and not is_stub(p.read_bytes()):
                     problems.append('%s/%s 仍是真实运行时' % (tag, rel))
-            cfg = base / 'deskdata/fnstyle.json'
-            if cfg.is_file() and not is_neutral(cfg.read_bytes()):
-                problems.append('%s/deskdata/fnstyle.json 仍含样式配置' % tag)
+            for cfgname in CONFIG_NAMES:
+                cfg = base / cfgname
+                if cfg.is_file() and not is_neutral(cfg.read_bytes()):
+                    problems.append('%s/%s 仍含样式配置' % (tag, cfgname))
             idx = base / 'index.html'
             if idx.is_file() and is_patched(idx.read_bytes()):
                 problems.append('%s/index.html 仍有注入脚本标签' % tag)
@@ -706,7 +742,7 @@ class Restore:
                     if not p.is_file():
                         continue
                     d = p.read_bytes()
-                    if b'deskdata/fnstyle.json?v=' in d:
+                    if b'deskdata/fnhub.json?v=' in d:
                         problems.append('%s/assets/%s 仍含动态标题补丁' % (tag, p.name))
                     if CSS_MARK in d:
                         problems.append('%s/assets/%s 仍含样式注入块' % (tag, p.name))
@@ -721,12 +757,12 @@ class Restore:
                         nn = norm_entry(n)
                         if nn.endswith('/'):
                             continue
-                        if nn.startswith('deskdata/fnstyle/'):
+                        if nn.startswith(IMAGE_DIR_PREFIXES):
                             return True
                         d = z.read(n)
                         if nn in INJECTED_SCRIPTS and not is_stub(d):
                             return True
-                        if nn == 'deskdata/fnstyle.json' and not is_neutral(d):
+                        if nn == 'deskdata/fnhub.json' and not is_neutral(d):
                             return True
                         if is_patched(d) or CSS_MARK in d:
                             return True
@@ -740,7 +776,7 @@ class Restore:
                 p = base / rel
                 if p.is_file() and not is_stub(p.read_bytes()):
                     return True
-            cfg = base / 'deskdata/fnstyle.json'
+            cfg = base / 'deskdata/fnhub.json'
             if cfg.is_file() and not is_neutral(cfg.read_bytes()):
                 return True
         return False

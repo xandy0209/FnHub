@@ -16,7 +16,7 @@ set -uo pipefail
 CLI="$HOME/.workbuddy/skills/fnos-cli/scripts/fnos-cli"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROFILE="${PROFILE:-home}"
-APP_DIR="/usr/local/apps/@appcenter/fnstyle"
+APP_DIR="/usr/local/apps/@appcenter/fnhub"
 CID="fnst_v1234"
 
 cleanup() {
@@ -28,7 +28,7 @@ trap cleanup EXIT
 
 cat > /tmp/fnst_v1234_body.sh <<'BODY'
 #!/bin/bash
-APP=/hostusr/local/apps/@appcenter/fnstyle/ui
+APP=/hostusr/local/apps/@appcenter/fnhub/ui
 echo "=== [A] 卡片标题栏点击折叠（card-fold.js）==="
 F="$APP/static/js/card-fold.js"
 echo "card-fold.js 存在：$([ -f "$F" ] && echo YES || echo NO)"
@@ -71,7 +71,7 @@ printf '#!/bin/bash\necho %s | base64 -d > /tmp/body.sh\nbash /tmp/body.sh > /ho
   --start --yes >/dev/null 2>&1
 sleep 6
 
-echo "════════ FnStyle v1.2.34 实机落地取证 ════════"
+echo "════════ FnHub v1.2.34 实机落地取证 ════════"
 python3 "$ROOT/verify/nas_fetch_api.py" --profile "$PROFILE" \
   --fetch /vol1/1000/fnst_v1234_out.txt 2>/dev/null
 echo "════════════════════════════════════════════"

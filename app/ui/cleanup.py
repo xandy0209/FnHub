@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FnStyle —— 系统清理模块（系统工具 → 系统清理卡片）
+FnHub —— 系统清理模块（系统工具 → 系统清理卡片）
 
 能力：对飞牛 NAS 上的各类垃圾做**分类扫描**，按风险分级**逐项勾选**后清理。
 
@@ -32,8 +32,8 @@ import shutil
 import subprocess
 import time
 
-APP_NAME = "fnstyle"
-PKG = "fnstyle"
+APP_NAME = "fnhub"
+PKG = "fnhub"
 
 # ---------------------------------------------------------------------------
 # 分组定义（前端按 group 分组展示；后端按 kind 扫描）
@@ -179,7 +179,7 @@ def _is_ai_probe_dir_name(name):
     return bool(AI_PROBE_DIR_PATTERN.match(name))
 
 # 这些 @appshare 子目录是**应用正常数据**，绝不能当垃圾
-SHARES_KEEP_SUBPATHS = ("fnstyle",)
+SHARES_KEEP_SUBPATHS = ("fnhub",)
 
 # 扫描时默认排除的路径片段（任何 item 的 path 含之则跳过）
 DEFAULT_EXCLUDES = [
@@ -219,20 +219,20 @@ def _is_self_app_basename(base):
        原实现是 `base.startswith(PKG + "-dk-")` ⇒ **前缀匹配过宽** ⇒
        把 appcenter-downloads 里的**解包残留目录**也当成了「自家壳」而保护：
 
-           /vol1/appcenter-downloads/fnstyle-dk-openlist-1.2.36-tpk
+           /vol1/appcenter-downloads/fnhub-dk-openlist-1.2.36-tpk
                                   ^^^^^^^^^^^^^^^^^^^ 前缀命中 ⇒ 被保护
 
        ⇒ 后果：appcenter_download 这一类**扫描得到、列表里看得见、执行必被拒**。
        （与 v1.2.36 的「豁免没贯穿删除器」同属「看得见却删不掉」家族。）
 
-       ⇒ 修正：自家壳的**目录名必须精确等于包名**（fnstyle-dk-openlist），
+       ⇒ 修正：自家壳的**目录名必须精确等于包名**（fnhub-dk-openlist），
          不能带版本/后缀尾巴（-1.2.36-tpk / _1.2.36_all-tpk …）。
          ★ 判定拆成两段：
            ① base == PKG（主应用本体）
-           ② base 以 `fnstyle-dk-` 开头**且**尾部不是「版本/后缀形态」
-              （即 basename 里 `fnstyle-dk-` 之后的部分**不含** `-<数字>` 或 `_`）
-         ⇒ 放行 fnstyle-dk-openlist-1.2.36-tpk（尾部带 -1.2.36）
-         ⇒ 保住 fnstyle-dk-openlist（尾部是纯名字）
+           ② base 以 `fnhub-dk-` 开头**且**尾部不是「版本/后缀形态」
+              （即 basename 里 `fnhub-dk-` 之后的部分**不含** `-<数字>` 或 `_`）
+         ⇒ 放行 fnhub-dk-openlist-1.2.36-tpk（尾部带 -1.2.36）
+         ⇒ 保住 fnhub-dk-openlist（尾部是纯名字）
     """
     if not base:
         return False
@@ -322,7 +322,7 @@ def is_protected_for_kind(path, kind):
     ★★★ v1.2.36 补强（实机事故：「扫描得到但执行必被拒」）：
        原实现走豁免前缀时**直接 return False**，⇒ 跳过了 is_protected() 里的
        **绝对红线**（SELF_NAMES 自身目录 / FNOS_RESERVED_HIDDEN fnOS 约定目录）。
-       ⇒ 一旦把删除器改成用本函数判定，就等于给「删掉 fnstyle 自身目录」
+       ⇒ 一旦把删除器改成用本函数判定，就等于给「删掉 fnhub 自身目录」
          「删掉 .@#local」开了口子。
        ⇒ 修正：**绝对红线永不可豁免**，豁免只针对「路径前缀红线」这一类。
     """
@@ -332,7 +332,7 @@ def is_protected_for_kind(path, kind):
 
     # ★★★ 绝对红线（永不可豁免）—— 与路径前缀无关的三条：
     #   ① 路径穿越
-    #   ② 自身目录（SELF_NAMES：fnstyle / fnstyle-dk-*）
+    #   ② 自身目录（SELF_NAMES：fnhub / fnhub-dk-*）
     #   ③ fnOS 系统约定目录（FNOS_RESERVED_HIDDEN：.@#local / .@trash …）
     # ⇒ 先独立判这三条，再谈前缀豁免。
     if not path:
@@ -608,7 +608,7 @@ def scan_ai_residue():
     """B 组：AI 工具操作残留。
 
     范围：助手（阿策）在 NAS 上留下的探针目录、探针 fpk、临时输出、脚本草稿。
-    ⚠️ **绝不碰**助手的正式安装目录与用户数据（@appshare/fnstyle 下的 deskdata 等）。
+    ⚠️ **绝不碰**助手的正式安装目录与用户数据（@appshare/fnhub 下的 deskdata 等）。
 
     ⚠️⚠️ **v1.2.35 已下线**（老板需求：去掉「AI 工具操作残留」清理分类）。
     #   该 kind 已从 KINDS / KIND_ORDER / SCANNERS 中移除 ⇒ 本函数**永不调用**。
@@ -652,7 +652,7 @@ def scan_ai_residue():
                     note="助手验证 NAS 功能时留下的临时目录",
                     detail="目录 %s" % p,
                 ))
-            # 助手留下的 fpk 包（fnstyle_*.fpk / probe*.fpk）
+            # 助手留下的 fpk 包（fnhub_*.fpk / probe*.fpk）
             try:
                 files = sorted(os.listdir(up))
             except OSError:
@@ -661,7 +661,7 @@ def scan_ai_residue():
                 if not f.endswith(".fpk"):
                     continue
                 low = f.lower()
-                if not (low.startswith("fnstyle") or "probe" in low):
+                if not (low.startswith("fnhub") or "probe" in low):
                     continue
                 p = os.path.join(up, f)
                 if is_protected(p):
@@ -1319,7 +1319,7 @@ def _list_user_dirs(vol):
 #    只扫**卷下**的 /volN/@app* （卸载残留真正落的位置）。
 # ---------------------------------------------------------------------------
 def _pkg_base(pkg):
-    """包名归一：fnstyle-dk-lunatv-core -> fnstyle。"""
+    """包名归一：fnhub-dk-lunatv-core -> fnhub。"""
     p = (pkg or "").strip()
     if "-dk-" in p:
         return p.split("-dk-", 1)[0]
@@ -1329,8 +1329,8 @@ def _pkg_base(pkg):
 def _pkg_installed(pkg, installed, busy):
     """该包名是否**仍在运行/已安装**。
 
-    比对要宽松：@appmeta 目录名是完整包名（fnstyle-dk-lunatv-core），
-    而 /var/apps 下可能是基础名（fnstyle）⇒ 两边都试。
+    比对要宽松：@appmeta 目录名是完整包名（fnhub-dk-lunatv-core），
+    而 /var/apps 下可能是基础名（fnhub）⇒ 两边都试。
     """
     if not pkg:
         return True
@@ -2322,7 +2322,7 @@ def _delete_path(path, kind=""):
        ⇒ 修正：**删除器也走按 kind 的豁免判定**（is_protected_for_kind），
          且该函数内部已把「绝对红线」（自身目录 / fnOS 约定目录 / 路径穿越）
          设为**永不可豁免** ⇒ 放宽的只是「路径前缀红线」这一类，
-         不会顺带删掉 fnstyle 自己或 fnOS 的约定目录。
+         不会顺带删掉 fnhub 自己或 fnOS 的约定目录。
     """
     if not path:
         return False, "路径为空"

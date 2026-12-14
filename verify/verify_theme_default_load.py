@@ -70,7 +70,7 @@ def static_checks():
     ins = text(ROOT / 'cmd/install_callback')
 
     rec('static', '已移除「只做一次」的永久闸门',
-        'AUTOLOAD_KEY' not in js and 'fnstyle_theme_autoload_v1' not in js)
+        'AUTOLOAD_KEY' not in js and 'fnhub_theme_autoload_v1' not in js)
     rec('static', '启动时默认加载且带重试语义',
         'autoLoadStarted' in js and 'loadSelectedLibs(true, { merge: true })' in js)
     rec('static', '先渲染本地主题，再读库源，最后静默更新（串行）',
@@ -87,9 +87,9 @@ def static_checks():
     rec('static', '安装回调播种默认主题到 theme.json',
         'default_themes.json' in ins and 'seed_themes_if_empty' in ins)
     rec('static', '安装回调播种各库源出厂快照',
-        'fnstyle_theme_cache' in ins and 'theme_cache' in ins)
+        'fnhub_theme_cache' in ins and 'theme_cache' in ins)
     rec('static', 'CGI 代理有非 JSON 校验与快照回退',
-        'SNAP_KEY' in cgi and 'fnstyle_theme_cache' in cgi and '5b|7b|ef' in cgi)
+        'SNAP_KEY' in cgi and 'fnhub_theme_cache' in cgi and '5b|7b|ef' in cgi)
 
     d = json.loads(text(SEED / 'default_themes.json'))
     rec('static', '出厂默认主题是合法数组且非空', isinstance(d, list) and len(d) >= 20,
@@ -111,11 +111,11 @@ def static_checks():
 def cgi_run(cgi, share_root, path, query='', method='GET'):
     env = os.environ.copy()
     env.update({
-        'FNSTYLE_SANDBOX': '1',
+        'FNHUB_SANDBOX': '1',
         'TRIM_DATA_SHARE_PATHS': str(share_root),
         'REQUEST_METHOD': method,
-        'REQUEST_URI': '/cgi/ThirdParty/fnstyle/index.cgi' + path,
-        'SCRIPT_NAME': '/cgi/ThirdParty/fnstyle/index.cgi',
+        'REQUEST_URI': '/cgi/ThirdParty/fnhub/index.cgi' + path,
+        'SCRIPT_NAME': '/cgi/ThirdParty/fnhub/index.cgi',
         'PATH_INFO': path,
         'QUERY_STRING': query,
         'CONTENT_LENGTH': '0',
@@ -134,19 +134,19 @@ def cgi_run(cgi, share_root, path, query='', method='GET'):
 def cgi_checks():
     if SANDBOX.exists():
         _safe_rmtree(str(SANDBOX))
-    ui = SANDBOX / 'var/apps/fnstyle/target/ui'
+    ui = SANDBOX / 'var/apps/fnhub/target/ui'
     shutil.copytree(str(UI), str(ui), dirs_exist_ok=True)
     cgi = ui / 'index.cgi'
     t = cgi.read_text(encoding='utf-8')
     t = t.replace('APP_ROOT="/var/apps/${APP_NAME}/target"',
                   'APP_ROOT="%s"' % ui.parent)
     t = t.replace('if ! is_root; then',
-                  'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                  'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
     cgi.write_text(t, encoding='utf-8')
 
     share = SANDBOX / 'shareRoot'
     data_dir = share / 'deskdata'
-    snap_dir = data_dir / 'lib/fnstyle_theme_cache'
+    snap_dir = data_dir / 'lib/fnhub_theme_cache'
     snap_dir.mkdir(parents=True, exist_ok=True)
     # 模拟安装回调播种的默认主题
     shutil.copyfile(str(SEED / 'default_themes.json'), str(data_dir / 'theme.json'))
@@ -212,7 +212,7 @@ def cgi_checks():
 
 
 # ------------------------------------------------- ③ 浏览器：不点按钮就加载
-CONFIG = json.loads(text(SEED / 'fnstyle.json'))
+CONFIG = json.loads(text(SEED / 'fnhub.json'))
 
 
 def theme(i, tag='T'):
@@ -337,7 +337,7 @@ def browser_checks():
         browser_case(
             pw, '遗留标记', themes=[],
             proxy_data=[theme(1, 'R')],
-            storage={'fnstyle_theme_autoload_v1': '1'},
+            storage={'fnhub_theme_autoload_v1': '1'},
             expect_count=1, expect_proxy=1)
 
         # C. 远程全失败：保留本地主题，不清空
@@ -361,8 +361,8 @@ def browser_checks():
         browser_case(
             pw, '显式全不选', themes=[],
             proxy_data=[theme(1)],
-            storage={'fnstyle_theme_selection_v1': '[]',
-                      'fnstyle_theme_selection_explicit_v1': '1'},
+            storage={'fnhub_theme_selection_v1': '[]',
+                      'fnhub_theme_selection_explicit_v1': '1'},
             expect_count=0, expect_proxy=0, expect_cards=0)
 
         # F. 库源名称不叫「Fndesk 主题库」时也能默认加载（退回第一个库源）

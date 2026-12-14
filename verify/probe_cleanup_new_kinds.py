@@ -106,15 +106,15 @@ def setup_sandbox():
     write("var/cache/man/sv/other.dat", b"o" * 10)               # 不该动
 
     # --- G3: /var/log/apps ---
-    write("var/log/apps/fnstyle.log-20261205.gz", b"g" * 300)
+    write("var/log/apps/fnhub.log-20261205.gz", b"g" * 300)
     write("var/log/apps/trim.docs.log-20261208.gz", b"g" * 400)
-    write("var/log/apps/fnstyle.log", b"active" * 100)           # 活跃，不该动
+    write("var/log/apps/fnhub.log", b"active" * 100)           # 活跃，不该动
     write("var/log/apps/trim.docs.log", b"active" * 100)         # 活跃，不该动
 
     # --- G4: 宿主 /usr/local/apps/@app* ---
-    write("usr/local/apps/@appcenter/fnstyle/keep", b"k" * 10)          # 已安装
+    write("usr/local/apps/@appcenter/fnhub/keep", b"k" * 10)          # 已安装
     write("usr/local/apps/@appcenter/trim.docs/keep", b"k" * 10)      # 已安装
-    write("usr/local/apps/@appconf/fnstyle/keep", b"k" * 10)          # 已安装 ⇒ 不动
+    write("usr/local/apps/@appconf/fnhub/keep", b"k" * 10)          # 已安装 ⇒ 不动
     write("usr/local/apps/@appconf/qlink2desktop/gone", b"g" * 50)     # 未安装 ⇒ 残留
     write("usr/local/apps/@appconf/qlink2d.openlist1-179634/gone", b"g" * 50)
     write("usr/local/apps/@apphome/qlink2desktop/gone", b"g" * 50)
@@ -126,7 +126,7 @@ def setup_sandbox():
     ORIG["list_volumes"] = CL.list_volumes
     CL.list_volumes = lambda: [sb("vol1")]
     ORIG["list_installed_apps"] = CL.list_installed_apps
-    CL.list_installed_apps = lambda: {"fnstyle", "trim.docs"}
+    CL.list_installed_apps = lambda: {"fnhub", "trim.docs"}
     ORIG["proc_exe_apps"] = CL.proc_exe_apps
     CL.proc_exe_apps = lambda: set()
     # ★ v1.2.32：宿主应用根改成沙箱（否则 G4 会去扫真实 /usr/local/apps）
@@ -199,8 +199,8 @@ section("D. G3 应用日志轮转（只删 .gz 归档）")
 items = CL._scan_app_log_rotate(sb("var/log/apps"))
 nm = names(items)
 check("G3 认 *.log-YYYYMMDD.gz", set(nm) == {
-    "fnstyle.log-20261205.gz", "trim.docs.log-20261208.gz"}, nm)
-check("G3 当前活跃 .log 不动", "fnstyle.log" not in nm)
+    "fnhub.log-20261205.gz", "trim.docs.log-20261208.gz"}, nm)
+check("G3 当前活跃 .log 不动", "fnhub.log" not in nm)
 check("G3 当前活跃 .log 不动", "trim.docs.log" not in nm)
 check("G3 全部 safe", all(it["risk"] == "safe" for it in items))
 
@@ -217,7 +217,7 @@ check("G4 认 @apphome 里的卸载残留",
       "@apphome/qlink2desktop" in rel, rel)
 check("G4 认 @apptemp 里的卸载残留",
       "@apptemp/qlink2desktop" in rel, rel)
-check("G4 已安装应用不动", "@appconf/fnstyle" not in rel, rel)
+check("G4 已安装应用不动", "@appconf/fnhub" not in rel, rel)
 check("G4 全部 safe", all(it["risk"] == "safe" for it in items))
 
 # 证据②：进程占用 ⇒ 不动
@@ -254,7 +254,7 @@ CASES = [
     ("app_host_conf_residue", sb("usr/local/apps/@appconf/qlink2desktop"), True),
     ("app_host_conf_residue", sb("usr/local/apps/@apphome/qlink2desktop"), True),
     ("app_host_conf_residue", sb("usr/local/apps/@appconf/sub/x"), False),
-    ("app_host_conf_residue", sb("usr/local/apps/@appcenter/fnstyle"), False),
+    ("app_host_conf_residue", sb("usr/local/apps/@appcenter/fnhub"), False),
     ("app_host_conf_residue", sb("vol1/@appconf/x"), False),
 ]
 for kind, path, want in CASES:
@@ -266,7 +266,7 @@ for kind, path, want in CASES:
 section("G. 保护名单（宿主 @appcenter 本体永不可删）")
 # ===========================================================================
 for kind, path in [
-    ("app_host_conf_residue", sb("usr/local/apps/@appcenter/fnstyle")),
+    ("app_host_conf_residue", sb("usr/local/apps/@appcenter/fnhub")),
     ("app_host_conf_residue", sb("usr/local/apps/@appcenter")),
 ]:
     got, reason = CL._path_allowed(kind, path)

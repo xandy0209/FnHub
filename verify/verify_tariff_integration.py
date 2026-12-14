@@ -43,7 +43,7 @@ def approx(a, b, tol=1e-3):
 
 
 TMP = tempfile.mkdtemp(prefix='fnst_tariff_int_')
-os.environ['FNSTYLE_DATA_DIR'] = TMP
+os.environ['FNHUB_DATA_DIR'] = TMP
 
 import storage_collect as sc   # noqa: E402
 import history_collect as hc   # noqa: E402
@@ -167,7 +167,7 @@ check('预计电费也按同一单价',
 # ---------------------------------------------------------------------------
 print('\n=== 7. daily 接口的 cost ===')
 # ⚠️ daily_energy 的单价来自 eff_rate 入参 —— 服务端 /api/power/daily
-#    会把配置里的 rate 作为 eff_rate 传进来（见 fnstyle_server._handle_power_daily）
+#    会把配置里的 rate 作为 eff_rate 传进来（见 fnhub_server._handle_power_daily）
 d = hc.daily_energy(0.6, 7, eff_rate=0.5224)
 days_with_data = [x for x in d['days'] if x.get('kwh') is not None]
 check('daily 有数据的天', len(days_with_data) > 0, len(days_with_data))

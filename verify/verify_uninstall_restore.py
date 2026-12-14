@@ -5,7 +5,7 @@
 cmd/restore_system.py，逐项核对恢复原生。
 
 v2 与 v1 的关键差别：不再「删除」应用文件，而是「中和」
-  fnstyle-*.js → 无操作 stub，fnstyle.json → {"__fnstyleDisabled":true}
+  fnhub-*.js → 无操作 stub，fnhub.json → {"__fnstyleDisabled":true}
 因为 fnOS 的 ngx_http_trim_recover 会从 www.zip 重建 www/，删掉的文件会复活。
 
 覆盖 8 轮场景：
@@ -19,7 +19,7 @@ v2 与 v1 的关键差别：不再「删除」应用文件，而是「中和」
   8. 出厂副本 raw/ 本身被旧版污染          → 只中和应用条目，不动原生首页
 
 真机证据（2026-11-14 17:31）：/ 返回带 3 处注入脚本的 index.html，
-/deskdata/fnstyle.json 200（含原神外链壁纸），两个注入脚本 200；
+/deskdata/fnhub.json 200（含原神外链壁纸），两个注入脚本 200；
 脚本 Last-Modified 相差 3 秒 = 后台复查 / nginx 重建的延时写回。
 """
 import json
@@ -46,14 +46,14 @@ def _safe_rmtree(path, ignore_errors=True):
 
 ROOT = Path('/Volumes/SSD-Data/trae/FnOsApp')
 SCRIPT = ROOT / 'cmd/restore_system.py'
-S = Path('/tmp/fnstyle_uninstall_v2')
+S = Path('/tmp/fnhub_uninstall_v2')
 
 OLD_R3 = (b'R3=e=>{let t=_?`${nk}`:`${XO} ${nk}`;'
           b'e?document.title=`${e} - ${t}`:document.title=t}')
 NEW_R3 = (
     b'R3=e=>{let t=_?`${nk}`:`${XO} ${nk}`;'
     b'if(!e){document.title=t;return}'
-    b'fetch("deskdata/fnstyle.json?v="+(new Date).getTime())'
+    b'fetch("deskdata/fnhub.json?v="+(new Date).getTime())'
     b'.then(r=>r.ok?r.json():null)'
     b'.then(c=>{document.title=(c&&c.appTitle)||(`${e} - ${t}`)})'
     b'.catch(()=>{document.title=`${e} - ${t}`})}'
@@ -79,7 +79,7 @@ NATIVE_HTML = (
 APPLIED_HTML = (
     '<!doctype html><html><head><title>XandyNs - 飞牛fnOS</title>'
     '<meta name="description" content="我的 NAS">'
-    '<link rel="icon" href="/deskdata/fnstyle/webFavicon.png">'
+    '<link rel="icon" href="/deskdata/fnhub/webFavicon.png">'
     '<script src="/assets/index-abc.js"></script>'
     '<script src="./fnstyle-runtime.js?v=abc"></script>'
     '<script src="./fnstyle-login.js?v=def"></script>'
@@ -130,8 +130,8 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
     raw_dir = d / 'raw'
     guard_dir = d / 'guard'
     baseline = d / 'data/system_baseline'
-    for p in (www, tow, www / 'deskdata/fnstyle', www / 'assets',
-              tow / 'deskdata/fnstyle', tow / 'assets'):
+    for p in (www, tow, www / 'deskdata/fnhub', www / 'assets',
+              tow / 'deskdata/fnhub', tow / 'assets'):
         p.mkdir(parents=True, exist_ok=True)
     guard_dir.mkdir(parents=True, exist_ok=True)
     baseline.mkdir(parents=True, exist_ok=True)
@@ -142,10 +142,10 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
         (raw_dir / 'assets/index-abc.js').write_bytes(NATIVE_BUNDLE)
         (raw_dir / 'fndesk.js').write_bytes(NATIVE_FNDESK)
         if raw_polluted:
-            (raw_dir / 'deskdata/fnstyle').mkdir(parents=True, exist_ok=True)
+            (raw_dir / 'deskdata/fnhub').mkdir(parents=True, exist_ok=True)
             (raw_dir / 'fnstyle-runtime.js').write_bytes(b'/* injected runtime */')
-            (raw_dir / 'deskdata/fnstyle.json').write_bytes(CFG)
-            (raw_dir / 'deskdata/fnstyle/bg.png').write_bytes(b'\x89PNG')
+            (raw_dir / 'deskdata/fnhub.json').write_bytes(CFG)
+            (raw_dir / 'deskdata/fnhub/bg.png').write_bytes(b'\x89PNG')
 
     if guard:
         shutil.copy2(str(SCRIPT), str(guard_dir / 'restore_system.py'))
@@ -166,9 +166,9 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
         (base / 'fndesk.js').write_bytes(APPLIED_FNDESK)
         (base / 'fnstyle-login.js').write_bytes(b'/* injected login */')
         (base / 'fnstyle-runtime.js').write_bytes(b'/* injected runtime */')
-        (base / 'deskdata/fnstyle.json').write_bytes(CFG)
-        (base / 'deskdata/fnstyle/loginBackground.png').write_bytes(b'\x89PNG\r\n')
-        (base / 'deskdata/fnstyle/desktopWallpaper.jpg').write_bytes(b'\xff\xd8')
+        (base / 'deskdata/fnhub.json').write_bytes(CFG)
+        (base / 'deskdata/fnhub/loginBackground.png').write_bytes(b'\x89PNG\r\n')
+        (base / 'deskdata/fnhub/desktopWallpaper.jpg').write_bytes(b'\xff\xd8')
 
     zp = d / 'www.zip'
     with zipfile.ZipFile(str(zp), 'w') as z:
@@ -179,9 +179,9 @@ def build(round_name, raw=True, guard=True, guard_dirty=False, data_deleted=Fals
         z.writestr('deskdata/', b'')
         z.writestr('fnstyle-login.js', b'/* injected */')
         z.writestr('fnstyle-runtime.js', b'/* injected */')
-        z.writestr('deskdata/fnstyle.json', CFG)
-        z.writestr('deskdata/fnstyle/', b'')
-        z.writestr('deskdata/fnstyle/loginBackground.png', b'\x89PNG')
+        z.writestr('deskdata/fnhub.json', CFG)
+        z.writestr('deskdata/fnhub/', b'')
+        z.writestr('deskdata/fnhub/loginBackground.png', b'\x89PNG')
         z.writestr('locales/zh-CN/os.json', b'{"changeThemeWallpaper":"x"}')
 
     (baseline / 'manifest.json').write_text(
@@ -216,22 +216,22 @@ def check_round(name, expect_native_html):
         z_fndesk = z.read('fndesk.js')
         z_login = z.read('fnstyle-login.js')
         z_runtime = z.read('fnstyle-runtime.js')
-        z_cfg = z.read('deskdata/fnstyle.json')
+        z_cfg = z.read('deskdata/fnhub.json')
 
     rec(name, 'zip 已剔除应用图片条目',
-        not any(n.startswith('deskdata/fnstyle/') and not n.endswith('/')
+        not any(n.startswith('deskdata/fnhub/') and not n.endswith('/')
                 for n in names),
-        str([n for n in names if 'fnstyle/' in n]))
+        str([n for n in names if 'fnhub/' in n]))
     rec(name, 'zip 保留目录条目与原生资源',
         'assets/' in names and 'deskdata/' in names and
         'locales/zh-CN/os.json' in names)
     rec(name, 'zip 注入脚本已中和为 stub',
         is_stub(z_login) and is_stub(z_runtime))
-    rec(name, 'zip fnstyle.json 已中和为空配置', is_neutral(z_cfg))
+    rec(name, 'zip fnhub.json 已中和为空配置', is_neutral(z_cfg))
     rec(name, 'zip index.html 恢复原生', z_html == NATIVE_HTML if expect_native_html
-        else b'fnstyle-' not in z_html)
+        else b'fnhub-' not in z_html)
     rec(name, 'zip assets 主包 R3 恢复原生逻辑',
-        OLD_R3 in z_bundle and b'deskdata/fnstyle.json?v=' not in z_bundle)
+        OLD_R3 in z_bundle and b'deskdata/fnhub.json?v=' not in z_bundle)
     rec(name, 'zip fndesk.js 恢复原生双标题', OLD_FD in z_fndesk and NEW_FD not in z_fndesk)
 
     for base_name in ('tow', 'www'):
@@ -240,18 +240,18 @@ def check_round(name, expect_native_html):
         bundle = (base / 'assets/index-abc.js').read_bytes()
         fd = (base / 'fndesk.js').read_bytes()
         rec(name, '%s/index.html 恢复原生' % base_name,
-            html == NATIVE_HTML if expect_native_html else b'fnstyle-' not in html)
-        rec(name, '%s 注入 script 标签已剥离' % base_name, b'fnstyle-' not in html)
+            html == NATIVE_HTML if expect_native_html else b'fnhub-' not in html)
+        rec(name, '%s 注入 script 标签已剥离' % base_name, b'fnhub-' not in html)
         rec(name, '%s/assets 主包 R3 恢复' % base_name,
-            OLD_R3 in bundle and b'deskdata/fnstyle.json?v=' not in bundle)
+            OLD_R3 in bundle and b'deskdata/fnhub.json?v=' not in bundle)
         rec(name, '%s/fndesk.js 恢复' % base_name, OLD_FD in fd and NEW_FD not in fd)
         rec(name, '%s 注入脚本已中和为 stub' % base_name,
             is_stub((base / 'fnstyle-login.js').read_bytes()) and
             is_stub((base / 'fnstyle-runtime.js').read_bytes()))
         rec(name, '%s 配置已中和' % base_name,
-            is_neutral((base / 'deskdata/fnstyle.json').read_bytes()))
+            is_neutral((base / 'deskdata/fnhub.json').read_bytes()))
         rec(name, '%s 应用图片目录已清除' % base_name,
-            not (base / 'deskdata/fnstyle').exists())
+            not (base / 'deskdata/fnhub').exists())
 
     rec(name, '日志同时写入 guard 与 data-share',
         (d / 'guard/uninstall_restore.log').is_file() and
@@ -270,16 +270,16 @@ def check_round(name, expect_native_html):
 def check_rebuilt_tree(name, base):
     """模拟 ngx_http_trim_recover：把 www.zip 解压到一个全新的 www/。"""
     rec(name, '重建后 index.html 无注入脚本',
-        b'fnstyle-' not in (base / 'index.html').read_bytes())
+        b'fnhub-' not in (base / 'index.html').read_bytes())
     rec(name, '重建后 assets 主包 R3 为原生',
         OLD_R3 in (base / 'assets/index-abc.js').read_bytes())
     rec(name, '重建后注入脚本是 stub',
         is_stub((base / 'fnstyle-runtime.js').read_bytes()) and
         is_stub((base / 'fnstyle-login.js').read_bytes()))
     rec(name, '重建后配置为空（读不出任何样式）',
-        is_neutral((base / 'deskdata/fnstyle.json').read_bytes()))
+        is_neutral((base / 'deskdata/fnhub.json').read_bytes()))
     # zip 里保留空的目录条目（fnOS 重建依赖显式目录项），所以只要求没有图片文件
-    imgdir = base / 'deskdata/fnstyle'
+    imgdir = base / 'deskdata/fnhub'
     rec(name, '重建后没有自定义图片',
         not (imgdir.is_dir() and any(p.is_file() for p in imgdir.iterdir())))
 
@@ -325,7 +325,7 @@ def main():
             (www / 'assets/index-abc.js').write_bytes(APPLIED_BUNDLE)
             (www / 'fnstyle-runtime.js').write_bytes(b'/* injected runtime */')
             (www / 'fnstyle-login.js').write_bytes(b'/* injected login */')
-            (www / 'deskdata/fnstyle.json').write_bytes(CFG)
+            (www / 'deskdata/fnhub.json').write_bytes(CFG)
         except Exception as e:
             print('  ! 模拟写回失败', e)
 
@@ -340,8 +340,8 @@ def main():
         (r.stdout + r.stderr)[-200:])
     rec('round7', '延时写回已被第二轮重新中和',
         is_stub((www / 'fnstyle-runtime.js').read_bytes()) and
-        is_neutral((www / 'deskdata/fnstyle.json').read_bytes()) and
-        b'fnstyle-' not in (www / 'index.html').read_bytes())
+        is_neutral((www / 'deskdata/fnhub.json').read_bytes()) and
+        b'fnhub-' not in (www / 'index.html').read_bytes())
     rv, _ = run_restore(d, verify_only=True)
     rec('round7', '延时写回后整体自检仍通过', rv.returncode == 0)
 
@@ -354,9 +354,9 @@ def main():
     rec('round8', 'raw/ 注入脚本已中和',
         is_stub((d8 / 'raw/fnstyle-runtime.js').read_bytes()))
     rec('round8', 'raw/ 配置已中和',
-        is_neutral((d8 / 'raw/deskdata/fnstyle.json').read_bytes()))
+        is_neutral((d8 / 'raw/deskdata/fnhub.json').read_bytes()))
     rec('round8', 'raw/ 自定义图片已清除且原生首页未被动',
-        not (d8 / 'raw/deskdata/fnstyle').exists() and
+        not (d8 / 'raw/deskdata/fnhub').exists() and
         (d8 / 'raw/index.html').read_bytes() == NATIVE_HTML)
     rv, _ = run_restore(d8, verify_only=True)
     rec('round8', 'raw 污染场景整体自检通过', rv.returncode == 0)

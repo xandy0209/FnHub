@@ -44,7 +44,7 @@ def ok(name, cond, extra=""):
 
 def main():
     tmp = tempfile.mkdtemp(prefix="fnst_flat_")
-    os.environ["FNSTYLE_DATA_DIR"] = tmp
+    os.environ["FNHUB_DATA_DIR"] = tmp
 
     # ---------- ① 地区档案概念整体消失 ----------
     for fn in ("PROFILES", "profile_list", "effective_profile",

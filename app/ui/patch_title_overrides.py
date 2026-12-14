@@ -34,7 +34,7 @@ fnOS 桌面的浏览器标签页标题，有 **三个** 写入方在互相覆盖
 ════════════════════════════════════════════════════════════════════════
 二、本脚本做什么（用户选择：统一成单一标题）
 ════════════════════════════════════════════════════════════════════════
-  · 把 ② 里的硬编码改成**动态读取 fnstyle.json 的 appTitle**
+  · 把 ② 里的硬编码改成**动态读取 fnhub.json 的 appTitle**
     （用 ?v=时间戳 破缓存，与 fndesk.js 一致）
     读取失败 / 字段为空 → 回退原版「主机名 - 品牌」逻辑，**永不白屏**
   · 把 ③ 里的双标题语义改成**单一标题**
@@ -183,7 +183,7 @@ OLD_RAW = re.compile(
 NEW_R3 = (
     "R3=e=>{let t=_?`${nk}`:`${XO} ${nk}`;"
     "if(!e){document.title=t;return}"
-    "fetch(\"deskdata/fnstyle.json?v=\"+(new Date).getTime())"
+    "fetch(\"deskdata/fnhub.json?v=\"+(new Date).getTime())"
     ".then(r=>r.ok?r.json():null)"
     ".then(c=>{document.title=(c&&c.appTitle)||(`${e} - ${t}`)})"
     ".catch(()=>{document.title=`${e} - ${t}`})}"
@@ -198,7 +198,7 @@ def patch_bundle_text(text):
     if OLD_RAW.search(text):
         m = OLD_RAW.search(text)
         return text[:m.start()] + NEW_R3 + text[m.end():], "patched"
-    if "deskdata/fnstyle.json?v=" in text and "R3=e=>" in text:
+    if "deskdata/fnhub.json?v=" in text and "R3=e=>" in text:
         return text, "already"
     return text, "nomatch"
 
@@ -293,7 +293,7 @@ def zip_update(restore_zip, rel_path, source_file, log):
     if not os.path.isfile(restore_zip):
         log("⚠ www.zip 不存在: %s" % restore_zip)
         return False
-    stage = tempfile.mkdtemp(prefix=".fnstyle_titlezip_")
+    stage = tempfile.mkdtemp(prefix=".fnhub_titlezip_")
     try:
         dst = os.path.join(stage, rel_path)
         d = os.path.dirname(dst)
@@ -334,7 +334,7 @@ def audit_bundle(www, log):
             continue
         # 原生 R3() 形态： R3=e=>{...document.title=...
         # FnDesk 魔改后是写死的字符串（如 "Stone‘s Wish"）
-        if "document.title=" in text and ("Stone" in text or "fnstyle.json" in text):
+        if "document.title=" in text and ("Stone" in text or "fnhub.json" in text):
             hits.append(name)
     return bundle, hits
 

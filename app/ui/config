@@ -1,20 +1,20 @@
 {
  ".url": {
-  "fnstyle.main": {
-   "title": "FnStyle",
+  "fnhub.main": {
+   "title": "FnHub",
    "desc": "飞牛个性化设置 & 主题库",
    "icon": "images/icon_{0}.png",
    "type": "iframe",
    "width": 1280,
    "height": 900,
-   "url": "/app/fnstyle/",
+   "url": "/app/fnhub/",
    "allUsers": false,
    "noDisplay": false,
    "control": {
     "showRoute": 1
    },
-   "gatewaySocket": "fnstyle.sock",
-   "gatewayPrefix": "/app/fnstyle"
+   "gatewaySocket": "fnhub.sock",
+   "gatewayPrefix": "/app/fnhub"
   }
  }
 }

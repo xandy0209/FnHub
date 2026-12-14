@@ -28,7 +28,7 @@
    （只查「源码里有没有某个函数名」会假绿 —— 老实现的函数定义一直在）。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_media_defaults.py
+    FNHUB_PORT=19931 python3 verify/probe_media_defaults.py
 """
 import json
 import os
@@ -57,11 +57,11 @@ UI = os.path.join(ROOT, "app", "ui")
 PASS, FAIL = [], []
 
 MEDIA_FIELDS = [
-    ("loginBackground", "/deskdata/fnstyle/loginBackground.png"),
-    ("loginLogo", "/deskdata/fnstyle/loginLogo.png"),
-    ("deviceLogo", "/deskdata/fnstyle/deviceLogo.png"),
-    ("webFavicon", "/deskdata/fnstyle/webFavicon.png"),
-    ("desktopWallpaper", "/deskdata/fnstyle/desktopWallpaper.jpg"),
+    ("loginBackground", "/deskdata/fnhub/loginBackground.png"),
+    ("loginLogo", "/deskdata/fnhub/loginLogo.png"),
+    ("deviceLogo", "/deskdata/fnhub/deviceLogo.png"),
+    ("webFavicon", "/deskdata/fnhub/webFavicon.png"),
+    ("desktopWallpaper", "/deskdata/fnhub/desktopWallpaper.jpg"),
 ]
 
 # ★ 补齐逻辑的**真实来源**：直接从 index.cgi 里抠出来，
@@ -138,7 +138,7 @@ def goto_personalize(page, port):
 def main():
     from playwright.sync_api import sync_playwright
 
-    port = int(os.environ.get("FNSTYLE_PORT", "19931"))
+    port = int(os.environ.get("FNHUB_PORT", "19931"))
 
     # ------------------------------------------------------------------
     print("\n[A] 前端源码：三处都用 DEFAULTS 兜底")
@@ -176,7 +176,7 @@ def main():
     check("能从 index.cgi 抠出补齐代码（探针与实现同源）",
           bool(snippet) and "seed" in snippet, snippet[:160])
 
-    seed_path = os.path.join(ROOT, "app", "seed", "fnstyle.json")
+    seed_path = os.path.join(ROOT, "app", "seed", "fnhub.json")
     tmp_cfg = os.path.join(ROOT, ".preview-data", "_fill_test.json")
     with open(tmp_cfg, "w", encoding="utf-8") as f:
         json.dump({}, f)
@@ -197,7 +197,7 @@ def main():
 
     with open(tmp_cfg, "w", encoding="utf-8") as f:
         json.dump({"appTitle": "我的标题",
-                   "loginLogo": "/deskdata/fnstyle/mine.png"}, f)
+                   "loginLogo": "/deskdata/fnhub/mine.png"}, f)
     fill_ok2 = subprocess.run(
         [sys.executable, "-c", snippet, tmp_cfg, seed_path],
         capture_output=True, text=True)
@@ -208,10 +208,10 @@ def main():
     check("后端补齐：不覆盖用户已有值（appTitle 保留）",
           filled2.get("appTitle") == "我的标题", filled2.get("appTitle"))
     check("后端补齐：不覆盖用户已有值（loginLogo 保留自定义路径）",
-          filled2.get("loginLogo") == "/deskdata/fnstyle/mine.png",
+          filled2.get("loginLogo") == "/deskdata/fnhub/mine.png",
           filled2.get("loginLogo"))
     check("后端补齐：缺失的 key 被补上",
-          filled2.get("deviceLogo") == "/deskdata/fnstyle/deviceLogo.png",
+          filled2.get("deviceLogo") == "/deskdata/fnhub/deviceLogo.png",
           filled2.get("deviceLogo"))
     try:
         _safe_unlink(tmp_cfg)
@@ -263,14 +263,14 @@ def main():
         # --- C-4：自定义值 ⇒ 显示自定义值 ---
         custom_cfg = {"appTitle": "MyNas"}
         for key, _ in MEDIA_FIELDS:
-            custom_cfg[key] = "/deskdata/fnstyle/custom_%s.png" % key
+            custom_cfg[key] = "/deskdata/fnhub/custom_%s.png" % key
         set_config(page, custom_cfg)
         goto_personalize(page, port)
         vals = read_media_inputs(page)
         for key, _ in MEDIA_FIELDS:
             got = vals.get(key, {})
             check("自定义值时「%s」显示自定义路径" % key,
-                  got.get("value") == "/deskdata/fnstyle/custom_%s.png" % key, got)
+                  got.get("value") == "/deskdata/fnhub/custom_%s.png" % key, got)
 
         # --- C-5：缺 key 时缩略图不是「无」 ---
         set_config(page, {"appTitle": "MyNas"})

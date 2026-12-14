@@ -94,7 +94,7 @@ def build_shell_html(port, ext_url, lan_hosts):
     return dd.SHELL_HTML.format(
         title="probe",
         target=ext_url,
-        appname="fnstyle-dk-probe",
+        appname="fnhub-dk-probe",
         target_js=json.dumps(ext_url),
         title_js=json.dumps("probe"),
         port_js=json.dumps(int(port)),

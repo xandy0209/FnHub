@@ -6,7 +6,7 @@
 --------
 v1.1.62：老板提出两点 ——
   ① 「我没有输入电量，你怎么知道是按那个阶段进行计费呢？」
-     → 判档靠 FnStyle 自测的本机月总电量，界面写明这一依据
+     → 判档靠 FnHub 自测的本机月总电量，界面写明这一依据
   ② 「本月预计电费」不按阶梯、不分地区，统一用成都最低档 0.5224 元/kWh，
      并提供手动调整能力（当时是两个概念：计费阶梯 + 预计单价 proj_rate）
 
@@ -70,7 +70,7 @@ check('不再有独立的 rate_override', 'rate_override' not in d, sorted(d.key
 
 # ---------------------------------------------------------------------------
 print('\n=== B. 单价可保存 / 可校验 ===')
-os.environ['FNSTYLE_DATA_DIR'] = tempfile.mkdtemp()
+os.environ['FNHUB_DATA_DIR'] = tempfile.mkdtemp()
 ok, msg = pt.save_config({'rate': 0.61})
 check('保存 rate=0.61 成功', ok is True, msg)
 c2 = pt.load_config()
@@ -84,7 +84,7 @@ ok, msg = pt.save_config({'rate': -0.1})
 check('负 rate 被拒绝', ok is False, msg)
 
 print('\n--- 缺省时继承旧值（不被清零）---')
-os.environ['FNSTYLE_DATA_DIR'] = tempfile.mkdtemp()
+os.environ['FNHUB_DATA_DIR'] = tempfile.mkdtemp()
 pt.save_config({'rate': 0.7})
 pt.save_config({'updated': 1})  # 模拟前端没提交 rate
 c3 = pt.load_config()
@@ -93,7 +93,7 @@ check('前端未提交时 rate 继承旧值 0.7',
 
 # ---------------------------------------------------------------------------
 print('\n=== C. 旧配置迁移 ===')
-os.environ['FNSTYLE_DATA_DIR'] = tempfile.mkdtemp()
+os.environ['FNHUB_DATA_DIR'] = tempfile.mkdtemp()
 with open(pt._cfg_path(), 'w', encoding='utf-8') as f:
     json.dump({'proj_rate': 0.55, 'region': 'sichuan', 'enabled': True},
               f, ensure_ascii=False)
@@ -103,7 +103,7 @@ check('旧配置只有 proj_rate → 迁移为 rate',
 check('旧配置里的 region 被丢弃', 'region' not in c4, sorted(c4.keys()))
 check('旧配置里的 enabled 被丢弃', 'enabled' not in c4, sorted(c4.keys()))
 
-os.environ['FNSTYLE_DATA_DIR'] = tempfile.mkdtemp()
+os.environ['FNHUB_DATA_DIR'] = tempfile.mkdtemp()
 with open(pt._cfg_path(), 'w', encoding='utf-8') as f:
     json.dump({'rate': 0.66, 'proj_rate': 0.55}, f, ensure_ascii=False)
 c5 = pt.load_config()
@@ -112,7 +112,7 @@ check('新旧同时存在时以 rate 为准',
 
 # ---------------------------------------------------------------------------
 print('\n=== D. describe() 透出 rate 与 note ===')
-os.environ['FNSTYLE_DATA_DIR'] = tempfile.mkdtemp()
+os.environ['FNHUB_DATA_DIR'] = tempfile.mkdtemp()
 pt.save_config({'rate': 0.5224})
 desc = pt.describe()
 check('describe.config.rate = 0.5224',

@@ -11,8 +11,8 @@
 
 用法
 ----
-    python3 verify/nas_ls.py /vol1/@appshare/fnstyle/deskdata/docker_desktop
-    python3 verify/nas_ls.py --json /vol1/@appshare/fnstyle/deskdata
+    python3 verify/nas_ls.py /vol1/@appshare/fnhub/deskdata/docker_desktop
+    python3 verify/nas_ls.py --json /vol1/@appshare/fnhub/deskdata
 """
 from __future__ import print_function
 

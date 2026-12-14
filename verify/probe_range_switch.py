@@ -97,7 +97,7 @@ def main():
 
     for kind, label in (("mem", "内存"), ("power", "能耗"), ("cpu", "处理器")):
         print("\n--- %s抽屉 ---" % label)
-        c.js("window.FnStyleCompute.open('%s', window.FnStyleMonitor.lastData());'ok'" % kind)
+        c.js("window.FnHubCompute.open('%s', window.FnHubMonitor.lastData());'ok'" % kind)
         c.pump(5)
         for v, span in RANGES:
             click_range(c, v)
@@ -137,7 +137,7 @@ def main():
 
     # ---------- 时间轴是否随时间滚动（内存抽屉，1h） ----------
     print("\n--- 时间轴滚动（内存抽屉 1h） ---")
-    c.js("window.FnStyleCompute.open('mem', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('mem', window.FnHubMonitor.lastData());'ok'")
     c.pump(5)
     click_range(c, "1h")
     time.sleep(1.5)
@@ -146,7 +146,7 @@ def main():
     #    → 直接 hook LineChart.prototype.render，读实例的 t0/t1（真正的坐标系）。
     c.js("""(function(){
       window.__t = [];
-      var P = window.FnStyleChart.LineChart.prototype;
+      var P = window.FnHubChart.LineChart.prototype;
       if (!P.__hooked) {
         P.__hooked = true;
         var orig = P.render;

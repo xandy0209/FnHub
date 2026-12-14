@@ -74,7 +74,7 @@ section("① 版本闸门：壳不存在 ⇒ 放行（首次发布）")
 cur = dd.compute_app_version()
 ck(bool(cur), "能算出当前主应用版本（%s）" % cur)
 
-need, why, inst, cv = dd.shell_needs_refresh("fnstyle-dk-nonexistent-test",
+need, why, inst, cv = dd.shell_needs_refresh("fnhub-dk-nonexistent-test",
                                              current_version=cur)
 ck(need is False, "未安装的壳（首次发布）判为放行")
 ck("首次发布" in why or "尚未" in why or "没有" in why,
@@ -89,13 +89,13 @@ _orig_ver = dd.installed_shell_app_version
 
 dd.installed_shell_mode = lambda appname, bases=None: dd.MODE_DIRECT
 dd.installed_shell_app_version = lambda appname, bases=None: cur
-need2, why2, inst2, cv2 = dd.shell_needs_refresh("fnstyle-dk-x",
+need2, why2, inst2, cv2 = dd.shell_needs_refresh("fnhub-dk-x",
                                                   current_version=cur)
 ck(need2 is False, "版本一致 ⇒ 放行")
 ck(inst2 == cur and cv2 == cur, "版本号比对正确（%s / %s）" % (inst2, cv2))
 
 dd.installed_shell_app_version = lambda appname, bases=None: "1.0.1"
-need3, why3, inst3, _ = dd.shell_needs_refresh("fnstyle-dk-x",
+need3, why3, inst3, _ = dd.shell_needs_refresh("fnhub-dk-x",
                                                 current_version=cur)
 ck(need3 is True, "版本落后 ⇒ 拦住")
 ck("落后" in why3 or "旧" in why3, "拦下原因说明是版本落后：%s" % why3[:80])
@@ -105,7 +105,7 @@ section("③ legacy_gateway 壳 ⇒ 恒判需刷新（必须重发成直连形�
 
 dd.installed_shell_mode = lambda appname, bases=None: "legacy_gateway"
 dd.installed_shell_app_version = lambda appname, bases=None: cur
-need4, why4, _, _ = dd.shell_needs_refresh("fnstyle-dk-x",
+need4, why4, _, _ = dd.shell_needs_refresh("fnhub-dk-x",
                                             current_version=cur)
 ck(need4 is True, "legacy_gateway ⇒ 恒判需刷新")
 ck("网关" in why4, "提示说明了「网关形态需迁移」：%s" % why4[:100])

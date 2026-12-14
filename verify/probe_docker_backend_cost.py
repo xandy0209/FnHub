@@ -169,7 +169,7 @@ def measure(n, ps_d, ins_d, batch=True, port=PORT):
     old_path = os.environ.get("PATH", "")
     os.environ["PATH"] = bin_dir + os.pathsep + old_path
     try:
-        import fnstyle_server as fs
+        import fnhub_server as fs
         t0 = time.time()
         items, err, hidden = fs._dd.list_containers(include_stopped=True)
         dt = time.time() - t0
@@ -188,10 +188,10 @@ def main():
     print("=== 后端 /api/docker/apps 耗时构成（v1.2.30 批量 inspect） ===")
     print("（前端超时 = 25 秒；后端 _run 各自 timeout 25s/20s，psql 30s）\n")
 
-    os.environ["FNSTYLE_PORT"] = str(PORT)
-    os.environ["FNSTYLE_UI_DIR"] = UI
-    os.environ["FNSTYLE_BIND"] = "127.0.0.1"
-    import fnstyle_server as fs
+    os.environ["FNHUB_PORT"] = str(PORT)
+    os.environ["FNHUB_UI_DIR"] = UI
+    os.environ["FNHUB_BIND"] = "127.0.0.1"
+    import fnhub_server as fs
     # 用假的 published_map，避免 psql 依赖
     fs._dd_published_map = lambda: {}
 

@@ -3,7 +3,7 @@
 # post_upgrade.sh —— 升级完成后自动收尾（v1.2.0 产品化新增）
 #
 # 背景（老板 2026-12-02 原话）：
-#   「当软件自动进行更新后续对 FnStyle 个性化设置自动进行下发一次，
+#   「当软件自动进行更新后续对 FnHub 个性化设置自动进行下发一次，
 #     因为更新是先卸载，卸载了样式就还原了，再装上后还需要人为去点，
 #     这样太麻烦了。」
 #
@@ -35,7 +35,7 @@
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
-APP_NAME="fnstyle"
+APP_NAME="fnhub"
 CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_ROOT="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
 UI_DIR="${APP_ROOT}/ui"
@@ -72,7 +72,7 @@ log "APP_ROOT=${APP_ROOT}  DATA_DIR=${DATA_DIR}"
 #    「升级完样式没了」还得自己去点）。
 AUTO_APPLY="1"
 for f in "${DATA_DIR}/auto_apply_after_upgrade" \
-         "/usr/trim/share/.restore/fnstyle-guard/auto_apply_after_upgrade"; do
+         "/usr/trim/share/.restore/fnhub-guard/auto_apply_after_upgrade"; do
     [ -f "$f" ] || continue
     v=$(head -n 1 "$f" 2>/dev/null | tr -d ' \t\r\n')
     case "$v" in
@@ -137,7 +137,7 @@ fi
 #    内联脚本里的引号嵌套极易被拆坏（规则 78.5 同款坑）。
 #    这里用 heredoc 落盘到 guard 目录（**卸载也不会删**的位置），
 #    避免 /tmp 被清理导致任务丢失。
-GUARD_DIR="/usr/trim/share/.restore/fnstyle-guard"
+GUARD_DIR="/usr/trim/share/.restore/fnhub-guard"
 if ! mkdir -p "$GUARD_DIR" 2>/dev/null; then
     GUARD_DIR="${DATA_DIR}"
 fi
@@ -147,14 +147,14 @@ cat > "$BODY" << 'BODY_EOF'
 #!/bin/bash
 # 由 post_upgrade.sh 派发的后台执行体（独立进程，可安全写 www/）
 set -uo pipefail
-LOG="${FNSTYLE_DATA_DIR:-/tmp}/post_upgrade.log"
+LOG="${FNHUB_DATA_DIR:-/tmp}/post_upgrade.log"
 log() {
     printf '%s [post-upgrade-bg] %s\n' "$(date '+%F %T')" "$1" \
         >> "$LOG" 2>/dev/null || true
 }
 
 # 先等一会儿，让 install_callback 的服务启动彻底完成
-sleep "${FNSTYLE_PU_DELAY:-6}"
+sleep "${FNHUB_PU_DELAY:-6}"
 
 # ---- ① 重发落后的桌面入口壳 ----
 # ⚠️ 为什么必须重发：主应用升级后，**已安装的壳**仍是旧版
@@ -163,14 +163,14 @@ sleep "${FNSTYLE_PU_DELAY:-6}"
 #      ⇒ 自动重发成直连形态）。
 #    壳是**无状态**的 ⇒ 重装不丢数据。
 log "开始重发落后的桌面入口壳"
-if [ ! -f "${FNSTYLE_APP_ROOT}/ui/docker_desktop.py" ]; then
+if [ ! -f "${FNHUB_APP_ROOT}/ui/docker_desktop.py" ]; then
     log "重发壳：找不到 docker_desktop.py，跳过"
 elif ! command -v python3 >/dev/null 2>&1; then
     log "重发壳：缺 python3，跳过"
 else
     # 🔴 必须在**主应用的 ui 目录**下跑：docker_desktop 依赖
     #    desktop_entry 模块（同目录）。
-    ( cd "${FNSTYLE_APP_ROOT}/ui" && python3 -c "
+    ( cd "${FNHUB_APP_ROOT}/ui" && python3 -c "
 import sys
 sys.path.insert(0, '.')
 try:
@@ -189,7 +189,7 @@ except Exception as e:
 fi
 
 # ---- ② 重新下发个性化设置 ----
-# 机制：调 index.cgi 的 /api/apply，用 **FNSTYLE_INTERNAL=1** 内部模式
+# 机制：调 index.cgi 的 /api/apply，用 **FNHUB_INTERNAL=1** 内部模式
 #   —— 该模式**同步**执行 apply_to_system 且**不输出 HTTP 响应**，
 #   正是「没有浏览器在场」时该用的路径。
 #
@@ -198,17 +198,17 @@ fi
 #       URI="${REQUEST_URI:-/}"   →   REL="$URI"   →   case "$REL" in ... /api/apply)
 #   ⚠️ 旧版后台体只传了 REQUEST_METHOD/QUERY_STRING/CONTENT_LENGTH 等
 #      **唯独没传 REQUEST_URI** ⇒ URI 落到默认的 "/" ⇒ REL="/" ⇒
-#      路由进**首页分支**，输出 "fnstyle: UI not found" ⇒
+#      路由进**首页分支**，输出 "fnhub: UI not found" ⇒
 #      **apply_to_system 从来没被执行过** ⇒ 升级后样式一直是原生的
 #      （老板 2026-12-13 实机反馈：「配置好了，软件一更新又自动恢复了」）。
 #   ⇒ 现在显式传 REQUEST_URI（并附 PATH_INFO 兼容不同 CGI 解析口径）。
-if [ "${FNSTYLE_AUTO_APPLY:-1}" != "1" ]; then
+if [ "${FNHUB_AUTO_APPLY:-1}" != "1" ]; then
     log "升级后自动下发已关闭，跳过样式下发"
     log "========== 升级后自动收尾结束 =========="
     exit 0
 fi
 
-CGI="${FNSTYLE_UI_DIR}/index.cgi"
+CGI="${FNHUB_UI_DIR}/index.cgi"
 if [ ! -f "$CGI" ]; then
     log "下发样式：找不到 index.cgi，跳过"
     log "========== 升级后自动收尾结束 =========="
@@ -219,7 +219,7 @@ fi
 #
 #   时序（实测推导）：
 #     T+0    卸载回调排程延迟还原（restore_deferred.sh，delay 默认 12s）
-#     T+6    本后台体开始（sleep FNSTYLE_PU_DELAY）
+#     T+6    本后台体开始（sleep FNHUB_PU_DELAY）
 #     T+6~36 等服务就绪（最多 30s）→ 下发样式
 #   ⚠️ 若下发发生在 T+12s **之后**，卸载排程的还原就会在**之后**执行，
 #      把刚下发的样式**又擦回原生** ⇒ 表现还是「升级后样式没了」。
@@ -231,8 +231,8 @@ fi
 #     ② 还原进程存活：pgrep 找 restore_deferred / restore_now。
 #     两个都满足「不存在」⇒ 认为还原已结束。
 #   ⚠️ 首次安装压根没排程还原 ⇒ 两个判据都不存在 ⇒ 立即通过 ✓
-WAIT_RESTORE="${FNSTYLE_WAIT_RESTORE:-40}"
-GUARD_DIR2="/usr/trim/share/.restore/fnstyle-guard"
+WAIT_RESTORE="${FNHUB_WAIT_RESTORE:-40}"
+GUARD_DIR2="/usr/trim/share/.restore/fnhub-guard"
 PENDING="${GUARD_DIR2}/restore_pending"
 log "下发样式：等待卸载的延迟还原完成（最多 ${WAIT_RESTORE}s）"
 rw=0
@@ -261,22 +261,22 @@ if [ "$rw" -ge "$WAIT_RESTORE" ]; then
 fi
 
 # 确保服务在跑
-if [ -x "${FNSTYLE_APP_ROOT}/cmd/main" ]; then
-    bash "${FNSTYLE_APP_ROOT}/cmd/main" start >> "$LOG" 2>&1 || \
+if [ -x "${FNHUB_APP_ROOT}/cmd/main" ]; then
+    bash "${FNHUB_APP_ROOT}/cmd/main" start >> "$LOG" 2>&1 || \
         log "提示：cmd/main start 返回异常，继续尝试下发"
 fi
 
 # 等待服务就绪（最多 30 秒）
 waited=0
 while [ "$waited" -lt 30 ]; do
-    [ -S "${FNSTYLE_APP_ROOT}/fnstyle.sock" ] && break
+    [ -S "${FNHUB_APP_ROOT}/fnhub.sock" ] && break
     sleep 1
     waited=$((waited + 1))
 done
-if [ ! -S "${FNSTYLE_APP_ROOT}/fnstyle.sock" ]; then
+if [ ! -S "${FNHUB_APP_ROOT}/fnhub.sock" ]; then
     # 🔴🔴 v1.2.41：**不再因此跳过下发**（旧版在这里直接 exit 0）
     #   样式下发走的是「直接执行 index.cgi 的内部模式」⇒ **压根不需要 socket**。
-    #   socket 只服务于网关短地址 /app/fnstyle（另一条路）。
+    #   socket 只服务于网关短地址 /app/fnhub（另一条路）。
     #   ⚠️ 旧逻辑把「socket 没起来」当成「不能下发」⇒ 在 socket 迟迟不建的
     #      机器上，升级后样式**永远**下发不了 —— 而这正是最该下发的场景。
     #   ⇒ 降级为告警，继续下发。
@@ -292,18 +292,18 @@ fi
 #   （index.cgi 靠它定位分支；缺了会落进首页分支 ⇒ apply_to_system 从不执行）
 #   ⚠️ PATH_INFO 一并给上：不同 CGI 解析口径下兼容。
 #
-# ⚠️ 另加 FNSTYLE_APPLY_INTERNAL=1：让 index.cgi 能识别「这是自动下发」
+# ⚠️ 另加 FNHUB_APPLY_INTERNAL=1：让 index.cgi 能识别「这是自动下发」
 #    ⇒ 输出更明确的下发结果（生效/跳过/失败计数），便于事后核对。
 run_apply() {
-    FNSTYLE_INTERNAL=1 \
-    FNSTYLE_APPLY_INTERNAL=1 \
+    FNHUB_INTERNAL=1 \
+    FNHUB_APPLY_INTERNAL=1 \
     REQUEST_URI="/api/apply" \
     PATH_INFO="/api/apply" \
     REQUEST_METHOD=POST \
     QUERY_STRING="" \
     CONTENT_LENGTH=0 \
-    FNSTYLE_DATA_DIR="${FNSTYLE_DATA_DIR:-}" \
-    FNSTYLE_UI_DIR="${FNSTYLE_UI_DIR:-}" \
+    FNHUB_DATA_DIR="${FNHUB_DATA_DIR:-}" \
+    FNHUB_UI_DIR="${FNHUB_UI_DIR:-}" \
     SCRIPT_NAME="/index.cgi" \
         bash "$CGI" 2>&1
 }
@@ -357,22 +357,22 @@ chmod 755 "$BODY" 2>/dev/null || true
 # =========================================================================
 if command -v setsid >/dev/null 2>&1; then
     setsid nohup env \
-        FNSTYLE_DATA_DIR="$DATA_DIR" \
-        FNSTYLE_UI_DIR="$UI_DIR" \
-        FNSTYLE_APP_ROOT="$APP_ROOT" \
-        FNSTYLE_AUTO_APPLY="$AUTO_APPLY" \
-        FNSTYLE_PU_DELAY="${FNSTYLE_PU_DELAY:-6}" \
+        FNHUB_DATA_DIR="$DATA_DIR" \
+        FNHUB_UI_DIR="$UI_DIR" \
+        FNHUB_APP_ROOT="$APP_ROOT" \
+        FNHUB_AUTO_APPLY="$AUTO_APPLY" \
+        FNHUB_PU_DELAY="${FNHUB_PU_DELAY:-6}" \
         bash "$BODY" >> "$LOG" 2>&1 < /dev/null &
 else
     nohup env \
-        FNSTYLE_DATA_DIR="$DATA_DIR" \
-        FNSTYLE_UI_DIR="$UI_DIR" \
-        FNSTYLE_APP_ROOT="$APP_ROOT" \
-        FNSTYLE_AUTO_APPLY="$AUTO_APPLY" \
-        FNSTYLE_PU_DELAY="${FNSTYLE_PU_DELAY:-6}" \
+        FNHUB_DATA_DIR="$DATA_DIR" \
+        FNHUB_UI_DIR="$UI_DIR" \
+        FNHUB_APP_ROOT="$APP_ROOT" \
+        FNHUB_AUTO_APPLY="$AUTO_APPLY" \
+        FNHUB_PU_DELAY="${FNHUB_PU_DELAY:-6}" \
         bash "$BODY" >> "$LOG" 2>&1 < /dev/null &
 fi
 
-log "已派发后台收尾任务（延迟 ${FNSTYLE_PU_DELAY:-6}s，自动下发=${AUTO_APPLY}）"
+log "已派发后台收尾任务（延迟 ${FNHUB_PU_DELAY:-6}s，自动下发=${AUTO_APPLY}）"
 log "========== 升级后自动收尾已派发 =========="
 exit 0

@@ -192,7 +192,7 @@ try:
     de = make_de("absent")
     dd = load_dd_with_stub(de)
     with _StubFinder(de):
-        r = dd._wait_and_fix_open_type("fnstyle-dk-test", timeout=6, interval=2)
+        r = dd._wait_and_fix_open_type("fnhub-dk-test", timeout=6, interval=2)
     ok("行不存在时返回 fixed=False（不误判成功）",
        r.get("fixed") is False, str(r)[:140])
     ok("行不存在时给出可读原因",
@@ -205,7 +205,7 @@ try:
     de = make_de("url")
     dd = load_dd_with_stub(de)
     with _StubFinder(de):
-        r = dd._wait_and_fix_open_type("fnstyle-dk-test", timeout=6, interval=2)
+        r = dd._wait_and_fix_open_type("fnhub-dk-test", timeout=6, interval=2)
     ok("已是 url 时返回 fixed=True（幂等）", r.get("fixed") is True, str(r)[:120])
     ok("已是 url 时**不重复写**（幂等，不做无谓 UPDATE）",
        de._calls["repair"] == 0, "repair=%d" % de._calls["repair"])
@@ -214,7 +214,7 @@ try:
     de = make_de("iframe")
     dd = load_dd_with_stub(de)
     with _StubFinder(de):
-        r = dd._wait_and_fix_open_type("fnstyle-dk-test", timeout=6, interval=2)
+        r = dd._wait_and_fix_open_type("fnhub-dk-test", timeout=6, interval=2)
     ok("★ 被覆盖成 iframe 时刷回 url（fixed=True）",
        r.get("fixed") is True, str(r)[:140])
     ok("★ 确实调用了 repair_entry_open_type",
@@ -222,9 +222,9 @@ try:
     if de._calls["repair_args"]:
         a = de._calls["repair_args"][0]
         ok("★ 刷回时精确指定 app_name",
-           a[0] == "fnstyle-dk-test", str(a))
+           a[0] == "fnhub-dk-test", str(a))
         ok("★ 刷回时精确指定 service_name",
-           a[1] == "fnstyle-dk-test.main", str(a))
+           a[1] == "fnhub-dk-test.main", str(a))
         ok("★ 刷回目标值是 url",
            a[2] == "url", str(a))
     ok("★ 提示语里说明了「被 appcenter 覆盖」或「已刷成 url」",
@@ -237,9 +237,9 @@ try:
        "repair_svc=%d" % de._calls.get("repair_svc", 0))
     if de._calls.get("repair_svc_args"):
         b = de._calls["repair_svc_args"][0]
-        ok("★ 刷 app_service 时精确指定 app_name", b[0] == "fnstyle-dk-test", str(b))
+        ok("★ 刷 app_service 时精确指定 app_name", b[0] == "fnhub-dk-test", str(b))
         ok("★ 刷 app_service 时精确指定 service_name",
-           b[1] == "fnstyle-dk-test.main", str(b))
+           b[1] == "fnhub-dk-test.main", str(b))
         ok("★ 刷 app_service 目标值是 url", b[2] == "url", str(b))
 except Exception as e:
     ok("动态打桩执行 _wait_and_fix_open_type", False, repr(e))

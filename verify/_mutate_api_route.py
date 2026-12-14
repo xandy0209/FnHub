@@ -32,7 +32,7 @@ import sys
 import tempfile
 
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
-SERVER = os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+SERVER = os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 PROBE = os.path.join(ROOT, "verify", "probe_api_route_normalize.py")
 
 
@@ -122,7 +122,7 @@ def main():
         base = f.read()
     base_md5 = md5(SERVER)
 
-    backup = tempfile.mktemp(prefix="fnstyle_server_backup_")
+    backup = tempfile.mktemp(prefix="fnhub_server_backup_")
     shutil.copy2(SERVER, backup)
 
     print("=" * 74)

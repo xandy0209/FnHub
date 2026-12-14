@@ -73,8 +73,8 @@ def main():
     c.js("(function(){var b=document.querySelector('[data-tab=monitor]');"
          "if(b)b.click();return 'ok';})()")
     c.pump(2)
-    c.js("(function(){window.FnStyleCompute.open('power', "
-         "window.FnStyleMonitor.lastData());return 'ok';})()")
+    c.js("(function(){window.FnHubCompute.open('power', "
+         "window.FnHubMonitor.lastData());return 'ok';})()")
     c.pump(4)
 
     r = c.js("""(function(){

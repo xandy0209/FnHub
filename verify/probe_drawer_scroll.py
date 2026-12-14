@@ -60,7 +60,7 @@ def main():
            "var b=document.querySelector('[data-tab=monitor]');if(b)b.click();'ok'"})
     c.pump(4)
     c.send("Runtime.evaluate", {"expression":
-           "window.FnStyleCompute.open('power', window.FnStyleMonitor.lastData());'ok'"})
+           "window.FnHubCompute.open('power', window.FnHubMonitor.lastData());'ok'"})
     c.pump(5)
 
     # 找抽屉滚动容器

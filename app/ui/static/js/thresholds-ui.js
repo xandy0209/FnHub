@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 系统监控阈值门限「配置管理」抽屉（v1.1.79）
+   FnHub —— 系统监控阈值门限「配置管理」抽屉（v1.1.79）
    --------------------------------------------------------------------------
    老板需求：
      「对软件中系统监控部分相关的阈值门限的配置提取出来进行单独的配置，
@@ -24,12 +24,12 @@
    ⚠️ 保存后必须让各视图重绘：
       阈值影响「等级文案 / 颜色 / 图表阈值虚线 / 告警条」。
       保存成功后除了通知 thresholds.js 的订阅者，
-      还要主动让监控模块整页重绘一次（window.FnStyleMonitor.refresh()）。
+      还要主动让监控模块整页重绘一次（window.FnHubMonitor.refresh()）。
    ========================================================================== */
 (function () {
   'use strict';
 
-  var TH = window.FnStyleThresholds;
+  var TH = window.FnHubThresholds;
   var BASE = 'api/';
 
   var overlay = null;
@@ -89,7 +89,7 @@
      老板需求：「电费的设置调整到设置抽屉中」。
      ⇒ 电价面板从「能耗计算抽屉」搬到这里。
 
-     ⚠️ 只放**占位容器**，实际内容由 FnStyleTariff.mount() 异步填充
+     ⚠️ 只放**占位容器**，实际内容由 FnHubTariff.mount() 异步填充
         （电价在后端 /api/power/tariff，前端不能自己算单价）。
      ⚠️ 单独一个保存按钮（不跟阈值共用「保存阈值」）：
         两个是不同后端、不同生命周期 —— 阈值是「立刻影响全局判定」，
@@ -381,7 +381,7 @@
     if (!bodyEl) return;
     var host = bodyEl.querySelector('[data-tariff-box]');
     if (!host) return;
-    var T = window.FnStyleTariff;
+    var T = window.FnHubTariff;
     if (!T || !T.mount) {
       host.innerHTML = '<div class="mon-info">电价配置模块不可用</div>';
       return;
@@ -390,8 +390,8 @@
       onSaved: function () {
         /* 电价变了 → 让所有依赖电费数字的地方立刻重算 */
         if (T.invalidateStats) T.invalidateStats();
-        if (window.FnStyleMonitor && window.FnStyleMonitor.refresh) {
-          window.FnStyleMonitor.refresh();
+        if (window.FnHubMonitor && window.FnHubMonitor.refresh) {
+          window.FnHubMonitor.refresh();
         }
       }
     });
@@ -689,8 +689,8 @@
           if (TH.applySaved) TH.applySaved(res.data);
           if (msg) msg.textContent = '已保存';
           /* 让监控视图立刻按新门限重绘（等级文案 / 颜色 / 阈值虚线） */
-          if (window.FnStyleMonitor && window.FnStyleMonitor.refresh) {
-            window.FnStyleMonitor.refresh();
+          if (window.FnHubMonitor && window.FnHubMonitor.refresh) {
+            window.FnHubMonitor.refresh();
           }
           setTimeout(function () {
             var m2 = bodyEl.querySelector('[data-thr-msg]');
@@ -733,8 +733,8 @@
           renderThresholdsOnly(res.data);
           var m2 = bodyEl.querySelector('[data-thr-msg]');
           if (m2) m2.textContent = '已恢复默认';
-          if (window.FnStyleMonitor && window.FnStyleMonitor.refresh) {
-            window.FnStyleMonitor.refresh();
+          if (window.FnHubMonitor && window.FnHubMonitor.refresh) {
+            window.FnHubMonitor.refresh();
           }
         });
       });
@@ -793,7 +793,7 @@
     init();
   }
 
-  window.FnStyleThresholdsUI = {
+  window.FnHubThresholdsUI = {
     open: openDrawer,
     close: closeDrawer
   };

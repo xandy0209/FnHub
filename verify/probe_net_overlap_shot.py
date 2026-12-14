@@ -11,7 +11,7 @@
 
 用法：
     python3 verify/probe_net_overlap_shot.py --url http://192.168.5.8:9910/ \
-        --host 192.168.5.8 --out /tmp/fnstyle_net_card_v1188.png
+        --host 192.168.5.8 --out /tmp/fnhub_net_card_v1188.png
 """
 import argparse
 import base64
@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import probe_base  # noqa: E402
 
-OUT = "/tmp/fnstyle_net_card_v1188.png"
+OUT = "/tmp/fnhub_net_card_v1188.png"
 
 
 def main():

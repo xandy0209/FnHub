@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""创建/校验 GitHub Release（fnstyle）。
+"""创建/校验 GitHub Release（fnhub）。
 
 ★ 为什么不用 python urllib 直连 api.github.com：
   本机代理（127.0.0.1:50033）只放行 api.github.com / uploads.github.com，
@@ -46,7 +46,7 @@ def main():
     ver = sys.argv[1] if len(sys.argv) > 1 else "1.2.39"
     check_only = "--check-only" in sys.argv
     tag = "v%s" % ver
-    fpk = os.path.join(ROOT, "fnstyle_%s_all.fpk" % ver)
+    fpk = os.path.join(ROOT, "fnhub_%s_all.fpk" % ver)
 
     # ---- 1. 查是否已存在 ----
     p = gh("release", "view", tag, "--repo", REPO, "--json",
@@ -82,7 +82,7 @@ def main():
 
     with open(os.path.join(ROOT, "version.json"), encoding="utf-8") as f:
         vj = json.load(f)
-    notes_file = "/tmp/fnstyle_release_notes_%s.md" % ver
+    notes_file = "/tmp/fnhub_release_notes_%s.md" % ver
     with open(notes_file, "w", encoding="utf-8") as f:
         f.write(vj["changelog"])
     try:

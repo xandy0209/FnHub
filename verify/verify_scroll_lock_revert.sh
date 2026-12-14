@@ -16,7 +16,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CSS="$ROOT/app/ui/static/css/app.css"
 PROBE="$ROOT/verify/probe_scroll_lock.py"
-BACKUP="$(mktemp -t fnstyle_scroll_lock_revert).css"
+BACKUP="$(mktemp -t fnhub_scroll_lock_revert).css"
 
 echo "=========================================="
 echo "反向验证：抽屉滚动锁（v1.1.108）"

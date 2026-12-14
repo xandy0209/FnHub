@@ -3,17 +3,17 @@
 """v1.1.89 实机探针 —— 「真实重启服务时页面不卡死、并能自动恢复」
 
 这是 probe_fetch_timeout.py 的**真实场景版**：
-前者用拦截模拟「请求挂起」，本脚本**真的把 NAS 上的 fnstyle 服务停掉再启动**，
+前者用拦截模拟「请求挂起」，本脚本**真的把 NAS 上的 fnhub 服务停掉再启动**，
 验证老板遇到的那一幕：
 
     应用重装/服务重启 → 打开系统监控页 → 页面卡在 loading 骨架不动 → 只能手动刷新
 
 流程：
   1. 打开监控页并确认正常（骨架已清空、概览六卡已渲染）
-  2. trim-cli app stop fnstyle —— 服务真的停掉
+  2. trim-cli app stop fnhub —— 服务真的停掉
   3. 等待页面上的请求超时（>8s）+ 退避重试若干轮
   4. 断言：页面**不再**停在 loading 骨架、有明确错误提示
-  5. trim-cli app start fnstyle —— 服务起来
+  5. trim-cli app start fnhub —— 服务起来
   6. 等待退避重试命中，断言页面**自动恢复**（无需手动刷新）
 
 用法：
@@ -95,8 +95,8 @@ def main():
     # ⚠️ app stop 是写操作，必须带 --yes，否则只会打印一句提示、
     #    服务根本没停 —— 实测踩过：探针看到「状态条仍 ok」以为产品有问题，
     #    其实是服务压根没停。
-    print("\n>>> trim-cli app stop fnstyle --yes")
-    trim("app", "stop", "fnstyle", "--yes")
+    print("\n>>> trim-cli app stop fnhub --yes")
+    trim("app", "stop", "fnhub", "--yes")
     time.sleep(4)
     # 确认服务真的停了（9910 端口不可达）
     import urllib.request
@@ -108,7 +108,7 @@ def main():
         stopped = True
     chk.check("0 服务确已停掉（9910 不可达）", stopped)
     # 再点一次刷新，确保发出一个注定失败的请求
-    c.js("(function(){if(window.FnStyleMonitor)window.FnStyleMonitor.refresh();"
+    c.js("(function(){if(window.FnHubMonitor)window.FnHubMonitor.refresh();"
           "return 'ok';})()")
     # 等超时（8s）+ 几轮退避重试
     c.pump(22)
@@ -129,8 +129,8 @@ def main():
               extra="%s / %s" % (s1.get("statusClass"), s1.get("status")))
 
     # ---- 把服务起回来 ----
-    print("\n>>> trim-cli app start fnstyle --yes")
-    trim("app", "start", "fnstyle", "--yes")
+    print("\n>>> trim-cli app start fnhub --yes")
+    trim("app", "start", "fnhub", "--yes")
     # 等待服务起来 + 退避重试命中（退避封顶 10s）
     ok = False
     for i in range(14):

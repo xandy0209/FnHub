@@ -331,7 +331,7 @@ def main():
           const orig = window.prompt;
           let called = null;
           window.prompt = (msg, def) => { called = {msg: msg, def: def}; return '删除'; };
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           const ok = T.selectCurrentAll();
           window.prompt = orig;
           return { ok: ok, called: called,
@@ -348,7 +348,7 @@ def main():
           const orig = window.prompt;
           let called = null;
           window.prompt = (msg, def) => { called = {msg: msg, def: def}; return '删除'; };
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           const ok = T.selectGlobalAll();
           window.prompt = orig;
           return { ok: ok, called: called,
@@ -362,22 +362,22 @@ def main():
         # ================================================================
         print("\n=== [F] 交互：取消本类**不影响其它分类**（作用域正确）===")
         # 先全局全选（所有分类都勾上），再点本类「取消选中本类所有项目」
-        page.evaluate("() => window.FnStyleCleanup._test.selectGlobalAll()")
+        page.evaluate("() => window.FnHubCleanup._test.selectGlobalAll()")
         before = page.evaluate(
-            "() => window.FnStyleCleanup._test.checkedKeys().length")
+            "() => window.FnHubCleanup._test.checkedKeys().length")
         # ⚠️ 全局总项数 ≠ currentList().length（后者是**当前分类**的项数）
         total_items = page.evaluate(
-            "() => window.FnStyleCleanup._test.allItemCount()")
+            "() => window.FnHubCleanup._test.allItemCount()")
         cur_total = page.evaluate(
             """() => {
-              const T = window.FnStyleCleanup._test;
+              const T = window.FnHubCleanup._test;
               return T.currentList().length;
             }""")
         page.click("#btnCleanupSelectCurrent")
         page.wait_for_timeout(250)
         after = page.evaluate(
             """() => {
-              const T = window.FnStyleCleanup._test;
+              const T = window.FnHubCleanup._test;
               return {cur: T.isCurrentAllChecked(), n: T.checkedKeys().length};
             }""")
         check("F.0 前置：全局全选后所有项都勾上",
@@ -403,7 +403,7 @@ def main():
               (tb2, glob2))
         # 事件绑定还在？（点本类按钮应能改变勾选数）
         clickable = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           const before = T.checkedKeys().length;
           const b = document.querySelector('#btnCleanupSelectCurrent');
           if (!b || b.hidden) return {skip: true, before: before};
@@ -429,7 +429,7 @@ def main():
         #   否则断言的是**被污染的状态**⇒ 假红。
         #   ⚠️ 用 _test.setItems 重建 ⇒ checked 回到 default_checked（=safe 全勾）。
         page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           T.setItems(T.allItems(), T.kindsMeta());
           T.render();
         }""")
@@ -438,7 +438,7 @@ def main():
         page.wait_for_timeout(250)
 
         st = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           const b = document.querySelector('#btnCleanupSelectCurrentSafe');
           return {text: b ? b.textContent : '',
                   allSafe: T.isCurrentAllSafeChecked(),
@@ -456,7 +456,7 @@ def main():
         page.click("#btnCleanupSelectCurrentSafe")
         page.wait_for_timeout(250)
         st2 = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           const b = document.querySelector('#btnCleanupSelectCurrentSafe');
           return {text: b ? b.textContent : '',
                   allSafe: T.isCurrentAllSafeChecked(),
@@ -478,7 +478,7 @@ def main():
         page.click("#btnCleanupSelectCurrentSafe")
         page.wait_for_timeout(250)
         st3 = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           const b = document.querySelector('#btnCleanupSelectCurrentSafe');
           return {text: b ? b.textContent : '',
                   allSafe: T.isCurrentAllSafeChecked(),
@@ -494,13 +494,13 @@ def main():
         #   ⚠️ 测法要点：必须在 **docker 组**点取消，然后去 **app 组**查勾选数。
         #     反过来（在 app 组点取消）测的是「取消 app 组自己」⇒ 必然减少，
         #     那是本按钮的正常语义，不是作用域越权。
-        page.evaluate("() => window.FnStyleCleanup._test.selectGlobalAll()")
+        page.evaluate("() => window.FnHubCleanup._test.selectGlobalAll()")
         page.wait_for_timeout(200)
         # 先切到 app 组记录 safe 勾选数（全局全选后应全勾）
         page.click('#cleanupTabs [data-cl-group="app"]')
         page.wait_for_timeout(250)
         app_safe_before = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           return T.currentSafe().filter(it => T.isChecked(it)).length;
         }""")
         # 切到 docker 组点「取消选择所有安全项」
@@ -510,14 +510,14 @@ def main():
         page.click("#btnCleanupSelectCurrentSafe")
         page.wait_for_timeout(250)
         docker_safe_after = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           return T.currentSafe().filter(it => T.isChecked(it)).length;
         }""")
         # 回到 app 组查它的 safe 勾选数（应与 before 完全一致）
         page.click('#cleanupTabs [data-cl-group="app"]')
         page.wait_for_timeout(250)
         app_safe_after = page.evaluate("""() => {
-          const T = window.FnStyleCleanup._test;
+          const T = window.FnHubCleanup._test;
           return T.currentSafe().filter(it => T.isChecked(it)).length;
         }""")
         check("I.9 ★ 取消本类安全项**不影响其它分类**（app 组 safe 保持全勾）",

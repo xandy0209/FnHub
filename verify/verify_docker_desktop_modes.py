@@ -31,8 +31,8 @@
   ① fnOS 桌面顶层**恒为 HTTPS**（nginx 80/443/580 全 302 → :5443 ssl）
      ⇒ iframe 内嵌明文 HTTP 必被浏览器按混合内容拦截（Chrome 无头实测）
   ② fnOS 原生支持 type=url + protocol/port/fnDomain 直连容器端口
-     （实机 entry：fnstyle-dk-openlist → protocol=http, port=5244,
-       fnDomain=fnstyle-dk-openlist-main）
+     （实机 entry：fnhub-dk-openlist → protocol=http, port=5244,
+       fnDomain=fnhub-dk-openlist-main）
   ③ fnOS 无「容器端口 HTTPS 化」的原生机制（扫全部 conf.d 的 proxy_pass）
   ④ 目标应用允许跨源 iframe（openlist/lunatv/pansouweb 均无
      X-Frame-Options、无 CSP frame-ancestors）
@@ -127,7 +127,7 @@ def _build(dd, **kw):
     """构建一个壳 fpk，返回 (ok, msg, outer, inner_names, inner_bytes, outer_bytes)。"""
     out = "/tmp/_verify_shell_%d.fpk" % (hash(json.dumps(kw, sort_keys=True)) % 99991)
     ok, msg = dd.build_shell_fpk(
-        appname=kw.get("appname", "fnstyle-dk-verify"),
+        appname=kw.get("appname", "fnhub-dk-verify"),
         title=kw.get("title", "验证壳"),
         port=kw.get("port", 5244),
         out_path=out,
@@ -378,17 +378,17 @@ def main():
     _orig_ver = dd.installed_shell_app_version
     dd.installed_shell_mode = lambda appname, bases=None: "legacy_gateway"
     dd.installed_shell_app_version = lambda appname, bases=None: "1.2.3"
-    need, why, inst, cur = dd.shell_needs_refresh("fnstyle-dk-x",
+    need, why, inst, cur = dd.shell_needs_refresh("fnhub-dk-x",
                                                    current_version="1.2.3")
     check("legacy_gateway ⇒ 恒判需刷新", need is True, repr(why))
     check("legacy_gateway 的提示说明了原因",
           "网关" in why or "直连" in why, repr(why))
     dd.installed_shell_mode = lambda appname, bases=None: dd.MODE_DIRECT
-    need2, why2, _, _ = dd.shell_needs_refresh("fnstyle-dk-x",
+    need2, why2, _, _ = dd.shell_needs_refresh("fnhub-dk-x",
                                                 current_version="1.2.3")
     check("direct + 版本相同 ⇒ 无需刷新", need2 is False, repr(why2))
     dd.installed_shell_app_version = lambda appname, bases=None: "1.2.2"
-    need3, why3, _, _ = dd.shell_needs_refresh("fnstyle-dk-x",
+    need3, why3, _, _ = dd.shell_needs_refresh("fnhub-dk-x",
                                                 current_version="1.2.3")
     check("direct + 版本落后 ⇒ 需刷新", need3 is True, repr(why3))
     dd.installed_shell_mode = _orig_mode
@@ -502,7 +502,7 @@ def main():
     for _ in range(3):
         out = "/tmp/_verify_rep.fpk"
         ok, msg = dd.build_shell_fpk(
-            appname="fnstyle-dk-rep", title="重复", port=5244,
+            appname="fnhub-dk-rep", title="重复", port=5244,
             out_path=out, version="1.2.3", mode=dd.MODE_DIRECT,
             external_url="https://r.example.com")
         check("构建成功", ok, msg)

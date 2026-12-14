@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# FnStyle —— 电价模型（单一可配置单价）
+# FnHub —— 电价模型（单一可配置单价）
 #
 # 历史背景（v1.1.59 ~ v1.1.62）
 #   原来这里实现的是国内居民电费的完整模型：
@@ -25,14 +25,14 @@
 #
 # 为什么简化
 #   ① 阶梯/分时/结转这套模型要吃**准确的分时电量**与**跨月台账**，
-#      而 FnStyle 用的是 NAS 自身功耗推算，误差本来就大；
+#      而 FnHub 用的是 NAS 自身功耗推算，误差本来就大；
 #      按真实账单口径精算一坨不确定的数，反而制造「很准」的错觉。
 #   ② 界面复杂度与收益不匹配：地区/电压/谷段/季节/档位五组控件，
 #      用户填完还是看不懂电费怎么来的。
 #   ③ 老板要的是「一个能算账的单价」，不是「一个电价政策模拟器」。
 #
 # 免责：本模块给出的是**估算值**。国网账单是按计量表读数结算的，
-#       FnStyle 用的是 NAS 自身功耗推算，两者必然有偏差（线路损耗、
+#       FnHub 用的是 NAS 自身功耗推算，两者必然有偏差（线路损耗、
 #       计量点不同、NAS 之外的负载不计入等）。界面需明示这是估算。
 # ---------------------------------------------------------------------------
 
@@ -43,20 +43,20 @@ import time
 
 # 同目录公共模块（运行时数据目录解析的单一权威来源）。
 # ⚠️ 这里必须带回退：部分验证脚本用 importlib.spec_from_file_location 载入本文件，
-#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnstyle_paths` 会 ImportError。
+#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnhub_paths` 会 ImportError。
 try:
-    import fnstyle_paths
+    import fnhub_paths
 except ImportError:  # pragma: no cover
     import sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import fnstyle_paths
+    import fnhub_paths
 # ---------------------------------------------------------------------------
 # 配置存储
 # ---------------------------------------------------------------------------
 
 def _data_dir():
-    """配置目录（实现见 fnstyle_paths —— 5 个模块共用同一套解析规则）。"""
-    return fnstyle_paths.data_dir()
+    """配置目录（实现见 fnhub_paths —— 5 个模块共用同一套解析规则）。"""
+    return fnhub_paths.data_dir()
 
 
 def _cfg_path():

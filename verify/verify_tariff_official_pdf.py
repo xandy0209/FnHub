@@ -49,7 +49,7 @@ def approx(a, b, tol=1e-6):
 
 
 TMP = tempfile.mkdtemp(prefix='fnst_pdf_')
-os.environ['FNSTYLE_DATA_DIR'] = TMP
+os.environ['FNHUB_DATA_DIR'] = TMP
 
 # ---------------------------------------------------------------------------
 # 官方《四川省电网居民生活电价表》(2026-07-01 起执行) 原文摘录

@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  var STORE_PREFIX = 'fnstyle.cardfold.';
+  var STORE_PREFIX = 'fnhub.cardfold.';
   /* 折叠状态在内存里的镜像（避免每次点击都读 localStorage） */
   var state = {};
 
@@ -147,7 +147,7 @@
     var id = card.getAttribute('data-card-id');
     var ev;
     try {
-      ev = new CustomEvent('fnstyle:card-fold', {
+      ev = new CustomEvent('fnhub:card-fold', {
         bubbles: true,
         detail: { id: id, folded: !!folded, card: card }
       });
@@ -155,7 +155,7 @@
       /* 老浏览器没有 CustomEvent 构造器 ⇒ 退回 createEvent */
       try {
         ev = document.createEvent('CustomEvent');
-        ev.initCustomEvent('fnstyle:card-fold', true, false,
+        ev.initCustomEvent('fnhub:card-fold', true, false,
           { id: id, folded: !!folded, card: card });
       } catch (e2) { return; }
     }
@@ -253,7 +253,7 @@
     init();
   }
 
-  window.FnStyleCardFold = {
+  window.FnHubCardFold = {
     restore: restore,
     restoreAll: restoreAll,
     toggle: toggle,

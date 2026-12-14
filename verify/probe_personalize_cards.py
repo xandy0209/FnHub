@@ -3,8 +3,8 @@
 """「个性化设置 + 主题库」卡片化改造 行为探针（v1.2.46）。
 
 老板需求原文：
-  「将Fnstyle个性化设置的内容放到一个卡片中显示，
-    将Fnstyle主题库的内容放到一个卡片放到Fnstyle个性化设置标签页中显示，
+  「将Fnhub个性化设置的内容放到一个卡片中显示，
+    将Fnhub主题库的内容放到一个卡片放到Fnhub个性化设置标签页中显示，
     卡片都提供收起和展开的能力，默认都收起显示，方式与其他标签的卡片一致。」
 
 验证：
@@ -20,7 +20,7 @@
 ⚠️ 记忆铁律：断言查**行为/产物**，不查源码字符串。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_personalize_cards.py
+    FNHUB_PORT=19931 python3 verify/probe_personalize_cards.py
 """
 import http.server
 import json
@@ -90,7 +90,7 @@ def card_state(page, sel):
         defaultFolded: c.getAttribute('data-card-default-folded'),
         cardId: c.getAttribute('data-card-id'),
         stored: (() => { try {
-          return localStorage.getItem('fnstyle.cardfold.' + c.getAttribute('data-card-id'));
+          return localStorage.getItem('fnhub.cardfold.' + c.getAttribute('data-card-id'));
         } catch (e) { return null; } })(),
       };
     }""", sel)
@@ -173,7 +173,7 @@ def main():
         print("\n[B] 默认折叠（清掉 localStorage 后刷新）")
         page.evaluate("""() => { try {
           ['personalize-settings','personalize-themes'].forEach(id =>
-            localStorage.removeItem('fnstyle.cardfold.' + id));
+            localStorage.removeItem('fnhub.cardfold.' + id));
         } catch (e) {} }""")
         page.reload(wait_until="networkidle")
         page.wait_for_timeout(1200)
@@ -278,8 +278,8 @@ def main():
 
         print("\n[F] 旧 #themes 直达链接兼容")
         page.evaluate("""() => { try {
-          localStorage.removeItem('fnstyle.cardfold.personalize-settings');
-          localStorage.removeItem('fnstyle.cardfold.personalize-themes');
+          localStorage.removeItem('fnhub.cardfold.personalize-settings');
+          localStorage.removeItem('fnhub.cardfold.personalize-themes');
         } catch (e) {} }""")
         page.goto(url + "#themes", wait_until="networkidle")
         page.wait_for_timeout(1200)

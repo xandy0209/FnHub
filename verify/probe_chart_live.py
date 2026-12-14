@@ -152,7 +152,7 @@ def main():
       var b=document.querySelector('[data-tab=monitor]');if(b)b.click();return 'ok';
     })()""")
     c.pump(2)
-    c.js("window.FnStyleCompute.open('cpu', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('cpu', window.FnHubMonitor.lastData());'ok'")
     c.pump(7.0)
 
     cs1 = snap(c)

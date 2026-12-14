@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import probe_base  # noqa: E402
 
-OUT = "/tmp/fnstyle_core_cores.png"
+OUT = "/tmp/fnhub_core_cores.png"
 
 
 def main():

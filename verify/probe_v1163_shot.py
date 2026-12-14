@@ -24,7 +24,7 @@ import urllib.request
 import websocket
 
 URL = "http://192.168.5.8:9910/"
-OUT = "/tmp/fnstyle_v1163_energy_rate.png"
+OUT = "/tmp/fnhub_v1163_energy_rate.png"
 
 
 class CDP:

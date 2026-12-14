@@ -29,7 +29,7 @@
      要点 h2 里的**纯文字节点**位置，否则点到别的东西上。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_card_head_click.py
+    FNHUB_PORT=19931 python3 verify/probe_card_head_click.py
 """
 import json
 import os
@@ -68,7 +68,7 @@ def card_state(page, cid="toolsDockerCard"):
       const ico = btn ? btn.querySelector('.fold-ico') : null;
       const id = c.getAttribute('data-card-id');
       let stored = null;
-      try { stored = localStorage.getItem('fnstyle.cardfold.' + id); } catch (e) {}
+      try { stored = localStorage.getItem('fnhub.cardfold.' + id); } catch (e) {}
       return {
         folded: c.classList.contains('folded'),
         cardH: +cr.height.toFixed(2),
@@ -133,7 +133,7 @@ def click_header_blank(page, cid="toolsDockerCard"):
 def main():
     from playwright.sync_api import sync_playwright
 
-    port = int(os.environ.get("FNSTYLE_PORT", "19931"))
+    port = int(os.environ.get("FNHUB_PORT", "19931"))
     url = "http://127.0.0.1:%d/" % port
 
     with sync_playwright() as pw:
@@ -149,7 +149,7 @@ def main():
         page.click('.tab[data-tab="tools"]')
         page.wait_for_timeout(700)
         check("折叠模块已加载",
-              page.evaluate("() => !!window.FnStyleCardFold"))
+              page.evaluate("() => !!window.FnHubCardFold"))
         check("★ 标题栏已打上 data-card-head-clickable 标记",
               page.evaluate("""() => {
                 const h = document.querySelector('#toolsDockerCard > header');
@@ -183,7 +183,7 @@ def main():
           try {
             document.querySelectorAll('[data-card-id]').forEach(c => {
               const id = c.getAttribute('data-card-id');
-              localStorage.removeItem('fnstyle.cardfold.' + id);
+              localStorage.removeItem('fnhub.cardfold.' + id);
             });
           } catch (e) {}
         }""")

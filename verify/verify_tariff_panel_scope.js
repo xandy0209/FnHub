@@ -141,8 +141,8 @@ const MOVED_OUT_MARKERS = [
 /* ================= 跑链路 ================= */
 function runChain(src) {
   const sandbox = makeSandbox(src);
-  const M = sandbox.window.FnStyleMonitor;
-  if (!M) return { err: 'FnStyleMonitor 未加载' };
+  const M = sandbox.window.FnHubMonitor;
+  if (!M) return { err: 'FnHubMonitor 未加载' };
 
   const sheetHtml = M.powerSheetHtml(POWER_DATA);
 

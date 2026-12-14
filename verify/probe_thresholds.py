@@ -204,7 +204,7 @@ def main():
       }
       return JSON.stringify({
         cpu: st('cpu'),
-        cur: (window.FnStyleThresholds ? window.FnStyleThresholds.get('cpuWarn') : null)
+        cur: (window.FnHubThresholds ? window.FnHubThresholds.get('cpuWarn') : null)
       });
     })()""")
     af = json.loads(after)
@@ -240,7 +240,7 @@ def main():
     c.pump(3.0)
 
     re = c.js("""(function(){
-      var T = window.FnStyleThresholds;
+      var T = window.FnHubThresholds;
       return JSON.stringify({
         loaded: T ? T.isLoaded() : false,
         cpuWarn: T ? T.get('cpuWarn') : null,
@@ -269,7 +269,7 @@ def main():
     })()""")
     c.pump(2.5)
     rst = c.js("""(function(){
-      var T = window.FnStyleThresholds;
+      var T = window.FnHubThresholds;
       return JSON.stringify({cpuWarn: T ? T.get('cpuWarn') : null});
     })()""")
     rs = json.loads(rst)

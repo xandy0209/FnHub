@@ -66,13 +66,13 @@ import zipfile
 from pathlib import Path
 
 SRC = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_blank_probe')
-UI = S / 'var/apps/fnstyle/target/ui'
+S = Path('/tmp/fnhub_blank_probe')
+UI = S / 'var/apps/fnhub/target/ui'
 WWW = S / 'www'
 RESTORE = S / '.restore'
 TOW = RESTORE / 'tow'
 ZIP = RESTORE / 'www.zip'
-SHARE = S / 'appshare/fnstyle/deskdata'
+SHARE = S / 'appshare/fnhub/deskdata'
 BIN = S / 'bin'
 
 SEED_IMAGES = ('loginBackground.png', 'loginLogo.png', 'deviceLogo.png',
@@ -109,22 +109,22 @@ def build(mutate_to_old=False):
     """
     if S.exists():
         _safe_rmtree(S)
-    for d in (UI.parent, WWW / 'assets', RESTORE, TOW, SHARE / 'fnstyle',
+    for d in (UI.parent, WWW / 'assets', RESTORE, TOW, SHARE / 'fnhub',
               SHARE / 'upload', SHARE / 'lib',
               S / 'appshare/fndesk/deskdata', BIN,
-              S / 'var/apps/fnstyle/shares'):
+              S / 'var/apps/fnhub/shares'):
         d.mkdir(parents=True, exist_ok=True)
 
     shutil.copytree(SRC / 'app/ui', UI, dirs_exist_ok=True)
 
     repl = [
-        ('/var/apps/fnstyle/target', str(S / 'var/apps/fnstyle/target')),
-        ('/vol1/@appshare/fnstyle/deskdata', str(SHARE)),
+        ('/var/apps/fnhub/target', str(S / 'var/apps/fnhub/target')),
+        ('/vol1/@appshare/fnhub/deskdata', str(SHARE)),
         ('/vol1/@appshare/fndesk/deskdata', str(S / 'appshare/fndesk/deskdata')),
         ('/usr/trim/share/.restore', str(RESTORE)),
         ('/usr/trim/www', str(WWW)),
         ('APP_ROOT="/var/apps/${APP_NAME}/target"',
-         'APP_ROOT="%s/var/apps/fnstyle/target"' % S),
+         'APP_ROOT="%s/var/apps/fnhub/target"' % S),
     ]
     for p in UI.rglob('*'):
         if not p.is_file():
@@ -139,7 +139,7 @@ def build(mutate_to_old=False):
         for a, b in repl:
             t = t.replace(a, b)
         t = t.replace('if ! is_root; then',
-                      'if [ "${FNSTYLE_SANDBOX:-0}" != "1" ] && ! is_root; then')
+                      'if [ "${FNHUB_SANDBOX:-0}" != "1" ] && ! is_root; then')
         if mutate_to_old:
             t = mutate_old_code(t)
         if t != orig:
@@ -168,9 +168,9 @@ def build(mutate_to_old=False):
         z.write(WWW / 'assets/index-D1auxRov.js', 'assets/index-D1auxRov.js')
     shutil.copytree(WWW, TOW, dirs_exist_ok=True)
 
-    shutil.copyfile(SRC / 'app/seed/fnstyle.json', SHARE / 'fnstyle.json')
+    shutil.copyfile(SRC / 'app/seed/fnhub.json', SHARE / 'fnhub.json')
     for n in SEED_IMAGES:
-        shutil.copyfile(SRC / 'app/seed/fnstyle' / n, SHARE / 'fnstyle' / n)
+        shutil.copyfile(SRC / 'app/seed/fnhub' / n, SHARE / 'fnhub' / n)
 
 
 def mutate_old_code(text):
@@ -195,16 +195,16 @@ def make_env():
     env = os.environ.copy()
     env.update({
         'PATH': str(BIN) + os.pathsep + env['PATH'],
-        'FNSTYLE_SANDBOX': '1',
-        'FNSTYLE_INTERNAL': '1',
-        'FNSTYLE_APPLY_INTERNAL': '1',
+        'FNHUB_SANDBOX': '1',
+        'FNHUB_INTERNAL': '1',
+        'FNHUB_APPLY_INTERNAL': '1',
         'REQUEST_URI': '/api/apply',
         'PATH_INFO': '/api/apply',
         'REQUEST_METHOD': 'POST',
         'QUERY_STRING': '',
         'CONTENT_LENGTH': '0',
         'SCRIPT_NAME': '/index.cgi',
-        'FNSTYLE_DATA_DIR': str(SHARE),
+        'FNHUB_DATA_DIR': str(SHARE),
     })
     return env
 

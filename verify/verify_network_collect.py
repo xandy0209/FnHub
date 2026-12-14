@@ -87,7 +87,7 @@ def fake_net_dev(rows):
 def main():
     mc = load_module()
 
-    tmpdir = tempfile.mkdtemp(prefix='fnstyle_net_')
+    tmpdir = tempfile.mkdtemp(prefix='fnhub_net_')
     orig_netdev = mc._net_dev_counters
     orig_state_path = mc._net_state_path
 

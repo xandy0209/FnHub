@@ -74,12 +74,12 @@ MOCK_ITEMS = [
      "state": "running", "status": "Up 1 hour",
      "ports": [{"public": 8080, "private": 8080, "type": "tcp"}],
      "suggestPort": 8080, "published": True,
-     "pkgName": "fnstyle-dk-mockext", "mode": "direct",
+     "pkgName": "fnhub-dk-mockext", "mode": "direct",
      "externalUrl": "https://my.example.com/app"},
     {"id": "ccc333", "name": "mockdone", "image": "mock/done:1", "state": "running",
      "status": "Up 3 hours",
      "ports": [{"public": 9000, "private": 9000, "type": "tcp"}],
-     "suggestPort": 9000, "published": True, "pkgName": "fnstyle-dk-mockdone",
+     "suggestPort": 9000, "published": True, "pkgName": "fnhub-dk-mockdone",
      "mode": "direct", "externalUrl": ""},
 ]
 
@@ -152,7 +152,7 @@ def main():
 
     with sync_playwright() as pw:
         browser, page = _setup_page(pw, args)
-        target_url = args.url or "http://fnstyle.local/index.html"
+        target_url = args.url or "http://fnhub.local/index.html"
         try:
             page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:

@@ -11,7 +11,7 @@
 #      fnOS nginx 的 ngx_http_trim_recover 用 inotify 监控 /usr/trim/www/，
 #      任何写入都会 stop nginx → 从 www.zip 重建整个 www/ → start（约 2~10 秒），
 #      期间应用中心这条「卸载」请求被直接切断，前端 fetch() 抛
-#      "Failed to fetch"，弹窗「无法卸载 fnstyle」。
+#      "Failed to fetch"，弹窗「无法卸载 fnhub」。
 #      ⚠️ 2026-11-14 真机实测：把 v2 还原同步放进回调后，卸载必失败。
 #
 #      正确顺序（与 index.cgi::apply_to_system 同一套铁律）：
@@ -25,9 +25,9 @@
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
-APP_NAME="fnstyle"
+APP_NAME="fnhub"
 RUN_DIR="${TRIM_PKGVAR:-/var/apps/${APP_NAME}/var}"
-PID_FILE="${RUN_DIR}/fnstyle_server.pid"
+PID_FILE="${RUN_DIR}/fnhub_server.pid"
 
 if [ -f "${PID_FILE}" ]; then
     pid=$(cat "${PID_FILE}" 2>/dev/null)
@@ -40,8 +40,8 @@ if [ -f "${PID_FILE}" ]; then
 fi
 
 # 网关 socket 残留：安装目录卸载后会被删，但进程若被 -9 掉会留下冷 socket，
-# 网关仍会把 /app/fnstyle 往它转发（表现为桌面入口打不开）。
-rm -f "${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}/fnstyle.sock" 2>/dev/null || true
+# 网关仍会把 /app/fnhub 往它转发（表现为桌面入口打不开）。
+rm -f "${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}/fnhub.sock" 2>/dev/null || true
 
 # 清理历史遗留的 systemd 单元（1.0.0 手工部署版遗留，不属于 fpk 内容）
 if command -v systemctl >/dev/null 2>&1 && \
@@ -52,14 +52,14 @@ if command -v systemctl >/dev/null 2>&1 && \
 fi
 
 # ⚠️ 路径支持环境变量覆盖：生产用默认 /usr/trim/*，本地沙箱验证指向临时目录
-GUARD_DIR="${FNSTYLE_GUARD_DIR:-/usr/trim/share/.restore/fnstyle-guard}"
-RAW_DIR="${FNSTYLE_RAW_DIR:-/usr/trim/share/.restore/raw}"
-SYS_WWW="${FNSTYLE_WWW:-/usr/trim/www}"
-RESTORE_ROOT="${FNSTYLE_RESTORE_ROOT:-/usr/trim/share/.restore}"
+GUARD_DIR="${FNHUB_GUARD_DIR:-${FNSTYLE_GUARD_DIR:-/usr/trim/share/.restore/fnhub-guard}}"
+RAW_DIR="${FNHUB_RAW_DIR:-${FNSTYLE_RAW_DIR:-/usr/trim/share/.restore/raw}}"
+SYS_WWW="${FNHUB_WWW:-${FNSTYLE_WWW:-/usr/trim/www}}"
+RESTORE_ROOT="${FNHUB_RESTORE_ROOT:-${FNSTYLE_RESTORE_ROOT:-/usr/trim/share/.restore}}"
 
 # 掐断「还原之后又写回来」的复活源：apply_worker.sh(sleep 4) /
 # recheck.sh(sleep 3) 是 setsid 后台进程。这一步不写 www/，安全。
-if [ -z "${FNSTYLE_SKIP_KILL:-}" ] && command -v pgrep >/dev/null 2>&1; then
+if [ -z "${FNHUB_SKIP_KILL:-}" ] && command -v pgrep >/dev/null 2>&1; then
     for pat in apply_worker.sh recheck.sh; do
         for pid in $(pgrep -f "$pat" 2>/dev/null); do
             [ "$pid" = "$$" ] && continue
@@ -159,33 +159,33 @@ launch_deferred() {
     local delay="$1"
     if command -v setsid >/dev/null 2>&1; then
         setsid nohup env \
-            FNSTYLE_GUARD_DIR="$GUARD_DIR" \
-            FNSTYLE_WWW="$SYS_WWW" \
-            FNSTYLE_RESTORE_ROOT="$RESTORE_ROOT" \
-            FNSTYLE_DATA_DIR="$DATA_DIR" \
-            FNSTYLE_RESTORE_DELAY="$delay" \
-            FNSTYLE_RESTORE_SETTLE="${FNSTYLE_RESTORE_SETTLE:-5}" \
+            FNHUB_GUARD_DIR="$GUARD_DIR" \
+            FNHUB_WWW="$SYS_WWW" \
+            FNHUB_RESTORE_ROOT="$RESTORE_ROOT" \
+            FNHUB_DATA_DIR="$DATA_DIR" \
+            FNHUB_RESTORE_DELAY="$delay" \
+            FNHUB_RESTORE_SETTLE="${FNHUB_RESTORE_SETTLE:-5}" \
             bash "$DEFER_SCRIPT" >> "$CB_LOG" 2>&1 < /dev/null &
     else
         nohup env \
-            FNSTYLE_GUARD_DIR="$GUARD_DIR" \
-            FNSTYLE_WWW="$SYS_WWW" \
-            FNSTYLE_RESTORE_ROOT="$RESTORE_ROOT" \
-            FNSTYLE_DATA_DIR="$DATA_DIR" \
-            FNSTYLE_RESTORE_DELAY="$delay" \
-            FNSTYLE_RESTORE_SETTLE="${FNSTYLE_RESTORE_SETTLE:-5}" \
+            FNHUB_GUARD_DIR="$GUARD_DIR" \
+            FNHUB_WWW="$SYS_WWW" \
+            FNHUB_RESTORE_ROOT="$RESTORE_ROOT" \
+            FNHUB_DATA_DIR="$DATA_DIR" \
+            FNHUB_RESTORE_DELAY="$delay" \
+            FNHUB_RESTORE_SETTLE="${FNHUB_RESTORE_SETTLE:-5}" \
             bash "$DEFER_SCRIPT" >> "$CB_LOG" 2>&1 < /dev/null &
     fi
 }
 
-if [ "${FNSTYLE_SYNC_RESTORE:-0}" = "1" ]; then
+if [ "${FNHUB_SYNC_RESTORE:-0}" = "1" ]; then
     # 仅本地沙箱验证使用：同步跑完整还原（生产绝不进入此分支）
     cb_log "同步验证模式：立即执行完整还原"
-    FNSTYLE_RESTORE_DELAY=0 bash "$DEFER_SCRIPT" >> "$CB_LOG" 2>&1 || \
+    FNHUB_RESTORE_DELAY=0 bash "$DEFER_SCRIPT" >> "$CB_LOG" 2>&1 || \
         cb_log "同步验证模式还原返回异常"
 elif [ -f "$DEFER_SCRIPT" ]; then
-    launch_deferred "${FNSTYLE_RESTORE_DELAY:-12}"
-    cb_log "已排程后台还原（延迟 ${FNSTYLE_RESTORE_DELAY:-12}s，日志 ${GUARD_DIR}/restore_now.log）"
+    launch_deferred "${FNHUB_RESTORE_DELAY:-12}"
+    cb_log "已排程后台还原（延迟 ${FNHUB_RESTORE_DELAY:-12}s，日志 ${GUARD_DIR}/restore_now.log）"
 else
     # 极简兜底：连后台执行器都投递不了时，用内联延迟 shell 做最小中和
     cb_log "后台执行器缺失，使用内联延迟最小中和"
@@ -194,13 +194,14 @@ else
         for d in "$2" "$3/tow"; do
             [ -d "$d" ] || continue
             mkdir -p "$d/deskdata" 2>/dev/null || true
+            printf "{\"__fnstyleDisabled\": true}\n" > "$d/deskdata/fnhub.json" 2>/dev/null || true
             printf "{\"__fnstyleDisabled\": true}\n" > "$d/deskdata/fnstyle.json" 2>/dev/null || true
-            for s in fnstyle-login.js fnstyle-runtime.js; do
+            for s in fnhub-login.js fnhub-runtime.js fnstyle-login.js fnstyle-runtime.js; do
                 printf "/*! __FNSTYLE_RESTORED_NOOP__ */\n" > "$d/$s" 2>/dev/null || true
             done
-            rm -rf "$d/deskdata/fnstyle" 2>/dev/null || true
+            rm -rf "$d/deskdata/fnhub" "$d/deskdata/fnstyle" 2>/dev/null || true
         done
-    ' _ "${FNSTYLE_RESTORE_DELAY:-12}" "$SYS_WWW" "$RESTORE_ROOT" \
+    ' _ "${FNHUB_RESTORE_DELAY:-12}" "$SYS_WWW" "$RESTORE_ROOT" \
         >> "$CB_LOG" 2>&1 < /dev/null &
 fi
 

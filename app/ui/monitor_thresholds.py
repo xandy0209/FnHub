@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ---------------------------------------------------------------------------
-# FnStyle —— 系统监控阈值门限配置（单一权威来源）
+# FnHub —— 系统监控阈值门限配置（单一权威来源）
 #
 # 背景（v1.1.79）
 #   老板需求：「对软件中系统监控部分相关的阈值门限的配置提取出来进行单独的配置，
@@ -58,21 +58,21 @@ import time
 
 # 同目录公共模块（运行时数据目录解析的单一权威来源）。
 # ⚠️ 这里必须带回退：部分验证脚本用 importlib.spec_from_file_location 载入本文件，
-#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnstyle_paths` 会 ImportError。
+#    此时本目录**不在** sys.path 里 ⇒ 裸 `import fnhub_paths` 会 ImportError。
 try:
-    import fnstyle_paths
+    import fnhub_paths
 except ImportError:  # pragma: no cover
     import sys as _sys
     _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import fnstyle_paths
+    import fnhub_paths
 # ---------------------------------------------------------------------------
 # 配置存储
 # ---------------------------------------------------------------------------
 
 
 def _data_dir():
-    """配置目录（实现见 fnstyle_paths —— 5 个模块共用同一套解析规则）。"""
-    return fnstyle_paths.data_dir()
+    """配置目录（实现见 fnhub_paths —— 5 个模块共用同一套解析规则）。"""
+    return fnhub_paths.data_dir()
 
 
 def _cfg_path():

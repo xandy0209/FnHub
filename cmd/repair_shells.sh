@@ -23,7 +23,7 @@
 #
 # 【为什么不用 post_upgrade.sh】
 #   post_upgrade.sh 只在 **upgrade_callback** 里被调用
-#   ⇒ **首次安装**（装到一台从没装过 FnStyle 的机器）不会触发
+#   ⇒ **首次安装**（装到一台从没装过 FnHub 的机器）不会触发
 #   ⇒ 实机上 v1.2.4 就是首次安装 ⇒ 坏壳没人修。
 #   ⇒ 本脚本由 install_callback 也调用一次，覆盖「首次安装」场景。
 #
@@ -37,7 +37,7 @@
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
-APP_NAME="fnstyle"
+APP_NAME="fnhub"
 CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_ROOT="${TRIM_APPDEST:-/var/apps/${APP_NAME}/target}"
 UI_DIR="${APP_ROOT}/ui"
@@ -86,7 +86,7 @@ fi
 # ⚠️ 写成独立文件而不是 `bash -c '...'`：内联脚本的引号嵌套极易被拆坏。
 # ⚠️ 落盘位置选 guard 目录（**卸载也不会删**），避免 /tmp 被清理导致任务丢失。
 # =========================================================================
-GUARD_DIR="/usr/trim/share/.restore/fnstyle-guard"
+GUARD_DIR="/usr/trim/share/.restore/fnhub-guard"
 if ! mkdir -p "$GUARD_DIR" 2>/dev/null; then
     GUARD_DIR="${DATA_DIR}"
 fi
@@ -96,17 +96,17 @@ cat > "$BODY" << 'BODY_EOF'
 #!/bin/bash
 # 由 repair_shells.sh 派发的后台执行体
 set -uo pipefail
-LOG="${FNSTYLE_DATA_DIR:-/tmp}/repair_shells.log"
+LOG="${FNHUB_DATA_DIR:-/tmp}/repair_shells.log"
 log() {
     printf '%s [repair-shells-bg] %s\n' "$(date '+%F %T')" "$1" \
         >> "$LOG" 2>/dev/null || true
 }
 
 # 等一会儿，让 install_callback 把服务彻底拉起来
-sleep "${FNSTYLE_RS_DELAY:-8}"
+sleep "${FNHUB_RS_DELAY:-8}"
 
 # 🔴 必须在**主应用的 ui 目录**下跑：docker_desktop 依赖 desktop_entry 模块。
-( cd "${FNSTYLE_APP_ROOT}/ui" && python3 -c "
+( cd "${FNHUB_APP_ROOT}/ui" && python3 -c "
 import sys
 sys.path.insert(0, '.')
 try:
@@ -133,18 +133,18 @@ chmod 755 "$BODY" 2>/dev/null || true
 # =========================================================================
 if command -v setsid >/dev/null 2>&1; then
     setsid nohup env \
-        FNSTYLE_DATA_DIR="$DATA_DIR" \
-        FNSTYLE_APP_ROOT="$APP_ROOT" \
-        FNSTYLE_RS_DELAY="${FNSTYLE_RS_DELAY:-8}" \
+        FNHUB_DATA_DIR="$DATA_DIR" \
+        FNHUB_APP_ROOT="$APP_ROOT" \
+        FNHUB_RS_DELAY="${FNHUB_RS_DELAY:-8}" \
         bash "$BODY" >> "$LOG" 2>&1 < /dev/null &
 else
     nohup env \
-        FNSTYLE_DATA_DIR="$DATA_DIR" \
-        FNSTYLE_APP_ROOT="$APP_ROOT" \
-        FNSTYLE_RS_DELAY="${FNSTYLE_RS_DELAY:-8}" \
+        FNHUB_DATA_DIR="$DATA_DIR" \
+        FNHUB_APP_ROOT="$APP_ROOT" \
+        FNHUB_RS_DELAY="${FNHUB_RS_DELAY:-8}" \
         bash "$BODY" >> "$LOG" 2>&1 < /dev/null &
 fi
 
-log "已派发坏壳修复后台任务（延迟 ${FNSTYLE_RS_DELAY:-8}s）"
+log "已派发坏壳修复后台任务（延迟 ${FNHUB_RS_DELAY:-8}s）"
 log "========== 坏壳修复已派发 =========="
 exit 0

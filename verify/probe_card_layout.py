@@ -12,7 +12,7 @@
    用数据回答「到底哪里不一致」。
 
 用法：
-    FNSTYLE_PORT=19931 python3 verify/probe_card_layout.py [--shot]
+    FNHUB_PORT=19931 python3 verify/probe_card_layout.py [--shot]
 """
 import json
 import os
@@ -22,7 +22,7 @@ ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 UI = os.path.join(ROOT, "app", "ui")
 sys.path.insert(0, UI)
 
-# ⚠️ v1.2.46：「主题库」不再是独立标签 ⇒ 它被搬进了「Fnstyle个性化设置」
+# ⚠️ v1.2.46：「主题库」不再是独立标签 ⇒ 它被搬进了「Fnhub个性化设置」
 #    面板内部（#panel-personalize > #panel-themes > #themesCard）
 #    ⇒ 标签列表少一个，主题库卡片改由 personalize 页一并量。
 TABS = ["personalize", "monitor", "tools"]
@@ -131,7 +131,7 @@ CTX_JS = r"""
 def main():
     from playwright.sync_api import sync_playwright
 
-    port = int(os.environ.get("FNSTYLE_PORT", "19931"))
+    port = int(os.environ.get("FNHUB_PORT", "19931"))
     url = "http://127.0.0.1:%d/" % port
 
     with sync_playwright() as pw:

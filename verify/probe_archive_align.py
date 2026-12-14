@@ -130,7 +130,7 @@ def main():
                     break
             ws.send(json.dumps({"id": 4, "method": "Runtime.evaluate",
                                  "params": {"expression": "JSON.stringify("
-                                            "(window.__fnstyleErrors||[]))",
+                                            "(window.__fnhubErrors||[]))",
                                             "returnByValue": True}}))
             errs = []
             end = time.time() + 5

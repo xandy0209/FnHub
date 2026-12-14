@@ -13,7 +13,7 @@ v1.1.84：老板要求把配置**统一收敛到设置抽屉**：
 本脚本验证：
   A. 能耗计算抽屉**不再**渲染电价面板（挂载点已迁走）
   B. 配置管理抽屉**渲染**电价面板（占位容器在 thresholds-ui.js 里）
-  C. 电价面板的**实现**仍然只有一份（monitor.js 导出 window.FnStyleTariff）
+  C. 电价面板的**实现**仍然只有一份（monitor.js 导出 window.FnHubTariff）
   D. 「恢复默认」**只**重置阈值，不动电价（防不可逆数据损失）
   E. 副标题已涵盖两类配置
   F. 前端源码无重复实现（电价面板 HTML 不在两个文件里各写一遍）
@@ -112,8 +112,8 @@ check('thresholds-ui.js 里电价分节含 [data-tariff-box] 容器',
       'data-tariff-box' in thr_code)
 check('电价分节标题为「电费设置」',
       '电费设置' in thr_code)
-check('thresholds-ui.js 调用 window.FnStyleTariff',
-      'window.FnStyleTariff' in thr_code)
+check('thresholds-ui.js 调用 window.FnHubTariff',
+      'window.FnHubTariff' in thr_code)
 check('thresholds-ui.js 在 render 之后挂载电价面板',
       re.search(r'render[\s\S]{0,900}mountTariff\(\)', thr_code) is not None)
 check('有独立的 mountTariff 挂载函数',
@@ -131,13 +131,13 @@ check('电价分节在阈值分组之后渲染',
 # ---------------------------------------------------------------------------
 section('C. 电价面板实现只有一份（monitor.js 导出）')
 # ---------------------------------------------------------------------------
-check('monitor.js 导出 window.FnStyleTariff',
-      'window.FnStyleTariff' in mon_code)
-check('FnStyleTariff 提供 mount 接口',
-      re.search(r'window\.FnStyleTariff\s*=\s*\{[\s\S]{0,400}mount:', mon_code)
+check('monitor.js 导出 window.FnHubTariff',
+      'window.FnHubTariff' in mon_code)
+check('FnHubTariff 提供 mount 接口',
+      re.search(r'window\.FnHubTariff\s*=\s*\{[\s\S]{0,400}mount:', mon_code)
       is not None)
-check('FnStyleTariff 提供 invalidateStats 接口',
-      re.search(r'window\.FnStyleTariff\s*=\s*\{[\s\S]{0,900}invalidateStats:',
+check('FnHubTariff 提供 invalidateStats 接口',
+      re.search(r'window\.FnHubTariff\s*=\s*\{[\s\S]{0,900}invalidateStats:',
                 mon_code) is not None)
 check('mount 走的是 /api/power/tariff',
       re.search(r'mountTariff[\s\S]{0,1500}power/tariff', mon_code) is not None)

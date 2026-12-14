@@ -32,7 +32,7 @@ import time
 
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
 # ★ 允许用 FNS_STYLE_SRC 指向副本 ⇒ 变异测试可以在临时文件上跑，不污染真源码
-SRC = os.environ.get("FNS_STYLE_SRC") or os.path.join(ROOT, "app", "ui", "fnstyle_server.py")
+SRC = os.environ.get("FNS_STYLE_SRC") or os.path.join(ROOT, "app", "ui", "fnhub_server.py")
 
 PASS, FAIL = [], []
 
@@ -63,7 +63,7 @@ def extract_function(src, name):
 def build_script(src, fpk_path, version="1.2.45", persist_dir="/tmp/probe_upd"):
     """调用真实的 _launch_detached_installer 拿到生成的 bash 脚本。
 
-    ★ 不 import 整个模块（它会拉起服务），而是把 fnstyle_server.py 里
+    ★ 不 import 整个模块（它会拉起服务），而是把 fnhub_server.py 里
       需要的片段抽出来单独 exec —— 保持「测的是真代码」。
     """
     ns = {"__name__": "probe", "os": os, "subprocess": subprocess, "time": time,
@@ -76,7 +76,7 @@ def build_script(src, fpk_path, version="1.2.45", persist_dir="/tmp/probe_upd"):
             raise AssertionError("抽不到函数 %s" % fn)
         exec(compile(code, "<fn:%s>" % fn, "exec"), ns)
     # 依赖的模块级常量
-    exec(compile("_UPD_FPK_DIR_CANDIDATES = (\"/vol1/@appshare/fnstyle/deskdata/update\",)\n"
+    exec(compile("_UPD_FPK_DIR_CANDIDATES = (\"/vol1/@appshare/fnhub/deskdata/update\",)\n"
                   "_UPDATE_DIR = \"/tmp\"\n", "<const>", "exec"), ns)
     ns["log"] = lambda m: None
     # ★ 关键：_launch_detached_installer 里会真的 Popen 跑脚本。
@@ -100,7 +100,7 @@ def build_script(src, fpk_path, version="1.2.45", persist_dir="/tmp/probe_upd"):
     ns["_resolve_update_persist_dir"] = lambda: persist_dir
     os.makedirs(persist_dir, exist_ok=True)
     ns["_launch_detached_installer"](fpk_path, version)
-    path = os.path.join(persist_dir, "fnstyle_updater.sh")
+    path = os.path.join(persist_dir, "fnhub_updater.sh")
     with open(path, encoding="utf-8") as f:
         return path, f.read()
 
@@ -134,14 +134,14 @@ def run_script(script_path, workdir, persist_dir=None, installed=True):
     ⚠️ 日志与结果标记写在 **persist_dir**（脚本里 $LOG/$RESULT 指向那里），
        不是 workdir ⇒ 必须从 persist_dir 读，否则读到空日志 = 断言失真。
     ⚠️ 桩要能区分「新版包」和「旧版包（回滚）」：靠参数里的文件名判断。
-    ⚠️ installed：桩的 `list` 是否报告 fnstyle 已装。
+    ⚠️ installed：桩的 `list` 是否报告 fnhub 已装。
        · True  ⇒ 模拟「安装成功」⇒ 脚本应判成功、**不触发回滚**
        · False ⇒ 模拟「安装失败」⇒ 脚本应走回滚分支
     """
     calls_log = os.path.join(workdir, "calls.log")
     stub = os.path.join(workdir, "appcenter-cli")
     # ★ 桩要支持 `list`（新脚本用 appcenter-cli list 判定安装成功）
-    #   ⇒ 让桩能报告「fnstyle 已装」——否则 check_installed 永远失败，
+    #   ⇒ 让桩能报告「fnhub 已装」——否则 check_installed 永远失败，
     #      脚本会误判失败并触发回滚 ⇒ 行为断言失真。
     with open(stub, "w", encoding="utf-8") as f:
         if installed:
@@ -149,7 +149,7 @@ def run_script(script_path, workdir, persist_dir=None, installed=True):
                     'echo "$@" >> "%s"\n'
                     'if [ "$1" = "list" ]; then\n'
                     '  echo "APP_NAME  DISPLAY_NAME  VERSION  STATUS"\n'
-                    '  echo "fnstyle  FnStyle  1.2.45  running"\n'
+                    '  echo "fnhub  FnHub  1.2.45  running"\n'
                     'fi\n'
                     'exit 0\n' % calls_log)
         else:
@@ -157,7 +157,7 @@ def run_script(script_path, workdir, persist_dir=None, installed=True):
                     'echo "$@" >> "%s"\n'
                     'if [ "$1" = "list" ]; then\n'
                     '  echo "APP_NAME  DISPLAY_NAME  VERSION  STATUS"\n'
-                    '  echo "fnstyle-dk-openlist  openlist  1.2.43  running"\n'
+                    '  echo "fnhub-dk-openlist  openlist  1.2.43  running"\n'
                     'fi\n'
                     'exit 0\n' % calls_log)
     os.chmod(stub, 0o755)
@@ -179,11 +179,11 @@ def run_script(script_path, workdir, persist_dir=None, installed=True):
     log = ""
     res = ""
     if persist_dir:
-        fp = os.path.join(persist_dir, "fnstyle_update.log")
+        fp = os.path.join(persist_dir, "fnhub_update.log")
         if os.path.isfile(fp):
             # errors="replace"：脚本可能被并发写坏半个字符，探针不该因此崩掉
             log = open(fp, encoding="utf-8", errors="replace").read()
-        fp = os.path.join(persist_dir, "fnstyle_update_result")
+        fp = os.path.join(persist_dir, "fnhub_update_result")
         if os.path.isfile(fp):
             res = open(fp, encoding="utf-8", errors="replace").read().strip()
     calls = ""
@@ -198,7 +198,7 @@ def main():
     print("\n[A] 更新包落持久路径（不是 /tmp）")
     check("定义了持久更新目录候选（data-share）",
           '_UPD_FPK_DIR_CANDIDATES' in src and
-          '@appshare/fnstyle/deskdata/update' in src)
+          '@appshare/fnhub/deskdata/update' in src)
     check("持久目录候选里**没有** /tmp",
           not re.search(r'_UPD_FPK_DIR_CANDIDATES\s*=\s*\([^)]*/tmp', src, re.S))
     upd = extract_function(src, "_update_worker")
@@ -222,7 +222,7 @@ def main():
         #    而「崩掉」不等于「报红」⇒ 变异测试会以为没漏网。
         #    ⇒ 一律用 in 判断，缺闸门 ⇒ 该项报红而不是崩。
         _gate_pos = scontent.find('if [ ! -f "$FPK" ]')
-        _uninst_pos = scontent.find("uninstall fnstyle")
+        _uninst_pos = scontent.find("uninstall fnhub")
         check("脚本在 uninstall **之前**做存在性检查",
               _gate_pos >= 0 and _uninst_pos >= 0 and _gate_pos < _uninst_pos,
               "gate=%s uninstall=%s" % (_gate_pos, _uninst_pos))
@@ -251,7 +251,7 @@ def main():
         #   ⚠️ 这里测的是**真 fpk 的魔数**：写法若是 grep "1f 8b"，
         #      而 od 实际输出 "1f  8b"（双空格）⇒ 永远不匹配 ⇒
         #      真实更新包也会被当坏包拦下 ⇒ 永远装不上（比原 bug 更隐蔽）。
-        good = make_fake_gzip(os.path.join(td, "fnstyle_update_1.2.45.fpk"))
+        good = make_fake_gzip(os.path.join(td, "fnhub_update_1.2.45.fpk"))
         spath2b, _ = build_script(src, good, persist_dir=persist)
         p2b, calls2b, log2b, _ = run_script(spath2b, td, persist_dir=persist)
         check("★ 真实 gzip 包能通过魔数闸门（不是被误判为坏包）",
@@ -260,7 +260,7 @@ def main():
 
         # --- B3: 正常 fpk ⇒ 走完整流程 ---
         spath3, scontent3 = build_script(src, good, persist_dir=persist)
-        _u3 = scontent3.find("uninstall fnstyle")
+        _u3 = scontent3.find("uninstall fnhub")
         _i3 = scontent3.find("install-fpk")
         check("脚本在 uninstall 之后才 install-fpk",
               _u3 >= 0 and _i3 >= 0 and _u3 < _i3,
@@ -269,17 +269,17 @@ def main():
         #   否则 B1/B2 的「没有执行 uninstall」是因为桩根本没跑，而不是因为闸门拦住了。
         p3, calls3, log3, res3 = run_script(spath3, td, persist_dir=persist)
         check("★ 自检：桩被真调用（uninstall+install 都进桩了）",
-              "uninstall fnstyle" in calls3 and "install-fpk" in calls3,
+              "uninstall fnhub" in calls3 and "install-fpk" in calls3,
               "calls=%s log=%s" % (calls3[:400], log3[-400:]))
         check("★ 自检：正常流程确实先卸载再安装",
-              calls3.find("uninstall fnstyle") < calls3.find("install-fpk"),
+              calls3.find("uninstall fnhub") < calls3.find("install-fpk"),
               "calls=%s" % calls3[:400])
 
     print("\n[C] 回滚：卸载后安装失败 ⇒ 用旧版包重装")
     check("脚本含「新版安装失败 ⇒ 启动回滚」分支",
           "启动回滚" in scontent3)
-    check("脚本含旧版包查找（fnstyle_*.fpk，排除自身）",
-          re.search(r'OLD=.*fnstyle_\*\.fpk', scontent3) is not None and
+    check("脚本含旧版包查找（fnhub_*.fpk，排除自身）",
+          re.search(r'OLD=.*fnhub_\*\.fpk', scontent3) is not None and
           "grep -v" in scontent3)
     check("回滚分支里会再次调用 install-fpk",
           scontent3.count("install-fpk") >= 3)
@@ -287,38 +287,38 @@ def main():
           "check_installed" in scontent3 and
           'list 2>/dev/null | grep -qE' in scontent3,
           "check_installed=%s" % ("check_installed" in scontent3))
-    check("回滚成功判定不再只依赖 /var/apps/fnstyle 目录",
-          scontent3.count("-d /var/apps/fnstyle") <= 1,
-          "count=%d" % scontent3.count("-d /var/apps/fnstyle"))
+    check("回滚成功判定不再只依赖 /var/apps/fnhub 目录",
+          scontent3.count("-d /var/apps/fnhub") <= 1,
+          "count=%d" % scontent3.count("-d /var/apps/fnhub"))
     # ★ 安装前必须清同名 -tpk 残留（否则 code:10233 ⇒ 装不上）
     check("安装前清理同名 -tpk 残留",
-          "appcenter-downloads/fnstyle-*-tpk" in scontent3 and
+          "appcenter-downloads/fnhub-*-tpk" in scontent3 and
           'rm -rf "$d"' in scontent3,
           "")
-    check("清理 -tpk 时不碰壳的残留（fnstyle-dk-* 跳过）",
-          "fnstyle-dk-*) continue" in scontent3,
+    check("清理 -tpk 时不碰壳的残留（fnhub-dk-* 跳过）",
+          "fnhub-dk-*) continue" in scontent3,
           "")
 
     # ★★★ C4 **行为断言**：新版装不上时，脚本必须真的拿**旧版包**去装。
     #   这条直接对应用户投诉「卸载了没装上、应用消失」——
     #   只查源码里有「回滚」两个字是不够的，必须看它**真的调了 install-fpk 装旧包**。
-    #   做法：造两份包（新版 fnstyle_update_1.2.45.fpk + 旧版 fnstyle_1.2.43.fpk），
-    #        跑脚本；因为本机装不出 /var/apps/fnstyle ⇒ 安装判定必然失败
+    #   做法：造两份包（新版 fnhub_update_1.2.45.fpk + 旧版 fnhub_1.2.43.fpk），
+    #        跑脚本；因为本机装不出 /var/apps/fnhub ⇒ 安装判定必然失败
     #        ⇒ 必然走回滚分支 ⇒ 观察桩是否收到「用旧包安装」的调用。
     with tempfile.TemporaryDirectory() as td2:
         persist2 = os.path.join(td2, "persist")
         os.makedirs(persist2, exist_ok=True)
-        new_fpk = make_fake_gzip(os.path.join(persist2, "fnstyle_update_1.2.45.fpk"))
-        old_fpk = make_fake_gzip(os.path.join(persist2, "fnstyle_1.2.43.fpk"))
+        new_fpk = make_fake_gzip(os.path.join(persist2, "fnhub_update_1.2.45.fpk"))
+        old_fpk = make_fake_gzip(os.path.join(persist2, "fnhub_1.2.43.fpk"))
         spath4, scontent4 = build_script(src, new_fpk, persist_dir=persist2)
-        # installed=False ⇒ 桩的 list 报告「fnstyle 不在已装列表」
+        # installed=False ⇒ 桩的 list 报告「fnhub 不在已装列表」
         #   ⇒ 模拟真实安装失败 ⇒ 脚本应走回滚分支
         p4, calls4, log4, res4 = run_script(spath4, td2, persist_dir=persist2,
                                              installed=False)
         check("★ 行为：新版装不上时脚本进入回滚分支（日志有「启动回滚」）",
               "启动回滚" in log4, "log=%s" % log4[-500:])
         check("★ 行为：回滚时确实用**旧版包**调了 install-fpk",
-              ("fnstyle_1.2.43.fpk" in calls4),
+              ("fnhub_1.2.43.fpk" in calls4),
               "calls=%s" % calls4[-600:])
         # ⚠️ 不能断言「calls 里完全没有新版包」—— 新版包**本来就应该**
         #    先在原卷 + 各卷上重试一遍（这是正常的重试策略）。
@@ -326,8 +326,8 @@ def main():
         _rb_pos = log4.find("启动回滚")
         _calls_after_rb = calls4[_rb_pos:] if _rb_pos >= 0 else ""
         check("★ 行为：回滚阶段之后不再用新版包（只用旧版包兜底）",
-              _rb_pos >= 0 and "fnstyle_1.2.43.fpk" in _calls_after_rb
-              and "fnstyle_update_1.2.45.fpk" not in _calls_after_rb,
+              _rb_pos >= 0 and "fnhub_1.2.43.fpk" in _calls_after_rb
+              and "fnhub_update_1.2.45.fpk" not in _calls_after_rb,
               "after_rollback=%s" % _calls_after_rb[:400])
         check("★ 行为：回滚也失败时写明「手动安装」而不是沉默",
               "手动安装" in res4 or "手动安装" in log4,
@@ -336,21 +336,21 @@ def main():
               p4.returncode != 0, "rc=%s" % p4.returncode)
 
         # ★★★ C5 **回归实机假失败**（2026-12-13 06:31 真机日志坐实）：
-        #   旧判定靠「安装目录存在」（/var/apps/fnstyle 等），但这台 fnOS 上
-        #   那些路径**根本不存在**（真实位置是 /vol1/@appmeta/fnstyle）
+        #   旧判定靠「安装目录存在」（/var/apps/fnhub 等），但这台 fnOS 上
+        #   那些路径**根本不存在**（真实位置是 /vol1/@appmeta/fnhub）
         #   ⇒ 安装明明成功（[Info]Installation complete.）却被判失败
         #   ⇒ 误触发回滚 + 前端报「请手动安装」。
-        #   ⇒ 这里模拟「装成功」：桩的 list 报告 fnstyle 已装、
+        #   ⇒ 这里模拟「装成功」：桩的 list 报告 fnhub 已装、
         #      且**磁盘上没有任何安装目录** ⇒ 脚本必须判成功、**不得回滚**。
         with tempfile.TemporaryDirectory() as td3:
             persist3 = os.path.join(td3, "persist")
             os.makedirs(persist3, exist_ok=True)
-            new_fpk3 = make_fake_gzip(os.path.join(persist3, "fnstyle_update_1.2.45.fpk"))
-            make_fake_gzip(os.path.join(persist3, "fnstyle_1.2.43.fpk"))
+            new_fpk3 = make_fake_gzip(os.path.join(persist3, "fnhub_update_1.2.45.fpk"))
+            make_fake_gzip(os.path.join(persist3, "fnhub_1.2.43.fpk"))
             spath5, scontent5 = build_script(src, new_fpk3, persist_dir=persist3)
             p5, calls5, log5, res5 = run_script(spath5, td3, persist_dir=persist3,
                                                  installed=True)
-            check("★ 回归：装成功（list 有 fnstyle）⇒ 脚本判成功、退出码 0",
+            check("★ 回归：装成功（list 有 fnhub）⇒ 脚本判成功、退出码 0",
                   p5.returncode == 0 and res5.strip() == "ok",
                   "rc=%s res=%s" % (p5.returncode, res5))
             check("★ 回归：装成功时**没有**误触发回滚",
@@ -366,10 +366,10 @@ def main():
     print("\n[D] 结果标记与日志落持久路径")
     launcher = extract_function(src, "_launch_detached_installer")
     check("_launch_detached_installer 用 persist_dir 放日志与结果标记",
-          'os.path.join(persist_dir, "fnstyle_update.log")' in launcher and
-          'os.path.join(persist_dir, "fnstyle_update_result")' in launcher)
+          'os.path.join(persist_dir, "fnhub_update.log")' in launcher and
+          'os.path.join(persist_dir, "fnhub_update_result")' in launcher)
     check("日志不再落在 _UPDATE_DIR（/tmp）",
-          'os.path.join(_UPDATE_DIR, "fnstyle_update.log")' not in launcher)
+          'os.path.join(_UPDATE_DIR, "fnhub_update.log")' not in launcher)
     # status 接口也要读持久路径
     check("/api/update/status 读持久路径的结果标记",
           "_resolve_update_persist_dir(), _UPDATE_DIR" in src)

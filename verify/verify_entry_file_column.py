@@ -5,7 +5,7 @@
 【背景 —— 这个 bug 为什么必须有专门的探针】
 
 事故（2026-12-04，老板 NAS 实机，老板亲自定案）：
-  FnStyle 历史版本往 trim_sac.entry 的 `file` 列写了 **'{}'**（JSON 对象），
+  FnHub 历史版本往 trim_sac.entry 的 `file` 列写了 **'{}'**（JSON 对象），
   而 fnOS 侧该列映射为 Go 的 **[]string**（前端 TXe() 里
   `fileTypes: e.fileTypes` + `fileOpener: !!e.fileTypes?.length`
   ⇒ 它就是「这个应用能打开哪些文件类型」的数组）。
@@ -20,7 +20,7 @@
 
 为什么必须有探针守着：
   ① **视觉上完全正常** —— fallback 假图标照样能显示 ⇒ 只有点击才暴露
-  ② 脏数据是**我们自己**写进去的 ⇒ 卸载 FnStyle 也清不掉（官方只清 DB 一部分）
+  ② 脏数据是**我们自己**写进去的 ⇒ 卸载 FnHub 也清不掉（官方只清 DB 一部分）
   ③ 一个字符的改动（'{}' → '[]'）就能让整台 NAS 的桌面全废
   ⇒ 必须在回归里锁死，任何人再写回 '{}' 立刻红。
 
@@ -184,7 +184,7 @@ _orig_psql, _orig_rows = de._psql, de._rows
 de._psql, de._rows = _fake_psql, _fake_rows
 try:
     CAPTURED.clear()
-    de.register_desktop_entry("fnstyle-dk-testapp", title="测试",
+    de.register_desktop_entry("fnhub-dk-testapp", title="测试",
                                mode="direct", port=5244)
     main_sql = "\n".join(s for _, s in CAPTURED)
     ok("B1 register_desktop_entry 执行了 INSERT INTO entry",
@@ -237,7 +237,7 @@ try:
         return [[7]], ""
 
     de._rows = _fake_rows_exists
-    de.register_desktop_entry("fnstyle-dk-testapp", title="测试",
+    de.register_desktop_entry("fnhub-dk-testapp", title="测试",
                                mode="direct", port=5244)
     upd_sql = "\n".join(s for _, s in CAPTURED)
     ok("B7 UPDATE 路径也纠正 file 列",

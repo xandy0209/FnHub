@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FnStyle「配置是否真的呈现」浏览器验证
+FnHub「配置是否真的呈现」浏览器验证
 
 serve 仿真 apply 之后的系统 www/ 目录，用真实 index.html（已由 apply 改写），
 加载真实的 fnstyle-login.js / fnstyle-runtime.js，注入与 fnOS 同构的最小 DOM，
@@ -24,10 +24,10 @@ from playwright.sync_api import sync_playwright
 #   改成「跑完即清沙箱」后就崩（FileNotFoundError）。
 #   ⇒ 正解：**复用 verify_apply_chain.build_sandbox()** 建沙箱
 #     （自己造过一份，但漏了 apply_chain 的部分改写 ⇒ 只有 5/42）。
-SANDBOX = Path('/tmp/fnstyle_sandbox')
+SANDBOX = Path('/tmp/fnhub_sandbox')
 WWW = SANDBOX / 'www'
-SHARE = SANDBOX / 'appshare/fnstyle/deskdata'
-IMG_DIR = WWW / 'deskdata/fnstyle'
+SHARE = SANDBOX / 'appshare/fnhub/deskdata'
+IMG_DIR = WWW / 'deskdata/fnhub'
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 SRC = Path(__file__).resolve().parent.parent
 
@@ -47,11 +47,11 @@ def _ensure_base_cfg():
                 print('⚠️ apply 退出码 %d（继续，可能只是权限受限）' % r.returncode)
         except BaseException as e:
             print('⚠️ 构建沙箱失败：%r' % (e,))
-    cfg_path = SHARE / 'fnstyle.json'
+    cfg_path = SHARE / 'fnhub.json'
     if cfg_path.exists():
         return json.loads(cfg_path.read_text(encoding='utf-8'))
-    cfg = json.loads((SRC / 'app/seed/fnstyle.json').read_text(encoding='utf-8'))
-    # ★ www/deskdata/fnstyle.json 也必须写（前端运行时读的是**这一份**）
+    cfg = json.loads((SRC / 'app/seed/fnhub.json').read_text(encoding='utf-8'))
+    # ★ www/deskdata/fnhub.json 也必须写（前端运行时读的是**这一份**）
     cfg.update({
         'appTitle': 'VerifyNas2026', 'appTitle2': 'VerifyNas2026',
         'web_desc': '验证用站点描述-DESC-2026',
@@ -62,11 +62,11 @@ def _ensure_base_cfg():
     })
     SHARE.mkdir(parents=True, exist_ok=True)
     (WWW / 'deskdata').mkdir(parents=True, exist_ok=True)
-    (WWW / 'deskdata/fnstyle').mkdir(parents=True, exist_ok=True)
+    (WWW / 'deskdata/fnhub').mkdir(parents=True, exist_ok=True)
     body = json.dumps(cfg, ensure_ascii=False, indent=2)
     cfg_path.write_text(body, encoding='utf-8')
-    (WWW / 'deskdata/fnstyle.json').write_text(body, encoding='utf-8')
-    (WWW / 'deskdata/fnstyle/fnstyle.json').write_text(body, encoding='utf-8')
+    (WWW / 'deskdata/fnhub.json').write_text(body, encoding='utf-8')
+    (WWW / 'deskdata/fnhub/fnhub.json').write_text(body, encoding='utf-8')
     return cfg
 
 
@@ -149,13 +149,13 @@ if (!body.querySelector('#probe-login-logo')) {
 PROBE = r"""
 () => {
   var q = function (s) { return document.querySelector(s); };
-  var css = q('#fnstyle_login_card_css');
-  var bg = q('#fnstyle_login_bg_css');
+  var css = q('#fnhub_login_card_css');
+  var bg = q('#fnhub_login_bg_css');
   var wp = q('#fnstyle_wallpaper');
   var wpimg = wp && wp.querySelector('img,video');
   var devimg = q('#probe-device-logo');
   var logo = q('#probe-login-logo');
-  var tb = q('[data-fnstyle-tb-root]') || q('[data-fnstyle-tb]');
+  var tb = q('[data-fnhub-tb-root]') || q('[data-fnhub-tb]');
   var styles = Array.prototype.slice.call(document.querySelectorAll('style'))
       .map(function (s) { return (s.id || '') + '|' + (s.textContent || '').slice(0, 400); });
   return {
@@ -169,7 +169,7 @@ PROBE = r"""
     wallpaper: wpimg ? wpimg.getAttribute('src') : '',
     nasNameNodes: document.querySelectorAll('p.select-none').length,
     taskbarMarked: !!tb,
-    taskbarStyles: styles.filter(function (x) { return /fnstyle_taskbar|flex-direction/i.test(x); })
+    taskbarStyles: styles.filter(function (x) { return /fnhub_taskbar|flex-direction/i.test(x); })
   };
 }
 """
@@ -196,7 +196,7 @@ def run(browser, url, cfg, label, results, dom_ready=False):
     page.on('response', lambda r: bad.append('%d %s' % (r.status, r.url))
             if r.status >= 400 else None)
     payload = json.dumps(cfg, ensure_ascii=False).encode('utf-8')
-    page.route('**/deskdata/fnstyle.json*', lambda route: route.fulfill(
+    page.route('**/deskdata/fnhub.json*', lambda route: route.fulfill(
         status=200, content_type='application/json', body=payload))
     page.goto(url, wait_until='domcontentloaded')
     if not dom_ready:
@@ -248,7 +248,7 @@ def run(browser, url, cfg, label, results, dom_ready=False):
         d['taskbarMarked'] if cfg['Fndesk_taskbar'] == 1 else not d['taskbarMarked'],
         'data 标记=%s taskbar 样式数=%d' % (d['taskbarMarked'], len(d['taskbarStyles'])))
     # 只把「应用自身资源」404 当错误；模拟页面不存在的静态图不计
-    app404 = [x for x in bad if '/deskdata/' in x or 'fnstyle-' in x]
+    app404 = [x for x in bad if '/deskdata/' in x or 'fnhub-' in x]
     rec('应用资源无 4xx', not app404, ','.join(app404[:3]) or ('页面其它404=%d（模拟素材）' % len(bad)))
     rec('无 JS 异常', not errors, '; '.join(errors[:2]) or '无')
 

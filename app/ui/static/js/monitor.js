@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 系统监控前端逻辑
+   FnHub —— 系统监控前端逻辑
    独立成文件（不塞进 app.js）：app.js 已 2000+ 行，监控是独立功能域，
    单独放便于后续独立演进，也避免动 app.js 核心逻辑引入回归。
 
@@ -116,7 +116,7 @@
      ⚠️ 这里**不能**再用 `var TH_TEMP_WARN = 60` 这种常量 ——
         常量在脚本加载时就固化了，后端配置异步回来后永远不生效。
         必须走函数调用（th('tempWarn')），每次用时现取。 */
-  var THRESHOLDS = window.FnStyleThresholds || null;
+  var THRESHOLDS = window.FnHubThresholds || null;
 
   /* 取阈值；thresholds.js 未就绪时退回内置默认值（保证不崩）。 */
   function th(key, fallback) {
@@ -647,7 +647,7 @@
        标题「读写速率」 + 读取/写入两条线色标 + 实时速率数字 + 64px 高的 spark。
      数据来自前端内存里的滑动缓冲 S.diskBuf（每次轮询 push 一次读写速率）。
      窗口长度对齐 fnmonitor 的「近 5 分钟」：fnmonitor 是 5s×60 点，
-     FnStyle 轮询 3s，所以取 100 点同样是 5 分钟（见 BUF_N）。
+     FnHub 轮询 3s，所以取 100 点同样是 5 分钟（见 BUF_N）。
 
      缓冲区额外记一路时间戳（t），用于在曲线下方标出时间锚点
      （窗口起止两端），让用户知道这条曲线对应哪段时间。
@@ -881,7 +881,7 @@
     }).join('') + '</dl>';
   }
 
-  /* 分节标题（FnStyle 自有风格）：左侧 accent 竖条 + 标题文字，
+  /* 分节标题（FnHub 自有风格）：左侧 accent 竖条 + 标题文字，
      右侧可挂一行淡色补充说明（如「近 5 分钟」）。
      与主题库分组标题（.fgroup-title）同一套语言：竖条 + 字重 + 字距。 */
   function dwSec(title, extra) {
@@ -980,7 +980,7 @@
     var notes = '';
     if (d.standby) {
       notes += '<div class="mon-dw-note sleep">💤 <span>这块硬盘已停转休眠。' +
-        'FnStyle 不会主动唤醒它：容量与温度为休眠前的最后读数，SMART 会在它下次被系统唤醒时更新。</span></div>';
+        'FnHub 不会主动唤醒它：容量与温度为休眠前的最后读数，SMART 会在它下次被系统唤醒时更新。</span></div>';
     }
     if (led.lv === 'crit' || led.lv === 'warn') {
       var smText = smartAlertsText(led.smart);
@@ -1445,7 +1445,7 @@
   function renderOverview(d, stats) {
     var box = $('#monOverview');
     if (!box) return;
-    if (!window.FnStyleOverview || !window.FnStyleOverview.render) {
+    if (!window.FnHubOverview || !window.FnHubOverview.render) {
       /* ⚠️ v1.1.89：不要用带 .spin 的 loading 骨架 ——
          overview.js 加载失败时页面会永远转圈，看起来像「彻底坏掉」。
          纯文字提示更诚实。 */
@@ -1459,14 +1459,14 @@
       for (var k in d) payload[k] = d[k];
       payload.powerStats = stats;
     }
-    window.FnStyleOverview.render(box, payload);
+    window.FnHubOverview.render(box, payload);
   }
 
   function renderCore(d) {
     var box = $('#monCore');
     if (!box) return;
-    if (window.FnStyleCompute && window.FnStyleCompute.render) {
-      window.FnStyleCompute.render(d, box);
+    if (window.FnHubCompute && window.FnHubCompute.render) {
+      window.FnHubCompute.render(d, box);
     } else {
       box.innerHTML = '<div class="mon-cmp-note">处理器 / 内存 / 显卡模块未加载</div>';
     }
@@ -1695,7 +1695,7 @@
     /* 硬盘单独一段（对齐 fnmonitor 的 diskThermo）
        ⚠️ v1.1.49：标签改用「存储空间 volN」（用户要求以存储空间名区分硬盘），
           同空间多盘自动追加设备名；休眠盘追加「· 休眠」。
-          旧实现优先插槽号（fnmonitor 的 iDRAC 口径），FnStyle 无 iDRAC，
+          旧实现优先插槽号（fnmonitor 的 iDRAC 口径），FnHub 无 iDRAC，
           实际始终回退到 sda 之类的设备名，难以分辨是哪块盘。 */
     var diskRows = '';
     var diskLbls = diskDisplayLabels(t.disks);
@@ -2222,7 +2222,7 @@
     /* --- ① 大数字区：CPU 温度 + 阈值 ---
        ⚠️ v1.1.44 对齐 fnmonitor SHEETS.temp.build：
           阈值是 **单行** 字符串（fnmonitor: setText(x.thr, `CPU ${TH.tempWarn} / ${TH.tempCrit}℃ · 硬盘 ${TH.diskTempWarn} / ${TH.diskTempCrit}℃`)），
-          之前 FnStyle 写成两行（<br>），观感上右侧被撑高、显得笨重。
+          之前 FnHub 写成两行（<br>），观感上右侧被撑高、显得笨重。
           eyebrow 文案也改成 fnmonitor 的「CPU」（不是「CPU 温度」）。 */
     var cpuLv = tempLevel(cpuTemp);
     html += '<div class="mon-hero">' +
@@ -2349,15 +2349,15 @@
     }
 
     /* --- ④ 趋势图（对齐 fnmonitor 的 SHEETS.temp：温度计之后、风扇之前）--- */
-    if (window.FnStyleCompute && window.FnStyleCompute.chartsHtml) {
-      html += window.FnStyleCompute.chartsHtml('temp');
+    if (window.FnHubCompute && window.FnHubCompute.chartsHtml) {
+      html += window.FnHubCompute.chartsHtml('temp');
     }
 
     /* --- ⑤ 分节明细：风扇 / 电压 / 全部传感器 ---
        ⚠️ v1.1.44 对齐 fnmonitor SHEETS.temp.update：
           风扇 / 电压 / 全部传感器 三段在 fnmonitor 里**都用 kvHTML() 键值表**
           （<div class="card pad kv-card"><dl class="kv">…</dl></div>），
-          之前 FnStyle 把风扇做成「40px 圆形图标 + 大号转速」的卡片列表、
+          之前 FnHub 把风扇做成「40px 圆形图标 + 大号转速」的卡片列表、
           电压做成 2 列卡片网格 —— 与 fnmonitor 观感完全不同。
           现在统一改成 kv 键值表（与「全部传感器」段一致）。 */
     /* 风扇 —— fnmonitor: kvHTML(fans.map(f => [esc(fanName(f)), `${F.int(f.rpm)} RPM`])) */
@@ -2434,13 +2434,13 @@
      ---------------------------------------------------------------------
      ① 点阵：fnmonitor 的大数字是 5×7 的 LED 点阵（每格一颗圆点，未点亮的点
         留淡灰底），截图里「29.2 / 0.25 / ¥6.37」都是这个形态。
-        v1.1.53 之前 FnStyle 用的是普通无衬线粗体数字，视觉上差一档，
+        v1.1.53 之前 FnHub 用的是普通无衬线粗体数字，视觉上差一档，
         v1.1.54 按用户附图还原为点阵。
         实现差异：fnmonitor 是 DOM API 逐格改 class（复用 cells，点位淡入淡出）；
-        FnStyle 总览是 innerHTML 字符串整体重建，这里直接生成 SVG 字符串，
+        FnHub 总览是 innerHTML 字符串整体重建，这里直接生成 SVG 字符串，
         点位状态用 CSS transition 做过渡。字库只保留能耗面板用得到的字符。
      ② 数值口径：fnmonitor 的 F.int / F.d1 / F.kwh / F.yuan（30-core.js）。
-        与 FnStyle 原有的 fmtInt / fmt1 / fmtKwh / fmtYuan 精度不同，
+        与 FnHub 原有的 fmtInt / fmt1 / fmtKwh / fmtYuan 精度不同，
         且 fnmonitor 的金额带 ¥ 前缀。这里另起一套 fnInt / fnD1 / fnKwh /
         fnYuan，能耗卡片统一用 fnmonitor 口径；详情抽屉保持原样不动。
      ===================================================================== */
@@ -2487,7 +2487,7 @@
        硬盘       = 斜线纹理（hatch）
        主板与其他 = 主色 25% 混卡片底
        剩余       = --fill-3
-     FnStyle 用 color-mix 实现同款层次。 */
+     FnHub 用 color-mix 实现同款层次。 */
   function powerParts(p) {
     var parts = [];
     function ok(v) { return v !== null && v !== undefined && !isNaN(v); }
@@ -2582,8 +2582,8 @@
     }
 
     /* --- ③ 趋势图（对齐 fnmonitor 的 SHEETS.power：堆叠条之后、部件明细之前）--- */
-    if (window.FnStyleCompute && window.FnStyleCompute.chartsHtml) {
-      html += window.FnStyleCompute.chartsHtml('power');
+    if (window.FnHubCompute && window.FnHubCompute.chartsHtml) {
+      html += window.FnHubCompute.chartsHtml('power');
     }
 
     /* --- ④ 部件明细 --- */
@@ -2694,7 +2694,7 @@
      总览卡片区每 3 秒轮询重建一次，趋势图放里面会被反复清空。
      宿主已建好图表时不重复创建，只刷新数据。 */
   function renderPanelCharts(d) {
-    if (!window.FnStyleCompute) return;
+    if (!window.FnHubCompute) return;
     var groups = [
       /* ⚠️ v1.1.44：主页「温度和散热」板块按需求去掉
          CPU 温度 / 主板温度两张趋势图卡片 → onlyKeys 传空数组。
@@ -2709,21 +2709,21 @@
       var host = $(g.host);
       if (!host) return;
       if (!host.querySelector('[data-pcharts="' + g.key + '"]')) {
-        host.innerHTML = window.FnStyleCompute.panelChartsHtml(g.key, g.only);
+        host.innerHTML = window.FnHubCompute.panelChartsHtml(g.key, g.only);
         /* ⚠️ v1.1.65：rAF 兜底 —— 标签页切后台时 Chrome 冻结 rAF，
            双层 rAF 不执行 → 板块趋势图永远空白。 */
         var panelInited = false;
         var initPanelOnce = function () {
           if (panelInited) return;
           panelInited = true;
-          window.FnStyleCompute.initPanelCharts(host, g.key);
+          window.FnHubCompute.initPanelCharts(host, g.key);
         };
         requestAnimationFrame(function () {
           requestAnimationFrame(function () { initPanelOnce(); });
         });
         setTimeout(initPanelOnce, 60);
-      } else if (window.FnStyleCompute.refreshPanelCharts) {
-        window.FnStyleCompute.refreshPanelCharts(g.key);
+      } else if (window.FnHubCompute.refreshPanelCharts) {
+        window.FnHubCompute.refreshPanelCharts(g.key);
       }
     });
   }
@@ -2870,7 +2870,7 @@
      -------------------------------------------------------------------------- */
   /* ⚠️ v1.1.84 变更记录（重要，别改回去）：
        ① 电价面板的**实现**仍然留在 monitor.js（这里是全应用唯一一份），
-          但改成**可复用模块**导出（window.FnStyleTariff）——
+          但改成**可复用模块**导出（window.FnHubTariff）——
           之前它是「能耗计算抽屉」的一部分（powerSheetHtml 里硬编码渲染），
           老板要求把配置统一收敛到设置抽屉 ⇒ 渲染位置改了，实现没动。
        ② 为什么实现不搬去 thresholds-ui.js：
@@ -3027,7 +3027,7 @@
         用电与电费、估算参数）**全部覆盖**掉了 —— 用户反馈「抽屉内容没了」。
         现在必须先定位到 [data-tariff-box] 再只更新它。
      ⚠️ v1.1.84：能耗计算抽屉里已不再有电价面板 ⇒ 这个入口基本是空转，
-        真正被用的是 FnStyleTariff.mount() （配置管理抽屉调用）。 */
+        真正被用的是 FnHubTariff.mount() （配置管理抽屉调用）。 */
   function loadTariff(scope) {
     if (!scope || !window.fetch) return;
     var tbox = scope.querySelector ? scope.querySelector('[data-tariff-box]') : null;
@@ -3303,9 +3303,9 @@
       // ⚠️ v1.1.48：计算抽屉（处理器/内存/温度/能耗）开着时同步刷新
       // 此前抽屉只在打开时渲染一次快照，之后 hero/四格/温度计全部冻结
       // （用户反馈「温度与散热抽屉界面打开后其中显示的温度都不变化」）
-      if (window.FnStyleCompute && window.FnStyleCompute.isOpen &&
-          window.FnStyleCompute.isOpen() && window.FnStyleCompute.updateLive) {
-        window.FnStyleCompute.updateLive(d);
+      if (window.FnHubCompute && window.FnHubCompute.isOpen &&
+          window.FnHubCompute.isOpen() && window.FnHubCompute.updateLive) {
+        window.FnHubCompute.updateLive(d);
       }
       return d;
     })
@@ -3465,8 +3465,8 @@
     bindSheetDrawer._done = true;
 
     function open(kind) {
-      if (!window.FnStyleCompute || !window.FnStyleCompute.open) return;
-      window.FnStyleCompute.open(kind, lastData);
+      if (!window.FnHubCompute || !window.FnHubCompute.open) return;
+      window.FnHubCompute.open(kind, lastData);
     }
 
     /* 按钮点击 */
@@ -3607,7 +3607,7 @@
     /* 切到监控标签时开始轮询；切走时停掉（离开标签就没必要继续拉数据）。
        ⚠️ 这里自己监听 .tab 的点击，而不是让 app.js 的 switchTab 来回调 ——
           两个脚本都是普通 <script>，app.js 先加载，若 app.js 在 init() 里
-          直接调用 monitor 的接口，会撞上 monitor.js 尚未定义 window.FnStyleMonitor
+          直接调用 monitor 的接口，会撞上 monitor.js 尚未定义 window.FnHubMonitor
           的时序问题。自己监听彻底避开这个坑。 */
     $$('.tab').forEach(function (t) {
       t.addEventListener('click', function () {
@@ -3641,7 +3641,7 @@
   }
 
   // 暴露给外部（如 app.js）手动触发刷新
-  window.FnStyleMonitor = {
+  window.FnHubMonitor = {
     refresh: refresh,
     /* ⚠️ v1.1.55：测试钩子 —— 供 verify/verify_monitor_render.js 注入
        /api/power/stats 的结果，验证「标题栏徽标 = 摘要行 = 卡内格」
@@ -3676,7 +3676,7 @@
        ③ 加载顺序无要求 —— 阈值抽屉是用户点了才打开的，
           那时 monitor.js 早已加载完毕。
      -------------------------------------------------------------------------- */
-  window.FnStyleTariff = {
+  window.FnHubTariff = {
     /* 把电价面板挂到 host 里（host 会被整体替换内容）。
        返回 Promise，数据到位后 resolve。 */
     mount: mountTariff,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-探针（实跑）：在**真实运行环境**里跑 FnStyle 的 CPU 采集器，测它实际的
+探针（实跑）：在**真实运行环境**里跑 FnHub 的 CPU 采集器，测它实际的
 CPU 百分比产出节奏 —— 验证静态结论「5 秒一帧」（v1.1.90 起）。
 
 做法
@@ -13,12 +13,12 @@ CPU 百分比产出节奏 —— 验证静态结论「5 秒一帧」（v1.1.90 �
   · 同值平台长度
   · 首帧可用耗时（基线 + 等一个窗口 + 差分 ⇒ 应 ≈ 1×窗口 = 5 秒）
 
-与静态探针 `probe_fnstyle_cpu_refresh.py` 互为印证：
+与静态探针 `probe_fnhub_cpu_refresh.py` 互为印证：
   静态探针查「代码里写的常量」，本探针查「跑起来是什么行为」。
 
 用法
 ----
-python3 verify/probe_fnstyle_cpu_runtime.py [--seconds 45]
+python3 verify/probe_fnhub_cpu_runtime.py [--seconds 45]
 """
 import argparse
 import math
@@ -39,7 +39,7 @@ def main():
     args = ap.parse_args()
 
     print("=" * 74)
-    print("FnStyle CPU 采集器实跑 —— 产出节奏验证")
+    print("FnHub CPU 采集器实跑 —— 产出节奏验证")
     print("=" * 74)
 
     try:

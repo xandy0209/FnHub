@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-verify/verify_service_start.py —— FnStyle 服务启动链路的静态回归测试
+verify/verify_service_start.py —— FnHub 服务启动链路的静态回归测试
 
 背景（v1.1.75 修复的真实故障）：
     桌面入口 502 Bad Gateway，而 9910 直连一切正常。
     根因是网关 unix socket 没建起来：
-      · socket 要落在 ${APP_ROOT}/fnstyle.sock
-        （= /usr/local/apps/@appcenter/fnstyle/fnstyle.sock），
-        而该目录的 ACL 只授权 fnstyle 用户与 root：
-            user::rwx / user:fnstyle:rwx / group::r-x / other::r-x
+      · socket 要落在 ${APP_ROOT}/fnhub.sock
+        （= /usr/local/apps/@appcenter/fnhub/fnhub.sock），
+        而该目录的 ACL 只授权 fnhub 用户与 root：
+            user::rwx / user:fnhub:rwx / group::r-x / other::r-x
         管理员账号 xandy0209 没有写权限 → bind 直接
         "[Errno 13] Permission denied" → 网关连不上 → 502。
       · 触发原因：手工用普通用户执行 cmd/main start，
         服务就以那个普通用户的身份跑起来了。
 
     同时还有一个连带问题：CGI 的版本检查日志写死
-    /tmp/fnstyle_version_check.log，该文件被别的身份先创建后，
+    /tmp/fnhub_version_check.log，该文件被别的身份先创建后，
     CGI 追加会报 Permission denied 并刷进 server.log 的 CGI stderr。
 
 本测试做**静态断言**（不真的起服务、不碰 NAS），
@@ -109,8 +109,8 @@ def main():
           "guard=%d launch=%d" % (idx_guard, idx_launch))
 
     # A5: 根因注释必须写明 socket 目录 ACL
-    check("注释写明 socket 目录只授权 fnstyle/root",
-          'user:fnstyle:rwx' in src or 'ACL' in src,
+    check("注释写明 socket 目录只授权 fnhub/root",
+          'user:fnhub:rwx' in src or 'ACL' in src,
           "缺少 ACL 根因说明，后人容易再踩")
 
     # A6: 注释写明 smartctl 需要 root（降权会丢 SMART 数据）
@@ -157,8 +157,8 @@ def main():
     print("\n[D] index.cgi 版本检查日志落点")
 
     # D1: 不再有写死 /tmp 的重定向
-    hard_tmp = re.search(r'>>\s*"?/tmp/fnstyle_version_check\.log', cgi)
-    check("不再写死 >> /tmp/fnstyle_version_check.log",
+    hard_tmp = re.search(r'>>\s*"?/tmp/fnhub_version_check\.log', cgi)
+    check("不再写死 >> /tmp/fnhub_version_check.log",
           hard_tmp is None,
           "仍存在写死的 /tmp 重定向，会因属主不同报 Permission denied")
 
@@ -176,11 +176,11 @@ def main():
     print("\n[E] socket 路径与 ui/config 声明一致")
     cfg = read(os.path.join(ROOT, "app", "ui", "config"))
     check("ui/config 声明了 gatewaySocket", 'gatewaySocket' in cfg, "缺少")
-    check("ui/config 的 gatewayPrefix 是 /app/fnstyle",
-          '"gatewayPrefix": "/app/fnstyle"' in cfg,
-          "gatewayPrefix 不是 /app/fnstyle → 应用中心会整段丢弃")
-    check("cmd/main 的 socket 名是 fnstyle.sock",
-          'fnstyle.sock' in src, "cmd/main 未使用 fnstyle.sock")
+    check("ui/config 的 gatewayPrefix 是 /app/fnhub",
+          '"gatewayPrefix": "/app/fnhub"' in cfg,
+          "gatewayPrefix 不是 /app/fnhub → 应用中心会整段丢弃")
+    check("cmd/main 的 socket 名是 fnhub.sock",
+          'fnhub.sock' in src, "cmd/main 未使用 fnhub.sock")
 
     # ---------------- F. 版本号四处一致 ----------------
     print("\n[F] 版本号一致性")

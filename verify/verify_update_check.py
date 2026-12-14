@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""验证 FnStyle 自动更新检查（GET /api/version）。
+"""验证 FnHub 自动更新检查（GET /api/version）。
 
 直接驱动 app/ui/index.cgi，用本地 HTTP 服务模拟三种场景：
   ① 远程版本高于本地   → updateAvailable=true，latest 与 downloadUrl/changelog 透传
@@ -93,13 +93,13 @@ def run_cgi(version_url, api_url):
         "REQUEST_URI": "/api/version",
         "QUERY_STRING": "",
         "PATH_INFO": "/api/version",
-        "SCRIPT_NAME": "/cgi/ThirdParty/fnstyle/index.cgi",
-        "TRIM_DATA_SHARE_PATHS": "/tmp/fnstyle_vercheck_share",
-        "FNSTYLE_VERSION_URL": version_url,
+        "SCRIPT_NAME": "/cgi/ThirdParty/fnhub/index.cgi",
+        "TRIM_DATA_SHARE_PATHS": "/tmp/fnhub_vercheck_share",
+        "FNHUB_VERSION_URL": version_url,
     })
     # 保证 curl/python3 在 PATH 里
     env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-    os.makedirs("/tmp/fnstyle_vercheck_share/deskdata", exist_ok=True)
+    os.makedirs("/tmp/fnhub_vercheck_share/deskdata", exist_ok=True)
     p = subprocess.run(
         ["/bin/bash", _prepared_cgi()],
         env=env,
@@ -168,7 +168,7 @@ def main():
     remote = {
         "version": newer,
         "releaseDate": "2026-12-01",
-        "downloadUrl": "https://example.com/fnstyle_%s_all.fpk" % newer,
+        "downloadUrl": "https://example.com/fnhub_%s_all.fpk" % newer,
         "changelog": "测试变更说明",
     }
     Srv.payload = json.dumps(remote).encode("utf-8")
@@ -225,8 +225,8 @@ def main():
         "body": "通过 Releases API 下发",
         "assets": [
             {"name": "readme.txt", "browser_download_url": "https://example.com/readme.txt"},
-            {"name": "fnstyle_%s_all.fpk" % newer2,
-             "browser_download_url": "https://example.com/fnstyle_%s_all.fpk" % newer2},
+            {"name": "fnhub_%s_all.fpk" % newer2,
+             "browser_download_url": "https://example.com/fnhub_%s_all.fpk" % newer2},
         ],
     }
     Srv.payload = json.dumps(api_body).encode("utf-8")
@@ -242,7 +242,7 @@ def main():
     rec("latest 解析为 %s（去 v）" % newer2, bool(r and r.get("latest") == newer2),
         "latest=%s" % (r or {}).get("latest"))
     rec("downloadUrl 取 .fpk 附件", bool(r and r.get("downloadUrl") ==
-                                          "https://example.com/fnstyle_%s_all.fpk" % newer2))
+                                          "https://example.com/fnhub_%s_all.fpk" % newer2))
 
     # ---------- 场景 ⑤：多行 changelog（v1.1.99 实机 bug 复现）----------
     # 根因：旧版 parse_remote 用 TAB 分隔单行输出 5 字段，
@@ -262,7 +262,7 @@ def main():
     multi = {
         "version": "9.9.9",
         "releaseDate": "2026-11-29T18:20:00+08:00",
-        "downloadUrl": "https://example.com/fnstyle_9.9.9_all.fpk",
+        "downloadUrl": "https://example.com/fnhub_9.9.9_all.fpk",
         "changelog": multi_note,
         "sha256": "f" * 64,
     }
@@ -306,7 +306,7 @@ import shutil  # noqa: E402
 def _atexit_cleanup():
     """删沙箱与临时 CGI 副本（吞掉一切异常，含 SystemExit）。"""
     try:
-        shutil.rmtree('/tmp/fnstyle_vercheck_share', ignore_errors=True)
+        shutil.rmtree('/tmp/fnhub_vercheck_share', ignore_errors=True)
     except BaseException:
         pass
     # ★ v1.2.31：删掉注入用的 index.cgi 副本（别留在源码目录里）

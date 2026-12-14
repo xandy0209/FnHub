@@ -197,8 +197,8 @@ def main():
             try:
                 page.evaluate(
                     """() => {
-                        if (typeof window.__fnstyleSetScrollLock === 'function') {
-                            window.__fnstyleSetScrollLock(true);
+                        if (typeof window.__fnhubSetScrollLock === 'function') {
+                            window.__fnhubSetScrollLock(true);
                             return 'called';
                         }
                         return 'no-api';

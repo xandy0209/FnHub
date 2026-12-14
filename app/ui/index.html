@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FnStyle</title>
+<title>FnHub</title>
 <link rel="icon" href="images/icon_64.png">
 <link rel="stylesheet" href="static/css/app.css">
 </head>
@@ -19,7 +19,7 @@
        页面里再画一个会重复（见用户 2026-11-12 反馈）。 -->
   <div class="wrap topbar">
     <div>
-      <h1>FnStyle</h1>
+      <h1>FnHub</h1>
       <div class="sub">飞牛个性化设置 &amp; 丰富主题库 — 集中管理，一键应用</div>
     </div>
     <!-- 顶栏右侧：当前版本号 + 检查更新入口
@@ -29,7 +29,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.52</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.53</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -55,10 +55,10 @@
        JS 把「应用到系统」按钮挂进去；切到其它标签时移除。 -->
   <div class="wrap tabbar">
     <div class="tabs">
-      <!-- ⚠️ v1.2.46：「Fnstyle主题库」不再是独立标签 ⇒ 主题库以卡片形式
-           搬进了「Fnstyle个性化设置」标签页（见 #panel-personalize 内的 #themesCard）。
+      <!-- ⚠️ v1.2.46：「Fnhub主题库」不再是独立标签 ⇒ 主题库以卡片形式
+           搬进了「Fnhub个性化设置」标签页（见 #panel-personalize 内的 #themesCard）。
            ⇒ 这个标签按钮已删除。 -->
-      <button class="tab active" data-tab="personalize">🎚 Fnstyle个性化设置</button>
+      <button class="tab active" data-tab="personalize">🎚 Fnhub个性化设置</button>
       <button class="tab" data-tab="monitor">📊 系统监控</button>
       <button class="tab" data-tab="tools">🧰 系统工具</button>
       <div class="spacer"></div>
@@ -88,16 +88,16 @@
   </div>
 
   <!-- ====================== 面板一：个性化设置 ====================== -->
-  <!-- ⚠️ v1.2.46（老板需求）：「将 Fnstyle 个性化设置的内容放到一个卡片中显示，
-       将 Fnstyle 主题库的内容放到一个卡片放到 Fnstyle 个性化设置标签页中显示，
+  <!-- ⚠️ v1.2.46（老板需求）：「将 Fnhub 个性化设置的内容放到一个卡片中显示，
+       将 Fnhub 主题库的内容放到一个卡片放到 Fnhub 个性化设置标签页中显示，
        卡片都提供收起和展开的能力，默认都收起显示，方式与其他标签的卡片一致。」
        ⇒ 本面板现在有**两张卡片**：
          ① personalizeCard —— 个性化设置内容（原来那个无 header 的裸卡片）
-         ② themesCard      —— 主题库（从「Fnstyle主题库」标签页整块搬过来）
+         ② themesCard      —— 主题库（从「Fnhub主题库」标签页整块搬过来）
        两张卡片都用 data-card-id + data-card-default-folded="1"
        ⇒ 默认收起；点标题栏或右侧箭头都能展开（与其他标签页完全一致）。
 
-       ⚠️ 「Fnstyle主题库」不再是**独立标签**了 ⇒ 顶栏那个按钮已删除，
+       ⚠️ 「Fnhub主题库」不再是**独立标签**了 ⇒ 顶栏那个按钮已删除，
           主题库以卡片形式嵌在本面板内。
           ⚠️ #panel-themes 这个面板 ID **保留不动**（app.js 的 switchTab、
              探针脚本都按它找）⇒ 它现在被**嵌套**在 #panel-personalize 内部，
@@ -106,7 +106,7 @@
     <!-- ============ 个性化设置 ============ -->
     <div class="card" id="personalizeCard" data-card-id="personalize-settings" data-card-default-folded="1">
       <header>
-        <h2><span class="tools-ico" aria-hidden="true">🎚</span> Fnstyle 个性化设置</h2>
+        <h2><span class="tools-ico" aria-hidden="true">🎚</span> Fnhub 个性化设置</h2>
         <span class="spacer"></span>
         <button class="btn sm icon-btn card-fold" type="button"
                 data-card-fold="personalize-settings" title="展开" aria-label="展开"
@@ -122,11 +122,11 @@
       </div>
     </div>
 
-    <!-- ============ 主题库（从「Fnstyle主题库」标签页搬来） ============ -->
+    <!-- ============ 主题库（从「Fnhub主题库」标签页搬来） ============ -->
     <div class="panel" id="panel-themes">
       <div class="card lib-card" id="themesCard" data-card-id="personalize-themes" data-card-default-folded="1">
         <header>
-          <h2><span class="tools-ico" aria-hidden="true">🎨</span> Fnstyle 主题库</h2>
+          <h2><span class="tools-ico" aria-hidden="true">🎨</span> Fnhub 主题库</h2>
           <span class="spacer"></span>
           <span class="theme-count" id="themeCount">—</span>
           <button class="btn sm icon-btn card-fold" type="button"
@@ -477,7 +477,7 @@
     <!-- ============ Fn在线影视插件 ============ -->
     <!-- v1.2.40：新增「Fn在线影视插件」卡片。
          能力：把 fnm-lite（飞牛影视轻量在线源插件）的一键安装 / 一键升级 /
-               版本监测都收进 FnStyle 里，用户不必自己去应用中心手动装包。
+               版本监测都收进 FnHub 里，用户不必自己去应用中心手动装包。
          ⚠️ 依赖：官方「飞牛影视（trim.media）」必须已装且在运行，否则装不了。 -->
     <div class="card tools-card" id="fnmCard" data-card-id="tools-fnm" data-card-default-folded="1">
       <header>
@@ -759,7 +759,7 @@
 <script src="static/js/card-fold.js"></script>
 <!-- ⚠️ v1.1.79：thresholds.js 必须**先于** monitor.js / compute.js / overview.js
      加载 —— 后三者要在顶层取 TH（阈值 getter），thresholds.js 负责在
-     window 上挂 window.FnStyleThresholds。即使顺序反了也不会崩
+     window 上挂 window.FnHubThresholds。即使顺序反了也不会崩
      （本文件加载时会立刻塞一个带默认值的桩），但会先用默认值再更新。 -->
 <script src="static/js/thresholds.js"></script>
 <script src="static/js/monitor.js"></script>
@@ -767,23 +767,23 @@
 <script src="static/js/compute.js"></script>
 <!-- ⚠️ v1.1.70：概览六卡片（大数字 / 环形仪表 / 迷你趋势线）
      必须在 monitor.js **之后**加载 —— monitor.js 的 render() 会调用
-     window.FnStyleOverview.render()，而脚本是顺序执行的，
+     window.FnHubOverview.render()，而脚本是顺序执行的，
      反过来会报「概览模块未加载」。 -->
 <script src="static/js/overview.js"></script>
 <!-- ⚠️ v1.1.79：阈值配置抽屉 UI —— 必须放在 thresholds.js 之后
-     （它要用 window.FnStyleThresholds），但可放在 overview.js 之后，
+     （它要用 window.FnHubThresholds），但可放在 overview.js 之后，
      因为它只在用户点击顶栏按钮时才工作。 -->
 <script src="static/js/thresholds-ui.js"></script>
 <!-- 🧰 系统工具：Docker 应用发布桌面。
      ⚠️ 必须在 app.js **之后**加载 —— 它要用 app.js 挂在 window 上的
-     FnStyleToast（提示样式统一），并在切到「系统工具」标签时被调用。 -->
+     FnHubToast（提示样式统一），并在切到「系统工具」标签时被调用。 -->
 <script src="static/js/docker-desktop.js"></script>
 <!-- 🧹 系统工具：系统清理。
-     ⚠️ 同样必须在 app.js 之后加载（要用 window.FnStyleToast）。
+     ⚠️ 同样必须在 app.js 之后加载（要用 window.FnHubToast）。
      依赖 cleanup.js 自身的 api() 封装（带 AbortController 超时）。 -->
 <script src="static/js/cleanup.js"></script>
 <!-- 🎬 系统工具：Fn在线影视插件（fnm-lite）。
-     ⚠️ 必须在 app.js 之后加载（要用 window.FnStyleToast 统一提示样式）。
+     ⚠️ 必须在 app.js 之后加载（要用 window.FnHubToast 统一提示样式）。
      依赖自身的 api() 封装（带 AbortController 超时）。 -->
 <script src="static/js/fnm-plugin.js"></script>
 <!-- 🧭 fnOS 原生窗口标题栏注入：「刷新」+「新标签页」（v1.1.104）

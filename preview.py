@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""FnStyle 本地预览服务（开发/演示用，仅依赖 Python 3 标准库）
+"""FnHub 本地预览服务（开发/演示用，仅依赖 Python 3 标准库）
 
-用途：不装到飞牛 NAS 也能完整打开并操作 FnStyle 界面 ——
-      「Fnstyle个性化设置」「Fnstyle主题库」两个标签页、五个库源、
+用途：不装到飞牛 NAS 也能完整打开并操作 FnHub 界面 ——
+      「Fnhub个性化设置」「Fnhub主题库」两个标签页、五个库源、
       31 个主题、库源管理/编辑/添加弹窗、主题预览、配置保存、图片上传、
       「应用到系统」按钮，全部可点可用。
 
@@ -17,7 +17,7 @@
       python3 preview.py --reset        # 清空本地预览数据，回到出厂默认
 
 数据落点：.preview-data/（不进 fpk 包）
-默认图片与壁纸：优先取 pic/ 目录，其次 app/seed/fnstyle/，两者同源。
+默认图片与壁纸：优先取 pic/ 目录，其次 app/seed/fnhub/，两者同源。
 """
 
 import argparse
@@ -63,7 +63,7 @@ CONFIG_FILE = DATA_DIR / "config.json"
 LIBS_FILE = DATA_DIR / "theme_libs.json"
 THEMES_FILE = DATA_DIR / "themes.json"
 
-SEED_CONFIG = SEED_DIR / "fnstyle.json"
+SEED_CONFIG = SEED_DIR / "fnhub.json"
 SEED_LIBS = SEED_DIR / "theme_list.json"
 SEED_CACHE = SEED_DIR / "theme_cache"   # 出厂内置的主题库快照（离线也能看到 31 个主题）
 
@@ -181,10 +181,10 @@ def safe_name(name):
 
 
 def find_resource(name):
-    """上传文件 → pic/ 默认素材 → seed/fnstyle/ 兜底。"""
+    """上传文件 → pic/ 默认素材 → seed/fnhub/ 兜底。"""
     if not name or ".." in name or name.startswith("/"):
         return None
-    for cand in (UPLOAD_DIR / name, PIC_DIR / name, SEED_DIR / "fnstyle" / name):
+    for cand in (UPLOAD_DIR / name, PIC_DIR / name, SEED_DIR / "fnhub" / name):
         if cand.is_file():
             return cand
     return None
@@ -506,7 +506,7 @@ def mock_power_daily(days=30):
 # HTTP
 # --------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
-    server_version = "FnStylePreview/1.0"
+    server_version = "FnHubPreview/1.0"
 
     def log_message(self, fmt, *args):
         # 只打印 API 与异常，静态资源不刷屏
@@ -723,9 +723,9 @@ class Handler(BaseHTTPRequestHandler):
             if not raw:
                 return self.send_json(fail("上传内容为空"))
             safe = safe_name(original) or ("upload" + (Path(original).suffix or ".bin"))
-            stored = "fnstyle_" + safe
+            stored = "fnhub_" + safe
             write_bytes(UPLOAD_DIR / stored, raw)
-            url = "/deskdata/fnstyle/" + stored
+            url = "/deskdata/fnhub/" + stored
             cfg = read_json(CONFIG_FILE, {})
             cfg[field] = url
             write_json(CONFIG_FILE, cfg)
@@ -751,7 +751,7 @@ def bind_server(host, port):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="FnStyle 本地预览服务")
+    ap = argparse.ArgumentParser(description="FnHub 本地预览服务")
     ap.add_argument("--port", type=int, default=8765, help="起始端口（默认 8765，被占用则自动顺延）")
     ap.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     ap.add_argument("--reset", action="store_true", help="清空预览数据，恢复出厂默认")
@@ -765,7 +765,7 @@ def main():
     themes = read_json(THEMES_FILE, [])
     libs = read_json(LIBS_FILE, [])
     server, port = bind_server(args.host, args.port)
-    print("FnStyle 本地预览已启动")
+    print("FnHub 本地预览已启动")
     print("  地址      : http://%s:%d/" % (args.host, port))
     print("  库源      : %d 个   预置主题: %d 个" % (len(libs), len(themes)))
     print("  默认素材  : pic/（loginBackground / loginLogo / deviceLogo / webFavicon / desktopWallpaper）")

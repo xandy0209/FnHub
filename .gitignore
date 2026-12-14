@@ -6,6 +6,8 @@ verify/.sandbox*/
 
 # ---- 构建中间产物（根目录）----
 /app.tgz
+# v1.2.53 改名：产物前缀由 fnstyle_* 变为 fnhub_*
+/fnhub_*.fpk
 /fnstyle_*.fpk
 /fpk/
 

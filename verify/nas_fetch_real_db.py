@@ -8,7 +8,7 @@
 通道（全部经过 trim-cli 的 relay 通道，不依赖直连）：
    ① 用 `trim-cli docker container create` 起一个 python:3.12-alpine 容器，
       挂载宿主机的 /usr/local 与 /vol1 —— 容器内以 root 身份**只读**打开
-      /usr/local/apps/@appdata/fnstyle/storage.db；
+      /usr/local/apps/@appdata/fnhub/storage.db；
    ② 容器把导出结果写到 /vol1/1000/<文件>；
    ③ `trim-cli file download-url` + relay 代理 dump 取真实 URI 下载回本地。
 
@@ -25,7 +25,7 @@ import sys
 import time
 
 TRIM = os.path.expanduser('~/.workbuddy/skills/fnos/scripts/trim-cli')
-DB_ON_NAS = '/usr_local/apps/@appdata/fnstyle/storage.db'
+DB_ON_NAS = '/usr_local/apps/@appdata/fnhub/storage.db'
 WORKDIR = '/vol1/1000'
 HOST_FILE = WORKDIR + '/fnprobe_out.json'
 

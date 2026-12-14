@@ -24,7 +24,7 @@
     '内网访问则直连容器端口，外网访问则用上面填的外网 URL。' +
     '外网 URL 留空时，仅内网可用（外网访问会提示“外网访问未配置”）。';
 
-  /* 相对路径：页面 URL 形如 /cgi/ThirdParty/fnstyle/index.cgi/ 或 /app/fnstyle/
+  /* 相对路径：页面 URL 形如 /cgi/ThirdParty/fnhub/index.cgi/ 或 /app/fnhub/
      → 'api/xxx' 会正确落到 index.cgi 之下（与 app.js 的 api('config') 同源）。 */
   var loaded = false;
   var loading = false;
@@ -40,8 +40,8 @@
   /* 轻量提示：优先用 app.js 的 toast，挂不上就退回 alert */
   function notify(msg, kind) {
     try {
-      if (typeof window.FnStyleToast === 'function') {
-        window.FnStyleToast(msg, kind);
+      if (typeof window.FnHubToast === 'function') {
+        window.FnHubToast(msg, kind);
         return;
       }
     } catch (e) { /* ignore */ }
@@ -124,7 +124,7 @@
 
      ⚠️ 为什么用 <a> 而不是纯文本：
        外网地址的真实用途就是「拿这个地址从外网访问」⇒ 直接可点最省事。
-       target=_blank + rel=noopener ⇒ 不影响 FnStyle 自身窗口。
+       target=_blank + rel=noopener ⇒ 不影响 FnHub 自身窗口。
        ★ 只做「显示」这一件事：按老板「简单≠简陋、功能按字面锁死」的偏好，
          **不擅自加复制按钮 / 二维码 / 跳转历史等增值功能**。 */
   function extAddrRow(url) {
@@ -319,7 +319,7 @@
      老板实测（2026-12-10）：「很多时候打开都加载不出来，需要刷新一下才行」。
 
      已定位的根因（后端侧已修，见 docker_desktop._inspect_many 与
-     fnstyle_server 的短 TTL 缓存）：/api/docker/apps 要跑 `docker ps` +
+     fnhub_server 的短 TTL 缓存）：/api/docker/apps 要跑 `docker ps` +
      N 次 docker inspect + 一次 psql，实机耗时 3~25 秒。
 
      ⇒ 前端侧补三样，让「慢」与「坏」在 UI 上可区分：
@@ -630,5 +630,5 @@
   }
 
   /* 暴露给 app.js 的标签切换钩子 */
-  window.FnStyleDockerDesktop = { ensure: ensure, reload: function () { loaded = true; load(); } };
+  window.FnHubDockerDesktop = { ensure: ensure, reload: function () { loaded = true; load(); } };
 })();

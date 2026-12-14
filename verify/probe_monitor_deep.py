@@ -384,8 +384,8 @@ def main():
     })()""")
     c.pump(1.0)
     # 打开能耗抽屉（电价面板在能耗抽屉里）
-    c.js("(function(){window.FnStyleCompute.open('power', "
-         "window.FnStyleMonitor.lastData());return 'ok';})()")
+    c.js("(function(){window.FnHubCompute.open('power', "
+         "window.FnHubMonitor.lastData());return 'ok';})()")
     c.pump(3.0)
     tb = c.js(r"""(function(){
       var box = document.querySelector('#monComputeBody [data-tariff-box]') ||

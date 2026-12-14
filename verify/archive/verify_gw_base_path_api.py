@@ -12,11 +12,11 @@
 --------------------------------------------------------------------------
 ① 主 nginx access.log（宿主 /usr/trim/nginx/logs/access.log）
    老板 22:37:02 的会话：
-     /app/fnstyle-dk-openlist/assets/*.js?v=...   全部 200、字节正确
-     /app/fnstyle-dk-openlist/api/public/*        全部 200、字节正确
+     /app/fnhub-dk-openlist/assets/*.js?v=...   全部 200、字节正确
+     /app/fnhub-dk-openlist/api/public/*        全部 200、字节正确
    ⇒ **资产和 API 都正常到达网关** ⇒ 不是 404 / 缓存 / 鉴权问题
 
-② 网关自己的 access.log（@appdata/fnstyle-dk-openlist/gw.access.log）
+② 网关自己的 access.log（@appdata/fnhub-dk-openlist/gw.access.log）
      GET /manifest.json -> 200 len=165 orig=165 rew=0
    ⇒ 唯一收到过的 manifest 请求**不带前缀、不带 query**
      ⇒ 老板请求的 /app/<name>/manifest.json?v=... **从未到达网关**
@@ -78,7 +78,7 @@ spec = importlib.util.spec_from_file_location("gwproxy", GW)
 gw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gw)
 
-PFX = "/app/fnstyle-dk-openlist"
+PFX = "/app/fnhub-dk-openlist"
 
 OL_HTML = """<!doctype html>
 <html>
@@ -151,8 +151,8 @@ def main():
     check("OPENLIST_CONFIG 仍在", "OPENLIST_CONFIG" in out)
 
     print("\n【④】路由基准未被污染")
-    check("路径里不含 '/app/fnstyle-dk-openlist/@init'",
-          "/app/fnstyle-dk-openlist/@init" not in out)
+    check("路径里不含 '/app/fnhub-dk-openlist/@init'",
+          "/app/fnhub-dk-openlist/@init" not in out)
 
     print("\n【⑤】反向验证：旧实现（base_path 带前缀）必须判失败")
     # 模拟「上游 HTML 自带前缀化 base_path」⇒ 网关应把它拨回 '/'

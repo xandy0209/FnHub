@@ -143,7 +143,7 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 
-sandbox.FnStyleToast = function () {};
+sandbox.FnHubToast = function () {};
 sandbox.alert = function () {};
 sandbox.prompt = function () { return ''; };
 sandbox.confirm = function () { return true; };
@@ -151,9 +151,9 @@ sandbox.confirm = function () { return true; };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(jsPath, 'utf8'), sandbox, { filename: jsPath });
 
-const T = sandbox.window.FnStyleCleanup && sandbox.window.FnStyleCleanup._test;
+const T = sandbox.window.FnHubCleanup && sandbox.window.FnHubCleanup._test;
 if (!T) {
-  console.error('[FAIL] cleanup.js 未暴露 window.FnStyleCleanup._test');
+  console.error('[FAIL] cleanup.js 未暴露 window.FnHubCleanup._test');
   process.exit(1);
 }
 

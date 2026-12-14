@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FnStyle —— 前端逻辑
+   FnHub —— 前端逻辑
    后端 API（相对 index.cgi）：
      GET/POST  api/config        读写本应用配置
      GET       api/fndesk-config 读 FnDesk 当前配置
@@ -128,14 +128,14 @@
     FndeskGlass: '8',
     autoRestoreOnUninstall: '1',
     /* 「图片与壁纸」的默认值 = 软件出厂自带的 5 张图（pic/ 目录素材，
-       安装时播种到 /deskdata/fnstyle/）。点「默认」就是回到这 5 张，
+       安装时播种到 /deskdata/fnhub/）。点「默认」就是回到这 5 张，
        不能用「页面加载时读到的当前配置」当基线 —— 用户应用过主题后，
        当前配置里是外链 URL，那样点「默认」等于没变。 */
-    loginBackground: '/deskdata/fnstyle/loginBackground.png',
-    loginLogo: '/deskdata/fnstyle/loginLogo.png',
-    deviceLogo: '/deskdata/fnstyle/deviceLogo.png',
-    webFavicon: '/deskdata/fnstyle/webFavicon.png',
-    desktopWallpaper: '/deskdata/fnstyle/desktopWallpaper.jpg'
+    loginBackground: '/deskdata/fnhub/loginBackground.png',
+    loginLogo: '/deskdata/fnhub/loginLogo.png',
+    deviceLogo: '/deskdata/fnhub/deviceLogo.png',
+    webFavicon: '/deskdata/fnhub/webFavicon.png',
+    desktopWallpaper: '/deskdata/fnhub/desktopWallpaper.jpg'
   };
 
   var state = {
@@ -176,7 +176,7 @@
 
   /* 🧰 供系统工具模块（docker-desktop.js）复用同一套提示样式，
      避免两套 toast 实现各说各话。 */
-  try { window.FnStyleToast = toast; } catch (e) { /* ignore */ }
+  try { window.FnHubToast = toast; } catch (e) { /* ignore */ }
 
   /* 顶栏的「已连接」状态胶囊已移除（它只判定一次，后端挂了也不变红，
      还容易被误读成网络连接状态）。失败反馈统一走 toast。 */
@@ -429,7 +429,7 @@
         }
 
         /* 所有字段都回填静态出厂默认值；媒体字段的 DEFAULTS 就是
-           /deskdata/fnstyle/ 下的 5 张 pic 出厂素材路径。 */
+           /deskdata/fnhub/ 下的 5 张 pic 出厂素材路径。 */
         var def = DEFAULTS[key] === undefined ? '' : DEFAULTS[key];
         input.value = def;
         if (input.type === 'range') {
@@ -556,12 +556,12 @@
     if (!url) return '';
     /* 本应用上传后拿到的预览地址最优先 */
     if (state.preview[key]) return state.preview[key];
-    /* 形如 /deskdata/fnstyle/loginBackground.png —— 这是**fnOS 站点相对路径**，
+    /* 形如 /deskdata/fnhub/loginBackground.png —— 这是**fnOS 站点相对路径**，
        由 fnOS 网关(:8443)提供。而本页面在独立端口(9910)/反代下打开时，
        这个路径请求不到 → 缩略图 404 后被 onerror 隐藏成空白框。
-       这些资源在应用 DATA_DIR/fnstyle/ 下有同名副本，
+       这些资源在应用 DATA_DIR/fnhub/ 下有同名副本，
        改走 /api/file?name= 通道即可正常显示，且两条访问链路都通用。 */
-    var m = /^\/?deskdata\/fnstyle\/([^/?#]+)$/.exec(url);
+    var m = /^\/?deskdata\/fnhub\/([^/?#]+)$/.exec(url);
     if (m) return 'api/file?name=' + encodeURIComponent(m[1]);
     return url;
   }
@@ -597,13 +597,13 @@
      ★ EXPLICIT_KEY 区分「用户手动勾选过」与「系统默认初始化」：
        用户显式点成「全不选」要被尊重，不能被下次打开的默认加载重新勾上；
        而全新安装 / 清过浏览器数据的状态，必须默认有库源可加载。 */
-  var DEFAULT_LIB_KEY = 'fnstyle_theme_selection_v1';
-  var DEFAULT_LIB_EXPLICIT_KEY = 'fnstyle_theme_selection_explicit_v1';
+  var DEFAULT_LIB_KEY = 'fnhub_theme_selection_v1';
+  var DEFAULT_LIB_EXPLICIT_KEY = 'fnhub_theme_selection_explicit_v1';
 
   function isDefaultLib(lib) {
     if (!lib) return false;
     var n = String(lib.name || '').trim();
-    /* 「Fndesk 主题库」/「FnStyle 主题库」/「Fndesk - 主题库」都算 */
+    /* 「Fndesk 主题库」/「FnHub 主题库」/「Fndesk - 主题库」都算 */
     if (/^fn\s?desk\s*主题库$/i.test(n)) return true;
     if (/^fn\s?style\s*主题库$/i.test(n)) return true;
     return false;
@@ -1602,12 +1602,12 @@
    * 打开软件时自动检查 GitHub 上的最新版本（后端 /api/version 服务端拉取，
    * 避开浏览器 CORS），发现新版本后在顶部弹出更新横幅并附下载链接。
    * 「自动检查更新」开关与「忽略的版本」只存浏览器 localStorage，
-   * 不写 fnstyle.json（属于客户端偏好，不是系统个性化配置）。 */
-  var UPDATE_IGNORE_KEY = 'fnstyle_ignored_version_v1';
-  var AUTOCHECK_KEY = 'fnstyle_autocheck_update_v1';
-  var AUTOINSTALL_KEY = 'fnstyle_autoinstall_update_v1';
+   * 不写 fnhub.json（属于客户端偏好，不是系统个性化配置）。 */
+  var UPDATE_IGNORE_KEY = 'fnhub_ignored_version_v1';
+  var AUTOCHECK_KEY = 'fnhub_autocheck_update_v1';
+  var AUTOINSTALL_KEY = 'fnhub_autoinstall_update_v1';
 
-  /* ★★ v1.2.52：下载 URL 有效性判据（**与后端 fnstyle_server.py 同源同规则**）。
+  /* ★★ v1.2.52：下载 URL 有效性判据（**与后端 fnhub_server.py 同源同规则**）。
    * 实机事故（2026-12-13 22:52）：GitHub Release API 的 JSON **顶层就有一个 url 字段**，
    * 值是 API 端点自己（https://api.github.com/repos/.../releases/<数字>），
    * 不是文件下载直链 ⇒ 老代码把它当下载地址 ⇒ 下载回来的是 6435 字节 JSON ⇒
@@ -1629,7 +1629,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.52';
+  var APP_VERSION = '1.2.53';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -1794,7 +1794,7 @@
           var btn = $('#tbCheckUpdate');
           var status = $('#tbUpdateStatus');
           if (btn) { btn.className = 'btn sm'; btn.textContent = '更新失败，点此重试'; btn.dataset.available = '1'; }
-          if (status) status.textContent = (st.error || '更新失败') + '（详见应用数据目录下的 fnstyle_update.log）';
+          if (status) status.textContent = (st.error || '更新失败') + '（详见应用数据目录下的 fnhub_update.log）';
         }
         // done/idle：服务可能正在重启，稍后自动重新检查版本
         setTimeout(function () { checkForUpdate({ silent: true }); }, 4000);
@@ -1851,7 +1851,7 @@
         var msg = '无法连接更新源（可达 ' + okCount + '/' + attempts.length + '）';
         if (statusEl && !opts.silent) statusEl.textContent = msg;
         setTopbarUpdate('error', null, msg + (tip ? '\n' + tip : ''));
-        try { console.warn('[FnStyle] 更新源探测明细:', attempts); } catch (e) {}
+        try { console.warn('[FnHub] 更新源探测明细:', attempts); } catch (e) {}
         return null;
       }
       if (!r.latest || !r.updateAvailable) {
@@ -1977,8 +1977,8 @@
       btn.classList.add('active');
       var p = $('#panel-' + name);
       if (p) p.classList.add('active');
-      /* ⚠️ v1.2.46（老板需求）：「Fnstyle主题库」不再是独立标签，
-       *   主题库卡片被**嵌套**进「Fnstyle个性化设置」面板内部
+      /* ⚠️ v1.2.46（老板需求）：「Fnhub主题库」不再是独立标签，
+       *   主题库卡片被**嵌套**进「Fnhub个性化设置」面板内部
        *   （见 index.html：#panel-personalize > #panel-themes > #themesCard）。
        *   ⇒ 切到 personalize 时必须**一并激活** #panel-themes，
        *      否则嵌套面板 display:none ⇒ 主题库卡片整块看不见。
@@ -1993,14 +1993,14 @@
          避免首屏就调 docker CLI —— 列表数据只在用户要看时才有意义）。 */
       if (name === 'tools') {
         try {
-          if (window.FnStyleDockerDesktop && window.FnStyleDockerDesktop.ensure) {
-            window.FnStyleDockerDesktop.ensure();
+          if (window.FnHubDockerDesktop && window.FnHubDockerDesktop.ensure) {
+            window.FnHubDockerDesktop.ensure();
           }
         } catch (e) { /* ignore */ }
         /* 🎬 Fn在线影视插件：同样懒加载（要拉 GitHub 清单 + 查应用中心） */
         try {
-          if (window.FnStyleFnmPlugin && window.FnStyleFnmPlugin.ensure) {
-            window.FnStyleFnmPlugin.ensure();
+          if (window.FnHubFnmPlugin && window.FnHubFnmPlugin.ensure) {
+            window.FnHubFnmPlugin.ensure();
           }
         } catch (e) { /* ignore */ }
       }
@@ -2027,7 +2027,7 @@
     });
     // 支持 #tab 直达（如 #monitor）
     // ⚠️ v1.2.46：旧的「#themes」直达链接仍然有效 ——
-    //   主题库不再是独立标签，但它就住在「Fnstyle个性化设置」标签页内
+    //   主题库不再是独立标签，但它就住在「Fnhub个性化设置」标签页内
     //   ⇒ 把 #themes 映射到 personalize，别让老书签/老链接落到空白页。
     if (location.hash && location.hash.length > 1) {
       var _hash = location.hash.replace('#', '');

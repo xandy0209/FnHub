@@ -11,7 +11,7 @@ WorkBuddy 的沙箱 broker 会 hook **后台子进程**的文件读取：
 ⇒ 表现为「进程还在、端口还监听，但页面一片 404」。
 
 ⇒ 正解：preview 服务跑在**本跑批器进程内**（同线程 + 同授权上下文），
-   子探针通过环境变量 FNSTYLE_PREVIEW_URL 拿到地址。
+   子探针通过环境变量 FNHUB_PREVIEW_URL 拿到地址。
    ⚠️ 不要用「后台常驻的 preview 进程」——跨调用必 404。
 """
 import importlib.util
@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VD = os.path.join(ROOT, "verify")
 TIMEOUT = int(os.environ.get("VERIFY_TIMEOUT", "600"))
 
-# ★ 需要 preview 服务的探针（读 FNSTYLE_PREVIEW_URL）
+# ★ 需要 preview 服务的探针（读 FNHUB_PREVIEW_URL）
 NEEDS_PREVIEW = ("verify_default_button.py",)
 
 
@@ -75,7 +75,7 @@ if need:
     server, preview_url = start_preview()
     if preview_url:
         print("🔧 preview 服务：%s" % preview_url)
-        os.environ["FNSTYLE_PREVIEW_URL"] = preview_url
+        os.environ["FNHUB_PREVIEW_URL"] = preview_url
 
 passed, failed, skipped = [], [], []
 for n in names:

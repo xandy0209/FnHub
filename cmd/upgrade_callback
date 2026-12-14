@@ -19,7 +19,7 @@
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
-APP_NAME="fnstyle"
+APP_NAME="fnhub"
 CMD_DIR="/var/apps/${APP_NAME}/cmd"
 
 # ---- 1. 清理历史遗留的 systemd 单元 ----

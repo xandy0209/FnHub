@@ -163,7 +163,7 @@ def main():
     c.pump(2)
     c.js("var b=document.querySelector('[data-tab=monitor]');if(b)b.click();'ok'")
     c.pump(4)
-    c.js("window.FnStyleCompute.open('power', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('power', window.FnHubMonitor.lastData());'ok'")
     c.pump(5)
 
     # ---------- H0. 旧配置残留：模拟阶梯时代的脏配置 ----------
@@ -199,7 +199,7 @@ def main():
     c.pump(7)
     c.js("var b=document.querySelector('[data-tab=monitor]');if(b)b.click();'ok'")
     c.pump(3)
-    c.js("window.FnStyleCompute.open('power', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('power', window.FnHubMonitor.lastData());'ok'")
     c.pump(4)
 
     # ---------- A. 面板只有一个单价输入框 ----------
@@ -308,7 +308,7 @@ def main():
     c.pump(7)
     c.js("var b=document.querySelector('[data-tab=monitor]');if(b)b.click();'ok'")
     c.pump(3)
-    c.js("window.FnStyleCompute.open('power', window.FnStyleMonitor.lastData());'ok'")
+    c.js("window.FnHubCompute.open('power', window.FnHubMonitor.lastData());'ok'")
     c.pump(4)
     st5 = snapshot(c)
     check("G 重载后单价 = 0.7777（后端持久化）",

@@ -17,7 +17,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CSS="$ROOT/app/ui/static/css/app.css"
 PROBE="$ROOT/verify/probe_compact_header.py"
 
-TMP="$(mktemp -d /tmp/fnstyle_compact_revert.XXXXXX)"
+TMP="$(mktemp -d /tmp/fnhub_compact_revert.XXXXXX)"
 cp "$CSS" "$TMP/app.css"
 
 restore() {

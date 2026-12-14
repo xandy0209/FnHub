@@ -7,7 +7,7 @@
 #   一旦该目录下任何文件被修改就 stop nginx → 从 www.zip 重建整个 www/
 #   → start nginx（约 2~10 秒），期间**所有在途连接被切断**。
 #   应用中心的「卸载 / 安装」请求就是一条在途连接，被切断后前端
-#   fetch() 抛 "Failed to fetch" → 弹窗「无法卸载 fnstyle」。
+#   fetch() 抛 "Failed to fetch" → 弹窗「无法卸载 fnhub」。
 #
 #   实测（2026-11-14）：v2 还原在 uninstall_callback 里同步跑，卸载必失败。
 #   正确顺序（与 index.cgi::apply_to_system 同一套铁律）：
@@ -18,19 +18,19 @@
 #        —— 那时已无在途连接，nginx 停启无害。
 #
 # 环境变量（生产用默认值；本地沙箱验证可覆盖）：
-#   FNSTYLE_GUARD_DIR / FNSTYLE_WWW / FNSTYLE_RESTORE_ROOT / FNSTYLE_DATA_DIR
-#   FNSTYLE_RESTORE_DELAY（默认 12 秒）/ FNSTYLE_RESTORE_SETTLE（默认 5 秒）
+#   FNHUB_GUARD_DIR / FNHUB_WWW / FNHUB_RESTORE_ROOT / FNHUB_DATA_DIR
+#   FNHUB_RESTORE_DELAY（默认 12 秒）/ FNHUB_RESTORE_SETTLE（默认 5 秒）
 #
 # 日志：${GUARD}/restore_now.log；完成后清除 ${GUARD}/restore_pending
 # ---------------------------------------------------------------------------
 set -uo pipefail
 
-GUARD="${FNSTYLE_GUARD_DIR:-/usr/trim/share/.restore/fnstyle-guard}"
-WWW="${FNSTYLE_WWW:-/usr/trim/www}"
-RESTORE="${FNSTYLE_RESTORE_ROOT:-/usr/trim/share/.restore}"
-DATA="${FNSTYLE_DATA_DIR:-${GUARD}/run-data}"
-DELAY="${FNSTYLE_RESTORE_DELAY:-12}"
-SETTLE="${FNSTYLE_RESTORE_SETTLE:-5}"
+GUARD="${FNHUB_GUARD_DIR:-/usr/trim/share/.restore/fnhub-guard}"
+WWW="${FNHUB_WWW:-/usr/trim/www}"
+RESTORE="${FNHUB_RESTORE_ROOT:-/usr/trim/share/.restore}"
+DATA="${FNHUB_DATA_DIR:-${GUARD}/run-data}"
+DELAY="${FNHUB_RESTORE_DELAY:-12}"
+SETTLE="${FNHUB_RESTORE_SETTLE:-5}"
 SCRIPT="${GUARD}/restore_system.py"
 LOG="${GUARD}/restore_now.log"
 PENDING="${GUARD}/restore_pending"
@@ -62,15 +62,17 @@ if command -v python3 >/dev/null 2>&1 && [ -f "$SCRIPT" ]; then
         for d in "$WWW" "${RESTORE}/tow"; do
             [ -d "$d" ] || continue
             mkdir -p "$d/deskdata" 2>/dev/null || true
-            printf '{"__fnstyleDisabled": true}\n' > "$d/deskdata/fnstyle.json" 2>/dev/null || true
-            for s in fnstyle-login.js fnstyle-runtime.js; do
+            printf '{"__fnstyleDisabled": true}\n' > "$d/deskdata/fnhub.json" 2>/dev/null || true
+            for s in fnhub-login.js fnhub-runtime.js fnstyle-login.js fnstyle-runtime.js; do
                 printf '/*! __FNSTYLE_RESTORED_NOOP__ */\n' > "$d/$s" 2>/dev/null || true
             done
-            rm -rf "$d/deskdata/fnstyle" 2>/dev/null || true
+            rm -rf "$d/deskdata/fnhub" "$d/deskdata/fnstyle" 2>/dev/null || true
         done
         if command -v zip >/dev/null 2>&1 && [ -f "${RESTORE}/www.zip" ]; then
             zip -dq "${RESTORE}/www.zip" \
+                "fnhub-login.js" "fnhub-runtime.js" \
                 "fnstyle-login.js" "fnstyle-runtime.js" \
+                "deskdata/fnhub.json" "deskdata/fnhub/*" \
                 "deskdata/fnstyle.json" "deskdata/fnstyle/*" \
                 >> "$LOG" 2>&1 || true
         fi
@@ -88,8 +90,10 @@ STUB = (b'/*! __FNSTYLE_RESTORED_NOOP__ */\n'
         b'(function(){try{["fnstyle_wallpaper","fnstyle-login-bg"].forEach('
         b'function(i){var e=document.getElementById(i);if(e)e.remove()});'
         b'Array.prototype.forEach.call(document.querySelectorAll('
-        b'\'style[id^="fnstyle"]\'),function(e){e.remove()})}catch(e){}})();\n')
-SCRIPTS = ('fnstyle-login.js', 'fnstyle-runtime.js')
+        b'\'style[id^="fnhub"],style[id^="fnstyle"]\'),function(e){e.remove()})}catch(e){}})();\n')
+# ★★ v1.2.53 改名兼容：旧名脚本已存在于老板系统里 ⇒ 也要中和
+SCRIPTS = ('fnhub-login.js', 'fnhub-runtime.js',
+           'fnstyle-login.js', 'fnstyle-runtime.js')
 
 def norm(n):
     n = n.lstrip('/')
@@ -101,17 +105,23 @@ def neutral_bytes(n, d):
     k = norm(n)
     if k in SCRIPTS:
         return STUB
-    if k == 'deskdata/fnstyle.json':
+    # ★ v1.2.53 rename compat: both config names must be neutralised
+    if k in ('deskdata/fnhub.json', 'deskdata/fnstyle.json'):
         return NEUTRAL
     rawp = os.path.join(raw, k)
     if k in ('index.html', 'fndesk.js') or k.startswith('assets/'):
         if os.path.isfile(rawp):
             rd = open(rawp, 'rb').read()
-            if b'fnstyle-' not in rd and b'deskdata/fnstyle.json?v=' not in rd:
+            # ★ v1.2.53: injected script names keep the OLD prefix (they already
+            #   exist on the user's system) ⇒ the pollution check must know both.
+            if (b'fnhub-' not in rd and b'fnstyle-' not in rd
+                    and b'deskdata/fnhub.json?v=' not in rd
+                    and b'deskdata/fnstyle.json?v=' not in rd):
                 return rd
-    if k == 'index.html' and b'fnstyle-' in d:
+    if k == 'index.html' and (b'fnhub-' in d or b'fnstyle-' in d):
         import re
-        return re.sub(rb'<script[^>]*fnstyle-[^>]*>\s*</script>', b'', d)
+        # ★ v1.2.53: strip both prefixes (injected script names keep the old one)
+        return re.sub(rb'<script[^>]*fn(?:hub|style)-[^>]*>\s*</script>', b'', d)
     return d
 
 if os.path.isfile(zip_path):
@@ -126,7 +136,7 @@ if os.path.isfile(zip_path):
     #       ⇒ 加密条目毫发无损。
     import subprocess
     def find_zip():
-        env = os.environ.get('FNSTYLE_ZIP_BIN', '').strip()
+        env = os.environ.get('FNHUB_ZIP_BIN', '').strip()
         if env:
             return [env]
         for c in ('zip', '/usr/bin/zip', '/bin/zip', '/usr/local/bin/zip'):
@@ -163,7 +173,8 @@ if os.path.isfile(zip_path):
             dels = []
             for name, data in plain.items():
                 k = norm(name)
-                if k.startswith('deskdata/fnstyle/'):
+                # ★ v1.2.53: both image-dir prefixes must be dropped
+                if k.startswith('deskdata/fnhub/') or k.startswith('deskdata/fnstyle/'):
                     dels.append(name)
                     continue
                 nb = neutral_bytes(k, data)
@@ -204,9 +215,9 @@ for base in (os.path.join(restore, 'tow'), www):
     dd = os.path.join(base, 'deskdata')
     try:
         os.makedirs(dd, exist_ok=True)
-        open(os.path.join(dd, 'fnstyle.json'), 'wb').write(NEUTRAL)
+        open(os.path.join(dd, 'fnhub.json'), 'wb').write(NEUTRAL)
     except OSError: pass
-    shutil.rmtree(os.path.join(dd, 'fnstyle'), ignore_errors=True)
+    shutil.rmtree(os.path.join(dd, 'fnhub'), ignore_errors=True)
     for rel in ('index.html', 'fndesk.js'):
         p = os.path.join(base, rel)
         if os.path.isfile(p):
@@ -234,23 +245,28 @@ else
     for d in "$WWW" "${RESTORE}/tow"; do
         [ -d "$d" ] || continue
         mkdir -p "$d/deskdata" 2>/dev/null || true
-        printf '{"__fnstyleDisabled": true}\n' > "$d/deskdata/fnstyle.json" 2>/dev/null || true
-        for s in fnstyle-login.js fnstyle-runtime.js; do
+        printf '{"__fnstyleDisabled": true}\n' > "$d/deskdata/fnhub.json" 2>/dev/null || true
+        for s in fnhub-login.js fnhub-runtime.js fnstyle-login.js fnstyle-runtime.js; do
             printf '/*! __FNSTYLE_RESTORED_NOOP__ */\n' > "$d/$s" 2>/dev/null || true
         done
-        rm -rf "$d/deskdata/fnstyle" 2>/dev/null || true
+        rm -rf "$d/deskdata/fnhub" "$d/deskdata/fnstyle" 2>/dev/null || true
         if [ -f "${RESTORE}/raw/index.html" ]; then
             cp -f "${RESTORE}/raw/index.html" "$d/index.html" 2>/dev/null || true
         elif [ -f "$d/index.html" ]; then
+            # ★★ v1.2.53：旧的 fnstyle- 前缀 script 标签也要删（老板系统里已存在）
+            sed -E 's#<script[^>]*fnhub-[^>]*></script>##g' \
+                "$d/index.html" | \
             sed -E 's#<script[^>]*fnstyle-[^>]*></script>##g' \
-                "$d/index.html" > "$d/index.html.tmp" 2>/dev/null && \
+                > "$d/index.html.tmp" 2>/dev/null && \
                 mv -f "$d/index.html.tmp" "$d/index.html" 2>/dev/null || \
                 rm -f "$d/index.html.tmp" 2>/dev/null
         fi
     done
     if command -v zip >/dev/null 2>&1 && [ -f "${RESTORE}/www.zip" ]; then
         zip -dq "${RESTORE}/www.zip" \
+            "fnhub-login.js" "fnhub-runtime.js" \
             "fnstyle-login.js" "fnstyle-runtime.js" \
+            "deskdata/fnhub.json" "deskdata/fnhub/*" \
             "deskdata/fnstyle.json" "deskdata/fnstyle/*" 2>/dev/null || true
     fi
 fi

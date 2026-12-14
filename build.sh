@@ -1,7 +1,7 @@
 #!/bin/bash
-# FnStyle fpk 构建脚本
+# FnHub fpk 构建脚本
 #
-# 产出 fnstyle_<version>_all.fpk
+# 产出 fnhub_<version>_all.fpk
 #   fpk = tar.gz，内部结构：
 #     app.tgz      ← app/ 目录整体打包（ui + seed）
 #     cmd/         ← 安装/启动/卸载脚本
@@ -15,13 +15,13 @@
 #   ./build.sh --clean      # 构建前清理产物
 #
 # 打包后建议校验：
-#   trim-cli app install-fpk fnstyle_1.0.0_all.fpk --dry-run --yes
+#   trim-cli app install-fpk fnhub_1.0.0_all.fpk --dry-run --yes
 
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_NAME="fnstyle"
+APP_NAME="fnhub"
 PLATFORM="all"
 
 if [ "${1:-}" = "--clean" ]; then
@@ -51,7 +51,7 @@ OUT="${APP_NAME}_${VERSION}_${PLATFORM}.fpk"
 echo "[1/6] 版本号: $VERSION"
 
 # ---- 2. 检查必需文件 ----
-REQUIRED="manifest app/ui/fnstyle_server.py app/ui/index.cgi app/ui/index.html app/ui/power_tariff.py app/seed/default_themes.json app/seed/theme_cache cmd/main cmd/install_callback cmd/uninstall_callback cmd/restore_system.py cmd/restore_deferred.sh cmd/repair_shells.sh"
+REQUIRED="manifest app/ui/fnhub_server.py app/ui/index.cgi app/ui/index.html app/ui/power_tariff.py app/seed/default_themes.json app/seed/theme_cache cmd/main cmd/install_callback cmd/uninstall_callback cmd/restore_system.py cmd/restore_deferred.sh cmd/repair_shells.sh"
 for f in $REQUIRED; do
     if [ ! -e "$f" ]; then
         echo "[fail] 缺少必需文件: $f" >&2
@@ -71,7 +71,7 @@ VERIFY_DIR=""
 trap 'rm -rf "$TMP_APP" ${VERIFY_DIR:+"$VERIFY_DIR"} ${TMP_OUT:+"$TMP_OUT"}' EXIT
 # ⚠️⚠️ 必须用 `ditto --norsrc` 而不是 `cp -R`（2026-11-30 实测）：
 #    macOS 的 `cp -R` 会**自动生成 AppleDouble 资源叉文件**（`._*.png`），
-#    实测包内混进了 5 个 `seed/fnstyle/._*.png` —— 它们在源目录里并不存在，
+#    实测包内混进了 5 个 `seed/fnhub/._*.png` —— 它们在源目录里并不存在，
 #    是拷贝瞬间产生的。`--norsrc` = 不保留资源分叉 ⇒ 干净。
 #    （`find ... ! -name '._*'` 排除**没用**：文件是 cp 之后才生成的，
 #      而 portable_find_sorted 跑在 cp 之后 —— 排除其实该生效，
@@ -182,8 +182,8 @@ inject_frontend_version() {
     #    替换串里含双引号（id="verPill"）⇒ 直接插进 -e "s/$pat/$fmt/" 时
     #    shell 会先把引号吃掉 ⇒ perl 报 "Bareword found where operator expected"。
     #    ⇒ 走环境变量 + $ENV{...} 读取，绕开 shell 的引号解析。
-    FNSTYLE_PAT="$pat" FNSTYLE_FMT="$fmt" \
-        perl -pi -e 's/$ENV{FNSTYLE_PAT}/$ENV{FNSTYLE_FMT}/' "$file"
+    FNHUB_PAT="$pat" FNHUB_FMT="$fmt" \
+        perl -pi -e 's/$ENV{FNHUB_PAT}/$ENV{FNHUB_FMT}/' "$file"
     # ⚠️ 校验的是**注入后的新内容**，不是旧模式
     #    （旧模式在替换成功后已经不匹配了 ⇒ 用旧模式校验必然误报失败）
     #    用 `grep -F` 做**字面**匹配（`-F` 关掉正则元字符解释），
@@ -259,7 +259,7 @@ portable_find_sorted() {
     # ⚠️⚠️ `._*` 是 macOS 的 **AppleDouble 资源叉文件**（拷贝时产生），
     #    它是**文件**不是目录 ⇒ `-name '._*' -prune` 对它**无效**
     #    （prune 只对目录生效）⇒ 必须用 `-type f ! -name '._*'` 排除。
-    #    2026-11-30 实测：包内混进了 5 个 `seed/fnstyle/._*.png`。
+    #    2026-11-30 实测：包内混进了 5 个 `seed/fnhub/._*.png`。
     ( cd "$1" && find . -mindepth 1 \
         \( -name '__pycache__' -o -name '.DS_Store' \) -prune -o \
         -type f ! -name '*.pyc' ! -name '._*' -print \
@@ -355,7 +355,7 @@ if [ "$PKG_CGI_VER" != "$VERSION" ] || [ "$PKG_JS_VER" != "$VERSION" ] \
    || [ "$PKG_HTML_VER" != "$VERSION" ]; then
     # ⚠️⚠️ 必须**删掉产物**再退出：
     #    否则上一版同名 fpk 会留在原地 ⇒ 可能被误当成新包发布
-    #    （实测：构建失败后 fnstyle_<ver>_all.fpk 仍是旧内容但 mtime 是新的）。
+    #    （实测：构建失败后 fnhub_<ver>_all.fpk 仍是旧内容但 mtime 是新的）。
     rm -f "$OUT"
     echo "[fail] ★ 包内版本不一致（期望 $VERSION）⇒ 构建中止，已删除产物" >&2
     exit 1

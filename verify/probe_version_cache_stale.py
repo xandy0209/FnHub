@@ -90,7 +90,7 @@ class FakeHandler(http.server.BaseHTTPRequestHandler):
             # 模拟 raw CDN 缓存：返回**旧版本**（但 HTTP 200 + 合法 JSON）
             payload = json.dumps({
                 "version": self.OLD,
-                "downloadUrl": "https://example.invalid/fnstyle_%s_all.fpk" % self.OLD,
+                "downloadUrl": "https://example.invalid/fnhub_%s_all.fpk" % self.OLD,
                 "changelog": "旧版本（CDN 缓存）",
                 "sha256": "a" * 64,
             }).encode()
@@ -101,9 +101,9 @@ class FakeHandler(http.server.BaseHTTPRequestHandler):
                 "published_at": "2026-12-13T03:29:46Z",
                 "body": "新版本",
                 "assets": [{
-                    "name": "fnstyle_%s_all.fpk" % self.NEW,
+                    "name": "fnhub_%s_all.fpk" % self.NEW,
                     "browser_download_url":
-                        "https://example.invalid/fnstyle_%s_all.fpk" % self.NEW,
+                        "https://example.invalid/fnhub_%s_all.fpk" % self.NEW,
                     "digest": "sha256:" + ("b" * 64),
                 }],
             }).encode()

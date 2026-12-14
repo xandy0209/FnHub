@@ -105,10 +105,10 @@ def build_zip(path):
                    b"</head><body>fn</body></html>")
         z.writestr("fnstyle-runtime.js",
                    b"(function(){var s=document.createElement('style');"
-                   b"s.id='fnstyle_login-style';})();")
+                   b"s.id='fnhub_login-style';})();")
         z.writestr("fnstyle-login.js", b"(function(){/*login*/})();")
-        z.writestr("deskdata/fnstyle.json", b'{"appTitle":"MyNas"}\n')
-        z.writestr("deskdata/fnstyle/desktopWallpaper.jpg", b"\xff\xd8\xff\xe0IMG")
+        z.writestr("deskdata/fnhub.json", b'{"appTitle":"MyNas"}\n')
+        z.writestr("deskdata/fnhub/desktopWallpaper.jpg", b"\xff\xd8\xff\xe0IMG")
         z.writestr("assets/a.js", b"console.log(1);")
         z.writestr("assets/a.css", b"body{color:red}")
         z.writestr("lottie/upgrade/dark/fnos/success.json", b'{"a":1}')
@@ -180,8 +180,8 @@ def main():
             check("注入脚本条目仍在（未被删除，保留占位）",
                   "fnstyle-runtime.js" in names, str(names[:12]))
             check("应用图片条目已删除",
-                  not any(n.startswith("deskdata/fnstyle/") for n in names),
-                  str([n for n in names if n.startswith("deskdata/fnstyle/")]))
+                  not any(n.startswith("deskdata/fnhub/") for n in names),
+                  str([n for n in names if n.startswith("deskdata/fnhub/")]))
             # 读回内容
             try:
                 rt = z.read("fnstyle-runtime.js")
@@ -189,7 +189,7 @@ def main():
             except Exception as e:
                 check("注入脚本已中和为 stub", False, str(e))
             try:
-                cfg = z.read("deskdata/fnstyle.json")
+                cfg = z.read("deskdata/fnhub.json")
                 check("配置已中和为中性内容", mod.is_neutral(cfg), repr(cfg[:80]))
             except Exception as e:
                 check("配置已中和为中性内容", False, str(e))

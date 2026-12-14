@@ -42,8 +42,8 @@
 
   function notify(msg, kind) {
     try {
-      if (typeof window.FnStyleToast === 'function') {
-        window.FnStyleToast(msg, kind);
+      if (typeof window.FnHubToast === 'function') {
+        window.FnHubToast(msg, kind);
         return;
       }
     } catch (e) { /* ignore */ }
@@ -818,7 +818,7 @@
     if (!inited) { init(); return; }
     if (!groups.length) { loadKinds().then(render); }
   }
-  window.FnStyleCleanup = {
+  window.FnHubCleanup = {
     init: ensureReady,
     scan: doScan,
     execute: doExecute,

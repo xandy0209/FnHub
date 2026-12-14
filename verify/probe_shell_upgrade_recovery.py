@@ -8,10 +8,10 @@ v1.2.42 的 `probe_shell_fpk_persist.py` 验证的是「工作目录选在 data-
 ⇒ fpk 副本跨升级幸存」。但**实机跑完 v1.2.42 后又发现它根本没生效**：
 
     实机 2026-12-13 12:04（v1.2.42 已装在 NAS 上）实测：
-      /vol1/@appshare/fnstyle/deskdata/docker_desktop/  —— **空目录**，
+      /vol1/@appshare/fnhub/deskdata/docker_desktop/  —— **空目录**，
       一个 fpk 副本都没有。
       post_upgrade.log:
-        fnstyle-dk-openlist failed 安装包不存在：.../docker_desktop/fnstyle-dk-openlist.fpk
+        fnhub-dk-openlist failed 安装包不存在：.../docker_desktop/fnhub-dk-openlist.fpk
 
 ⇒ 说明「保留副本」这一步**执行了，但副本被自己删掉了**。
 
@@ -43,7 +43,7 @@ v1.2.42 的 `probe_shell_fpk_persist.py` 验证的是「工作目录选在 data-
         （实测含 manifest / app.tgz / cmd / config / wizard / ICON*.PNG）
        ⇒ 可以**重新打包**回 fpk ⇒ 老用户的壳也能原样恢复
      ⇒ 实机 12:04 铁证：/vol1/appcenter-downloads/ 下确实有
-        fnstyle-dk-lunatv-core-1.2.42-tpk / fnstyle-dk-openlist-1.2.42-tpk / ...
+        fnhub-dk-lunatv-core-1.2.42-tpk / fnhub-dk-openlist-1.2.42-tpk / ...
 
 ★ 探针做法
 ----------
@@ -65,7 +65,7 @@ import time
 from pathlib import Path
 
 SRC = Path('/Volumes/SSD-Data/trae/FnOsApp')
-S = Path('/tmp/fnstyle_shell_recovery_probe')
+S = Path('/tmp/fnhub_shell_recovery_probe')
 
 CHECKS = {"pass": 0, "fail": 0}
 
@@ -150,7 +150,7 @@ def group_a_keep_copy_survives():
     if not block:
         return True
 
-    appname = "fnstyle-dk-probe"
+    appname = "fnhub-dk-probe"
     # 场景：构建目录里有新生成的 fpk；留存目录里已有一份**旧的**副本
     fpk_path = build_dir / ("%s.fpk" % appname)
     fpk_path.write_bytes(b"PK\x03\x04NEW-build")
@@ -207,7 +207,7 @@ def group_b_source_contract():
     check("定义了 KEEP_DIR（留存目录）",
           re.search(r"^KEEP_DIR\s*=\s*", src, re.M) is not None)
     check("构建目录与留存目录**不是同一个路径**",
-          "KEEP_DIR = \"/vol1/@appshare/fnstyle/deskdata/docker_desktop/keep\""
+          "KEEP_DIR = \"/vol1/@appshare/fnhub/deskdata/docker_desktop/keep\""
           in src
           and "/build" in src.split("BUILD_DIR_CANDIDATES = (")[1][:200])
     check("_resolve_work_dir 优先用 BUILD_DIR_CANDIDATES",
@@ -318,13 +318,13 @@ def group_d_tpk_repack():
     print("\n[D 组] B3 行为：-tpk 残留重打包成 fpk")
     mod = load_module()
     dl = S / "D" / "appcenter-downloads"
-    tpk = dl / "fnstyle-dk-probe-1.2.43-tpk"
+    tpk = dl / "fnhub-dk-probe-1.2.43-tpk"
     tpk.mkdir(parents=True, exist_ok=True)
     (tpk / "cmd").mkdir(exist_ok=True)
     (tpk / "config").mkdir(exist_ok=True)
 
     manifest_text = (
-        "appname               = fnstyle-dk-probe\n"
+        "appname               = fnhub-dk-probe\n"
         "version               = 1.2.43\n"
         "display_name          = probe\n"
         "service_port          = 3000\n"
@@ -345,10 +345,10 @@ def group_d_tpk_repack():
     keep_dir.mkdir(parents=True, exist_ok=True)
     mod.KEEP_DIR = str(keep_dir)
 
-    dirs = mod._tpk_residue_dirs("fnstyle-dk-probe")
+    dirs = mod._tpk_residue_dirs("fnhub-dk-probe")
     check("能发现 -tpk 残留目录", len(dirs) == 1, "实际 = %s" % dirs)
 
-    out = keep_dir / "fnstyle-dk-probe.fpk"
+    out = keep_dir / "fnhub-dk-probe.fpk"
     ok = mod._repack_tpk_to_fpk(str(tpk), str(out))
     check("能把 -tpk 重打包成 fpk", ok and out.is_file(),
           "ok=%s exists=%s" % (ok, out.is_file()))
@@ -362,7 +362,7 @@ def group_d_tpk_repack():
         check("重打包后的 fpk 能读出 service_port（期望 3000）",
               port == 3000, "实际 = %s" % port)
     # 回收通道
-    ok2, msg2, p2 = mod.recover_shell_from_tpk("fnstyle-dk-probe")
+    ok2, msg2, p2 = mod.recover_shell_from_tpk("fnhub-dk-probe")
     check("recover_shell_from_tpk 能回收出 fpk 路径",
           ok2 and p2 and os.path.isfile(p2), "ok=%s msg=%s" % (ok2, msg2))
 
@@ -374,10 +374,10 @@ def group_d_tpk_repack():
     mod.KEEP_DIR = str(keep_dir2)
     # 先确保没有副本文件
     try:
-        os.remove(str(keep_dir2 / "fnstyle-dk-probe.fpk"))
+        os.remove(str(keep_dir2 / "fnhub-dk-probe.fpk"))
     except Exception:
         pass
-    found = mod._cached_shell_fpk("fnstyle-dk-probe")
+    found = mod._cached_shell_fpk("fnhub-dk-probe")
     check("_cached_shell_fpk 无副本时会从 -tpk 残留兜底回收",
           bool(found) and os.path.isfile(found),
           "返回 = %r ⇒ 兜底没生效" % (found,))
@@ -391,8 +391,8 @@ def group_e_discover_by_tpk():
     print("\n[E 组] B3 行为：发现「只有 tpk 残留」的壳")
     mod = load_module()
     dl = S / "E" / "appcenter-downloads"
-    for pkg, ver in (("fnstyle-dk-alpha", "1.2.43"),
-                     ("fnstyle-dk-beta", "1.2.42")):
+    for pkg, ver in (("fnhub-dk-alpha", "1.2.43"),
+                     ("fnhub-dk-beta", "1.2.42")):
         d = dl / ("%s-%s-tpk" % (pkg, ver))
         d.mkdir(parents=True, exist_ok=True)
     other = dl / "someotherapp-1.0.0-tpk"
@@ -403,8 +403,8 @@ def group_e_discover_by_tpk():
         str(dl / "%s.tpk"),
     )
     pkgs = mod._list_tpk_residue_packages()
-    check("能发现 fnstyle-dk-alpha", "fnstyle-dk-alpha" in pkgs, str(pkgs))
-    check("能发现 fnstyle-dk-beta", "fnstyle-dk-beta" in pkgs, str(pkgs))
+    check("能发现 fnhub-dk-alpha", "fnhub-dk-alpha" in pkgs, str(pkgs))
+    check("能发现 fnhub-dk-beta", "fnhub-dk-beta" in pkgs, str(pkgs))
     check("不会认领别人的包", "someotherapp" not in pkgs, str(pkgs))
 
     keep = S / "E" / "keep"
@@ -413,8 +413,8 @@ def group_e_discover_by_tpk():
     shells = mod.list_cached_shells()
     names = [x["pkgName"] for x in shells]
     check("list_cached_shells 纳入 tpk 残留的壳",
-          "fnstyle-dk-alpha" in names, str(names))
-    alpha = [x for x in shells if x["pkgName"] == "fnstyle-dk-alpha"]
+          "fnhub-dk-alpha" in names, str(names))
+    alpha = [x for x in shells if x["pkgName"] == "fnhub-dk-alpha"]
     check("能推回容器名（alpha）",
           bool(alpha) and alpha[0].get("container") == "alpha",
           str(alpha))
