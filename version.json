@@ -1,11 +1,11 @@
 {
-  "version": "1.2.55",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.55/fnhub_1.2.55_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.55/fnhub_1.2.55_all.fpk",
-  "changelog": "1.2.55：★★★ 仓库改名（FnStyle → FnHub）+ 自动更新下载异常根因修复说明。① 【★★ GitHub 仓库改名（老板 2026-12-14 拍板「github 项目的名称也同步修改」）】仓库 `xandy0209/Fnstyle` → `xandy0209/FnHub`；软件名/包名/仓库名三者统一。⇒ 旧直链**不会断**：GitHub 把旧名 301 重定向到新名，实测旧域名直链仍能下到 1841671 字节完整包。⇒ 新直链 `https://github.com/xandy0209/FnHub/releases/download/v<版本>/fnhub_<版本>_all.fpk`。② 【★★ 自动更新「下载的安装包异常（仅 7154 字节）」的根因 —— 不是网络问题，是**取错字段**】★ 现象：NAS 上 v1.2.50 点更新 ⇒ 报「下载的安装包异常（仅 7154 字节），已中止（应用未卸载）」。★ 实机取证：NAS 的 `/vol1/@appshare/fnstyle/deskdata/update/fnstyle_update_1.2.54.fpk` **确实只有 7154 字节**。★ 根因：GitHub Release API 的 JSON **顶层 `url` 字段 = API 端点自己**（`https://api.github.com/repos/.../releases/<id>`），**不是文件下载直链**；而旧代码取值顺序是 `url = d.get('downloadUrl') or d.get('url') or ''` ⇒ `downloadUrl` 是我们 version.json 独有字段（Release API 没有）⇒ 落到 `d.get('url')` ⇒ **拿到 API 端点** ⇒ 下载它下到的是**一份 JSON**（7154 字节）⇒ 后续大小校验拦下 ⇒ 自动更新中止。★ 为什么「版本号对、URL 错」：GitHub API 是**兜底源**，平时走 version.json 一直是对的 ⇒ 属**静默错源**。★ 本版（v1.2.52 起）已修：**按形状分派** —— 有 `assets` 列表 ⇒ 取 `assets[].browser_download_url`；否则 ⇒ 取 `downloadUrl`/`url`；再加一道**安全网**：`api.github.com` 或 `/releases/<纯数字>` 的地址一律判为不可用源。★ 下载器也加固（v1.2.52）：**Content-Type 预检**（JSON/HTML 一律跳过）+ **gzip 魔数预检**（首两字节必须 `1f 8b`）+ **大小下限 100KB**。⇒ **结论：老板 NAS 上跑的是 v1.2.50（旧代码）⇒ 才会踩这个坑**；装上 v1.2.55 后此问题不复存在。③ 【★ 自动更新仍要求人工确认】按老板 2026-12-13 明令，本应用**不自动更新 NAS 上的软件**；更新检查只**提示有新版本**，是否安装由老板点「更新」决定；本轮**未对 NAS 执行任何安装/升级/卸载/启停**。④ 【★ 探针】`probe_rename_fnhub.py` 137 → **140 项**（B9/B9b/B10 断言**语义翻转**为「已改成新名 + 旧名零残留 + 禁用大小写混写」；新增 **G16/G17 变异**：把 index.cgi 改回旧仓库名 ⇒ 探针必须判红 ⇒ 实测端到端验证过）；`probe_update_url_source.py` 36 项全绿（清单样本同步换成新仓库名）。⑤ 【★ 已知代价】fpk **不支持覆盖安装** ⇒ 需**先卸载旧包再装新包**；卸载会**重置桌面布局**（桌面图标需重摆）；主题库/个性化配置/上传图片/壁纸已由 v1.2.53 起的自动迁移保住。",
-  "sha256": "474f70e2b2a36a218e9d3e70d627435ce5e782b2571461079e5659f28df92469",
-  "md5": "fdb08ab42e8b44ebce39927b283f5fd6",
-  "size": 1789276,
-  "releaseDate": "2026-12-14T05:42:02Z",
-  "publishedAt": "2026-12-14T05:42:02Z"
+  "version": "1.2.56",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.56/fnhub_1.2.56_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.56/fnhub_1.2.56_all.fpk",
+  "changelog": "1.2.56：★★ FnHub 新 LOGO 上线（老板 2026-12-14 逐轮拍板定稿）。① 【★★ 新图标 = 官方飞牛 LOGO + F 款能力模块】★ 形态：白色飞牛 LOGO（牛角 + 「飞」字连笔）居于下方作为承接物，F 款的圆角方块能力模块群浮在其上方 —— 一眼读成「F + 牛角」，直接点题 FnHub。★ 官方 LOGO 图形**零变形**：直接取 fnOS 官方 SVG 的 alpha 位图等比缩放，不重绘、不改笔画。★ 模块群沿用 F 款真实结构（7 个圆角方块 + 每块右下方 1~2 枚递减小圆点，自由散落不排成直线），**整体左移 95px**，与右下方的 LOGO 形成对角呼应。② 【★★ 底板重新渲染（非修补）】★ 先前版本抠掉原 F 款底部牛角时用的是「逐行插值补背景」，在大间隙处会留下斜向接缝与横向条纹 ⇒ 老板一眼看出「没居中」其实是鬼影。★ 实测 F 款背景是**纯竖直渐变**（同一行左右差 ≤0.8/255），故改为按实测参数重新渲染底板（R/G/B 三个线性系数，残差 mean 0.94/255），彻底无接缝、无条纹。③ 【★★ 居中口径】★ 官方 LOGO 实测本身近乎对称：整块几何中心 x=511.5、**两角开口中心 x=511.5**（相对底板中轴仅偏 0.5px / 0.1%），整块墨迹重心 x=505.9。★ 先前误按「两角开口中心偏右 9.6%」的数值定位，实为早期把两段的**中心**再平均所致（应为取**外缘**）。★ 最终按**两角开口中心对齐底板中轴**（x=512）落位，实测牛头水平中心与中轴偏差 0.5px。④ 【★ 产物】`ICON.PNG`(64) / `ICON_256.PNG`(256) 与`app/ui/images/icon_64.png` / `icon_256.png`（桌面入口图标来源）**四处同步替换**且 MD5 严格一致；带 alpha 通道、圆角外全透明，缩放走预乘 alpha 空间以避免边缘发黑。⑤ 【★ 探针】新增 `verify/probe_logo_icon.py`（41 项，含变异测试）：断言四处 MD5 一致 / 尺寸正确 / 圆角外全透明 / 牛头两角开口中心对齐中轴 / 模块群中心在牛头左侧 / 不得是旧紫底图标；官方 LOGO 基准图为派生产物不入库，缺失时由 `tools/fnhub_logo_generate.py` 从内联官方矢量路径现场再生。⑥ 【★ 本轮未对 NAS 执行任何安装/升级/卸载/启停】按老板 2026-12-13 明令，自动更新只提示不代装。",
+  "sha256": "dda2882e21e4c256cc95a40a41e232a10a6924cbe491c711251b0043e2c028f3",
+  "md5": "fb8911e21afaeb3a1ddce2f0c18b5d48",
+  "size": 1792768,
+  "releaseDate": "2026-12-14T11:54:51Z",
+  "publishedAt": "2026-12-14T11:54:51Z"
 }

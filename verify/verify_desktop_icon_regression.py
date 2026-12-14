@@ -267,8 +267,6 @@ EXPECT = _mv.group(1) if _mv else "0.0.0"
 ck(bool(_mv), "manifest 能解析出版本号", EXPECT)
 six = [
     ("manifest", read(os.path.join(ROOT, "manifest")), r"^version\s*=\s*([\d.]+)"),
-    ("index.cgi", read(os.path.join(UI, "index.cgi")),
-     r'APP_VERSION\s*=\s*"([\d.]+)"'),
     ("app.js", read(os.path.join(UI, "static", "js", "app.js")),
      r"APP_VERSION\s*=\s*'([\d.]+)'"),
     ("monitor_collect.py", read(os.path.join(UI, "monitor_collect.py")),
@@ -280,6 +278,27 @@ for name, src, pat in six:
     ck(bool(m6) and m6.group(1) == EXPECT,
        "%s 版本号 = %s" % (name, EXPECT),
        (m6.group(1) if m6 else "未找到"))
+
+# ---------------------------------------------------------------------------
+# ★ v1.2.56 修正：index.cgi 在**源码**里是构建期占位符，不是版本号
+# ---------------------------------------------------------------------------
+# ★ 为什么：build.sh 在**打包副本**里把 `__APP_VERSION__` 替换成真实版本号
+#   （见 app/ui/app_version.py 的同一套契约）。源码里如果直接写死版本号，
+#   每次升版都要手改源码 + 极易漏改 ⇒ 历史上有过「前后端版本号打架」的线上事故。
+# ⇒ 所以**源码里的 index.cgi 必须保持占位符**，
+#   断言应验「占位符在位」，真实版本号的一致性由构建期自检 + 包内校验负责。
+# ★ 修之前的错在哪：正则用 `APP_VERSION\s*=\s*"([\d.]+)"` 去源码里找数字，
+#   而源码里根本没有数字（只有 `__APP_VERSION__`）⇒ 该断言**永远为红**，
+#   是一条假绿的反面 —— 它把「源码被污染成写死版本号」也一起放过。
+_cgi_src = read(os.path.join(UI, "index.cgi")) or ""
+ck('APP_VERSION="__APP_VERSION__"' in _cgi_src,
+   "index.cgi 源码保持构建期占位符 __APP_VERSION__",
+   "占位符缺失 ⇒ 源码可能被写死版本号")
+# ★ 反向断言：源码里**不得**出现被注入过的真实版本号
+#   （若有人在源码里写死 1.2.56，构建期注入会失效 ⇒ 前后端版本号可能打架）
+ck(not re.search(r'APP_VERSION\s*=\s*"%s"' % re.escape(EXPECT), _cgi_src),
+   "index.cgi 源码未写死真实版本号 %s" % EXPECT,
+   "源码出现真实版本号 ⇒ 构建期注入契约被破坏")
 
 import json  # noqa: E402
 try:
@@ -353,18 +372,36 @@ try:
         _ic = read(os.path.join(ROOT, "cmd", "install_callback")) or ""
         ck("repair_shells.sh" in _ic,
            "install_callback 调用 repair_shells.sh（首次安装也修）")
-        # ⚠️ 关键区分：坏壳修复**必须**是 install_callback 直接调用，
-        #    而不是靠 upgrade_callback → post_upgrade.sh —— 因为后者
+        # ⚠️ 关键区分：坏壳修复**必须**是 install_callback 直接调用
+        #    cmd/repair_shells.sh（见上一条断言），而不是靠
+        #    upgrade_callback → post_upgrade.sh —— 因为后者
         #    **首次安装不触发**（实机 v1.2.4 就是首次安装 ⇒ 坏壳没人修）。
-        #    ⇒ 只看**真正的调用行**（排除注释里提到该文件名的情况）。
         _uc = read(os.path.join(ROOT, "cmd", "upgrade_callback")) or ""
         ck("post_upgrade.sh" in _uc,
            "upgrade_callback 仍调 post_upgrade.sh（升级路径保留）")
+        # ★ v1.2.56 修正这条断言的历史遗留错误：
+        #   旧断言要求「install_callback **不**实际调用 post_upgrade.sh」，
+        #   依据是 v1.2.4~v1.2.6 的认知「首次安装不该走升级后置逻辑」。
+        #   ★ 但 v1.2.41（2026-12-13，老板实机反馈「配置好了，软件一更新又自动恢复默认」）
+        #     **有意**在 install_callback 里加了 post_upgrade.sh 调用 ——
+        #     post_upgrade.sh 自身只派发不执行（毫秒级返回），
+        #     且失败不阻断安装 ⇒ 首次安装同样需要自动下发个性化配置。
+        #   ⇒ 代码是 v1.2.41 之后的正确形态，**是探针断言没跟上语义变更**。
+        #   ⇒ 正确断言应是「调了，但必须**不阻断安装**」：
+        #     ① 确有真实调用行（排除注释里的文件名）
+        #     ② 调用失败被容错（|| 分支只 log，不 exit）
         _ic_calls = [ln for ln in (_ic or "").splitlines()
                      if "post_upgrade.sh" in ln and not ln.strip().startswith("#")]
-        ck(not _ic_calls,
-           "install_callback 不实际调用 post_upgrade.sh（首次安装独立可修）",
-           repr(_ic_calls[:2]))
+        ck(bool(_ic_calls),
+           "install_callback 调用 post_upgrade.sh（首次安装也自动下发）",
+           "未找到真实调用行")
+        _ic_call_block = "\n".join(_ic_calls)
+        ck("||" in _ic_call_block or "|| true" in _ic_call_block,
+           "install_callback 调 post_upgrade.sh 失败不阻断安装（容错）",
+           _ic_call_block[:120])
+        ck(not re.search(r"set\s+-e", _ic_call_block),
+           "install_callback 的 post_upgrade.sh 调用未开 set -e 阻断",
+           _ic_call_block[:120])
 except Exception as e:
     ck(False, "repair_shells.sh 回归异常", repr(e))
 

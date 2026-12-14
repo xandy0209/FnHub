@@ -47,6 +47,18 @@ venv/
 *.sock
 /tmp/
 
+# ---- LOGO 设计迭代的中间产物（v1.2.56 新增，派生而非资产）----
+#   design_icons/ 下是 80+ 张设计候选图（16MB），是**过程的副产品**，
+#   不是资产 —— 历史版本从未提交过它。
+#   ★ 唯一需要保留的是 official-fnOS-logo.png（官方 LOGO 基准位图），
+#     但它同样可以从 tools/fnhub_logo_generate.py 的内联官方矢量路径**现场再生**
+#     ⇒ 连它也不入库，避免二进制进仓库、避免"基线图与工具版本脱节"。
+#   verify/probe_logo_icon.py 已改为：基准图缺失时自动再生（缺失才判红）。
+/design_icons/
+
+# ---- WorkBuddy 编辑器会话状态文件（不是设计资产）----
+*.miora
+
 # ---- 系统工具能力探针的 mock 运行产物（探针自建，不入库）----
 verify/fixtures/dockermock/_run/
 verify/fixtures/portmock/_run/
