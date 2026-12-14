@@ -2152,7 +2152,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         # 🔴🔴🔴 v1.2.52 第三道防线：下载 URL **必须是文件直链**，不能是 API 端点。
         #   ★ 实机事故（2026-12-13 22:52）：前端传来的 downloadUrl 是
-        #     https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597
+        #     https://api.github.com/repos/xandy0209/FnHub/releases/480461597
         #     （GitHub Release API 的**顶层 url** 字段 = API 端点自己）
         #     ⇒ 下载它得到 **6435 字节的 JSON**（Release 响应体）
         #     ⇒ 校验失败 ⇒ 自动更新中止 ⇒ 老板看到的现象是

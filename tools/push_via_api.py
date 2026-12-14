@@ -45,8 +45,8 @@ blob（并发上传）→ tree（自底向上、完整重建）→ commit（带�
     printf '%s' "$PAT" > /tmp/.ghtok && chmod 600 /tmp/.ghtok
     # 或： gh auth token > /tmp/.ghtok
     export PATH="/Users/xandy0416/bin:$PATH"     # gh 不在 PATH（在 ~/bin）
-    python3 tools/push_via_api.py --repo xandy0209/Fnstyle --branch main
-    python3 tools/push_via_api.py --repo xandy0209/Fnstyle --branch main --dry-run
+    python3 tools/push_via_api.py --repo xandy0209/FnHub --branch main
+    python3 tools/push_via_api.py --repo xandy0209/FnHub --branch main --dry-run
     rm -f /tmp/.ghtok
 """
 import argparse
@@ -95,7 +95,7 @@ class GitHub:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--repo", default="xandy0209/Fnstyle")
+    ap.add_argument("--repo", default="xandy0209/FnHub")
     ap.add_argument("--branch", default="main")
     ap.add_argument("--base", default="origin/main",
                     help="已推送的基线（默认 origin/main）")

@@ -209,12 +209,21 @@ def group_b():
                 "fnstyle.path", "fnstyle.external"):
         check("B8 保留 Docker label %s" % tok, tok in dd)
 
-    # GitHub 仓库地址不改
-    n_repo = sum(read(r).count("xandy0209/Fnstyle")
-                 for r in ("app/ui/index.cgi", "app/ui/fnhub_server.py",
-                           "verify/probe_update_url_source.py"))
-    check("B9 GitHub 仓库地址 xandy0209/Fnstyle 保留", n_repo > 0, "%d 处" % n_repo)
-    check("B10 仓库地址未被误改成 Fnhub",
+    # ★★ v1.2.55：GitHub 仓库地址**已改名** Fnstyle → FnHub
+    #   （老板 2026-12-14 拍板「github 项目的名称也同步修改」）
+    #   ⚠️ 语义翻转 ⇒ 断言必须与实现同源（规则 112）：
+    #     旧断言是「仓库地址保留旧名」⇒ 现在必须断言「已是新名」。
+    n_new = sum(read(r).count("xandy0209/FnHub")
+                for r in ("app/ui/index.cgi", "app/ui/fnhub_server.py",
+                          "verify/probe_update_url_source.py"))
+    check("B9 ★ GitHub 仓库地址已改为 xandy0209/FnHub",
+          n_new > 0, "%d 处" % n_new)
+    n_old = sum(read(r).count("xandy0209/Fnstyle")
+                for r in ("app/ui/index.cgi", "app/ui/fnhub_server.py",
+                          "verify/probe_update_url_source.py"))
+    check("B9b ★ 源码里不再残留旧仓库地址 xandy0209/Fnstyle",
+          n_old == 0, "残留 %d 处" % n_old)
+    check("B10 仓库地址未被误改成 Fnhub（大小写混写禁用）",
           "xandy0209/Fnhub" not in read("app/ui/index.cgi"))
 
     # systemd 单元名（旧残留单元必须仍能被识别）
@@ -1065,9 +1074,38 @@ def group_g():
                 del sys.modules[m]
 
 
+def group_g16():
+    """G16~G17：仓库改名变异（v1.2.55）。
+
+    ★ 为什么必须有这个变异：v1.2.55 把 GitHub 仓库名从 Fnstyle 改成 FnHub。
+      探针 B9/B10 断言的是「新名存在 + 旧名不残留」——
+      ⇒ 如果实现没真改（改动被回滚/脚本没跑），B9b 会判红；
+      ⇒ 如果改错了大小写（Fnhub），B10 会判红。
+      本变异**主动把 index.cgi 改回旧名** ⇒ 探针必须判红 ⇒ 证明断言有效。
+    """
+    cgi_path = os.path.join(UI, "index.cgi")
+    backup8 = cgi_path + ".bak_g16"
+    shutil.copy2(cgi_path, backup8)
+    try:
+        with io.open(cgi_path, "r", encoding="utf-8") as f:
+            orig8 = f.read()
+        mutated8 = orig8.replace("xandy0209/FnHub", "xandy0209/Fnstyle")
+        check("G16 变异成功（仓库地址改回旧名）", mutated8 != orig8)
+        if mutated8 != orig8:
+            io.open(cgi_path, "w", encoding="utf-8").write(mutated8)
+            n_old = sum(read(r).count("xandy0209/Fnstyle")
+                        for r in ("app/ui/index.cgi", "app/ui/fnhub_server.py",
+                                  "verify/probe_update_url_source.py"))
+            check("G17 变异后旧仓库地址残留（探针 B9b 会判红）",
+                  n_old > 0, "残留 %d 处" % n_old)
+    finally:
+        shutil.copy2(backup8, cgi_path)
+        os.remove(backup8)
+
+
 def main():
     print("╔═══════════════════════════════════════════════════════════╗")
-    print("║  probe_rename_fnhub.py —— v1.2.53 改名改造行为级回归      ║")
+    print("║  probe_rename_fnhub.py —— 改名改造行为级回归（含 v1.2.55）║")
     print("╚═══════════════════════════════════════════════════════════╝")
 
     group_a()
@@ -1079,6 +1117,7 @@ def main():
     group_e()
     group_f()
     group_g()
+    group_g16()
 
     total = len(PASS) + len(FAIL)
     print("\n" + "═" * 62)

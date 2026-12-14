@@ -4,7 +4,7 @@
 
 ★ 背景（2026-12-13 22:52 实机事故，老板反馈「下载完了就如图这样了」）：
    NAS 上 server.log 记录：
-     下载失败 https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597 : timed out
+     下载失败 https://api.github.com/repos/xandy0209/FnHub/releases/480461597 : timed out
      下载失败 https://ghfast.top/…/releases/480461597 : HTTP 403
      自动更新失败: 下载的安装包异常（仅 6435 字节），已中止（应用未卸载）
    取回 NAS 上那个「安装包」⇒ **6435 字节的 JSON**，内容就是 GitHub Release API
@@ -105,9 +105,9 @@ def run_parse_remote(func_src, json_text):
 # 真实形状的清单样本
 # ---------------------------------------------------------------------------
 RELEASE_API_JSON = json.dumps({
-    "url": "https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597",
-    "assets_url": "https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597/assets",
-    "html_url": "https://github.com/xandy0209/Fnstyle/releases/tag/v1.2.51",
+    "url": "https://api.github.com/repos/xandy0209/FnHub/releases/480461597",
+    "assets_url": "https://api.github.com/repos/xandy0209/FnHub/releases/480461597/assets",
+    "html_url": "https://github.com/xandy0209/FnHub/releases/tag/v1.2.51",
     "id": 480461597,
     "tag_name": "v1.2.51",
     "name": "v1.2.51",
@@ -115,14 +115,14 @@ RELEASE_API_JSON = json.dumps({
     "body": "1.2.51：★★ 全站卡片每次打开都默认收起",
     "assets": [
         {
-            "url": "https://api.github.com/repos/xandy0209/Fnstyle/releases/assets/874809273",
+            "url": "https://api.github.com/repos/xandy0209/FnHub/releases/assets/874809273",
             "id": 874809273,
             "name": "fnhub_1.2.51_all.fpk",
             "content_type": "application/octet-stream",
             "size": 1774777,
             "digest": "sha256:fa91a0843b380bfaf9491164e433ba8a0599a21acf7c63cf8e934a12e58465cb",
             "browser_download_url":
-                "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/"
+                "https://github.com/xandy0209/FnHub/releases/download/v1.2.51/"
                 "fnhub_1.2.51_all.fpk",
         }
     ],
@@ -130,8 +130,8 @@ RELEASE_API_JSON = json.dumps({
 
 VERSION_JSON = json.dumps({
     "version": "1.2.51",
-    "url": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnhub_1.2.51_all.fpk",
-    "downloadUrl": "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/fnhub_1.2.51_all.fpk",
+    "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.51/fnhub_1.2.51_all.fpk",
+    "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.51/fnhub_1.2.51_all.fpk",
     "changelog": "1.2.51：★★ 全站卡片每次打开都默认收起",
     "sha256": "fa91a0843b380bfaf9491164e433ba8a0599a21acf7c63cf8e934a12e58465cb",
     "md5": "b264e25af640646a1639eb40ce25d59e",
@@ -142,11 +142,11 @@ VERSION_JSON = json.dumps({
 
 # 退化场景：Release API 但没有 .fpk asset（只有源码包）
 NO_FPK_JSON = json.dumps({
-    "url": "https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597",
+    "url": "https://api.github.com/repos/xandy0209/FnHub/releases/480461597",
     "tag_name": "v1.2.51",
     "assets": [
         {"name": "Source code (zip)", "browser_download_url":
-         "https://github.com/xandy0209/Fnstyle/archive/refs/tags/v1.2.51.zip"},
+         "https://github.com/xandy0209/FnHub/archive/refs/tags/v1.2.51.zip"},
     ],
 }, ensure_ascii=False)
 
@@ -310,7 +310,7 @@ def main():
             urllib.request.ProxyHandler({}),
             urllib.request.HTTPSHandler(context=ctx))
         req = urllib.request.Request(
-            "https://api.github.com/repos/xandy0209/Fnstyle/releases/latest",
+            "https://api.github.com/repos/xandy0209/FnHub/releases/latest",
             headers={"User-Agent": "Mozilla/5.0"})
         real = op.open(req, timeout=25).read().decode("utf-8", "replace")
         rv, _ = run_parse_remote(func, real)
@@ -505,7 +505,7 @@ def _probe_download_direct(func):
 
     # ① 找 GitHub 上「已发布」的最新版本号（走 /releases/latest 的 302，不吃 API 限速）
     req = urllib.request.Request(
-        "https://github.com/xandy0209/Fnstyle/releases/latest",
+        "https://github.com/xandy0209/FnHub/releases/latest",
         headers={"User-Agent": "Mozilla/5.0"})
     with op.open(req, timeout=60) as resp:
         final_url = resp.geturl()
@@ -513,7 +513,7 @@ def _probe_download_direct(func):
     if not m:
         raise RuntimeError("无法从 %r 解析出发布版本号" % final_url)
     ver = m.group(1)
-    url = ("https://github.com/xandy0209/Fnstyle/releases/download/v%s/"
+    url = ("https://github.com/xandy0209/FnHub/releases/download/v%s/"
            "fnhub_%s_all.fpk" % (ver, ver))
     out["url"] = url
     out["ver"] = ver
@@ -641,14 +641,14 @@ function api(name, opts) {
 function verdict(u) {
   return isValidDownloadUrl(u) ? 'VALID' : 'INVALID';
 }
-console.log('CASE_API=' + verdict('https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597'));
-console.log('CASE_API_NUM=' + verdict('https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597/'));
-console.log('CASE_DIRECT=' + verdict('https://github.com/xandy0209/Fnstyle/releases/download/v1.2.52/fnhub_1.2.52_all.fpk'));
+console.log('CASE_API=' + verdict('https://api.github.com/repos/xandy0209/FnHub/releases/480461597'));
+console.log('CASE_API_NUM=' + verdict('https://api.github.com/repos/xandy0209/FnHub/releases/480461597/'));
+console.log('CASE_DIRECT=' + verdict('https://github.com/xandy0209/FnHub/releases/download/v1.2.52/fnhub_1.2.52_all.fpk'));
 console.log('CASE_EMPTY=' + verdict(''));
 console.log('CASE_BADPROTO=' + verdict('ftp://example.com/a.fpk'));
 
 /* ---- 场景 1：无效 URL ⇒ 横幅不弹 + 不自动安装 ---- */
-API_TEST_URL = 'https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597';
+API_TEST_URL = 'https://api.github.com/repos/xandy0209/FnHub/releases/480461597';
 API_UPDATE_RESP = { success: false, error: '下载地址无效' };
 API_CALLS.length = 0;
 pendingUpdate = null;
@@ -670,7 +670,7 @@ checkForUpdate({ silent: false }).then(function () {
   /* ---- 场景 3：后端返回 success=false ⇒ 错误不被吞 ---- */
   API_CALLS.length = 0;
   pendingUpdate = { latest: '1.2.52', downloadUrl:
-    'https://github.com/xandy0209/Fnstyle/releases/download/v1.2.52/fnhub_1.2.52_all.fpk' };
+    'https://github.com/xandy0209/FnHub/releases/download/v1.2.52/fnhub_1.2.52_all.fpk' };
   startUpdate(pendingUpdate);
   return new Promise(function (res) { setTimeout(res, 30); });
 }).then(function () {
@@ -791,14 +791,14 @@ def probe(payload):
 
 # ① API 端点 ⇒ 必须被拒
 h = probe({"downloadUrl":
-           "https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597",
+           "https://api.github.com/repos/xandy0209/FnHub/releases/480461597",
            "version": "1.2.51", "sha256": ""})
 print("CASE1_STATUS=%%s" %% h.status)
 print("CASE1_BODY=%%s" %% json.dumps(h.body, ensure_ascii=False))
 
 # ② 正常文件直链 ⇒ 必须放行（会真的起下载线程 ⇒ 这里只看它没被 400 拒）
 h2 = probe({"downloadUrl":
-            "https://github.com/xandy0209/Fnstyle/releases/download/v1.2.51/"
+            "https://github.com/xandy0209/FnHub/releases/download/v1.2.51/"
             "fnhub_1.2.51_all.fpk",
             "version": "1.2.51", "sha256": ""})
 print("CASE2_STATUS=%%s" %% h2.status)

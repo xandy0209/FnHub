@@ -107,7 +107,7 @@ FnHub 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
 
 ### 下载
 
-从 [Releases 页面](https://github.com/xandy0209/Fnstyle/releases/latest) 下载最新版本的 `fnhub_<版本号>_all.fpk`。
+从 [Releases 页面](https://github.com/xandy0209/FnHub/releases/latest) 下载最新版本的 `fnhub_<版本号>_all.fpk`。
 
 校验值（下载后可用 `sha256sum` 比对）：
 
@@ -175,8 +175,8 @@ FnHub 内置**「有更新自动提醒」**能力，无需接入任何第三方�
 ## 从源码构建
 
 ```bash
-git clone https://github.com/xandy0209/Fnstyle.git
-cd Fnstyle
+git clone https://github.com/xandy0209/FnHub.git
+cd FnHub
 bash build.sh              # 产出 ./fnhub_<manifest 版本号>_all.fpk（仓库根目录）
 ```
 

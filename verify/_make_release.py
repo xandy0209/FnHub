@@ -27,7 +27,7 @@ import subprocess
 import sys
 
 ROOT = "/Volumes/SSD-Data/trae/FnOsApp"
-REPO = "xandy0209/Fnstyle"
+REPO = "xandy0209/FnHub"
 GH = "/Users/xandy0416/bin/gh"
 
 

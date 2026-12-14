@@ -2315,12 +2315,12 @@ sha = d.get('sha256') or ''
 #
 # ★ 实机事故（2026-12-13 22:52，老板反馈「下载完了就如图这样了 · 不能自动更新」）：
 #   NAS 上 server.log 明确记录：
-#     下载失败 https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597 : timed out
+#     下载失败 https://api.github.com/repos/xandy0209/FnHub/releases/480461597 : timed out
 #     下载失败 https://ghfast.top/…/releases/480461597 : HTTP 403
 #     自动更新失败: 下载的安装包异常（仅 6435 字节），已中止（应用未卸载）
 #   ★ 取回 NAS 上那个「安装包」一看 —— **6435 字节的 JSON**，
 #     内容是 GitHub Release API 的响应体：
-#       {"url":"https://api.github.com/repos/xandy0209/Fnstyle/releases/480461597", …}
+#       {"url":"https://api.github.com/repos/xandy0209/FnHub/releases/480461597", …}
 #
 # ★★ 根因（不是网络问题，是**取错字段**）：
 #   GitHub Release API 的 JSON **顶层就有一个 `url` 字段**，
@@ -2510,14 +2510,14 @@ case "$REL" in
             #    版本号只会单调递增 ⇒ 取最大值 ≡ 取最新版。
             #    （不会出现某源报了个假的高版本号：解析层已强制 x.y.z 形态。）
             CANDIDATES="
-https://api.github.com/repos/xandy0209/Fnstyle/releases/latest
-https://api.github.com/repos/xandy0209/Fnstyle/contents/version.json?ref=main
-https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://ghfast.top/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://gh-proxy.com/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://ghproxy.net/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://github.moeyy.xyz/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json
-https://ghproxy.cc/https://raw.githubusercontent.com/xandy0209/Fnstyle/main/version.json"
+https://api.github.com/repos/xandy0209/FnHub/releases/latest
+https://api.github.com/repos/xandy0209/FnHub/contents/version.json?ref=main
+https://raw.githubusercontent.com/xandy0209/FnHub/main/version.json
+https://ghfast.top/https://raw.githubusercontent.com/xandy0209/FnHub/main/version.json
+https://gh-proxy.com/https://raw.githubusercontent.com/xandy0209/FnHub/main/version.json
+https://ghproxy.net/https://raw.githubusercontent.com/xandy0209/FnHub/main/version.json
+https://github.moeyy.xyz/https://raw.githubusercontent.com/xandy0209/FnHub/main/version.json
+https://ghproxy.cc/https://raw.githubusercontent.com/xandy0209/FnHub/main/version.json"
             VBASE="${DATA_DIR}/.verprobe.$$"
             mkdir -p "$VBASE" 2>/dev/null || VBASE="/tmp/.verprobe.$$"
             N=0

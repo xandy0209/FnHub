@@ -160,7 +160,7 @@ def main():
         die("manifest 里解析不出 changelog")
     changelog = m.group(1).strip()
 
-    base = "https://github.com/xandy0209/Fnstyle/releases/download/v%s/fnhub_%s_all.fpk" % (ver, ver)
+    base = "https://github.com/xandy0209/FnHub/releases/download/v%s/fnhub_%s_all.fpk" % (ver, ver)
     repl = OrderedDict([
         ("version", json.dumps(ver)),
         ("url", json.dumps(base)),

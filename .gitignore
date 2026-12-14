@@ -73,3 +73,6 @@ verify/shots/
 verify/.sandbox_theme_*/
 verify/.tbar_harness/
 verify/.tbar_icon_harness/
+
+# 构建期临时文件（build.sh 生成，勿入库）
+app/ui/.update_check_cgi.tmp
