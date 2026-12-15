@@ -1640,10 +1640,16 @@ class Handler(BaseHTTPRequestHandler):
         updated = res.get("updated") or []
         failed = res.get("failed") or []
         skipped = res.get("skipped") or []
+        # ★ v1.2.64：新增 marked —— 壳内容与安装包一致，只改了版本标记（免重装）。
+        #   对用户来说等价于「已是最新」，但要说清楚，别让人以为什么都没做。
+        marked = res.get("marked") or []
         if failed:
             msg = "部分桌面入口刷新失败：%s" % "、".join(failed)
         elif updated:
             msg = "已刷新 %d 个桌面入口：%s" % (len(updated), "、".join(updated))
+        elif marked:
+            msg = ("%d 个桌面入口内容无变化，已只更新版本标记（免重装）：%s"
+                   % (len(marked), "、".join(marked)))
         elif skipped:
             msg = "所有桌面入口已是最新，无需刷新"
         else:
@@ -1652,6 +1658,7 @@ class Handler(BaseHTTPRequestHandler):
                         {"success": not failed,
                          "message": msg,
                          "updated": updated,
+                         "marked": marked,
                          "skipped": skipped,
                          "failed": failed,
                          "items": res.get("items") or [],

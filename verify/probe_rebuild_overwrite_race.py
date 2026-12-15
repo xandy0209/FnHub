@@ -457,11 +457,20 @@ def group_r(mutate=None):
           rt_sz > 1000, "www=%s 字节" % rt_sz)
 
     html = idx.read_text(encoding='utf-8') if idx.is_file() else ''
-    # ★ v1.2.53：注入脚本名刻意保持旧名（已存在于老板系统里，且原生 index.html
-    #   仍在引用它；包内源名与注入名必须一致）⇒ 断言与实现同源。
-    has_fp = re.search(r'src="\./fnstyle-runtime\.js\?v=[0-9a-f]+"', html)
-    check("%s5 index.html 保留带指纹的 runtime 标签" % prefix, bool(has_fp),
-          re.findall(r'src="\./fnhub[^"]*"', html))
+    # ★ v1.2.64 修正过期断言：v1.2.53 改名后注入名已是 fnhub-runtime.js，
+    #   这里却还在找 fnstyle-runtime.js ⇒ 恒红（R5 长期假红，会掩盖真问题）。
+    #   现在与实现同源（index.cgi 的 `for runtime_src in fnhub-runtime.js …`），
+    #   并且指纹要求**32 位 md5 形态**——旧写法 `[0-9a-f]+` 连 `?v=a` 都放过，
+    #   而实现是 `md5sum fnhub-runtime.js` 取全 32 位，写成 `+` 等于没约束。
+    has_fp = re.search(r'src="\./fnhub-runtime\.js\?v=[0-9a-f]{32}"', html)
+    check("%s5 index.html 保留带 32 位 md5 指纹的 runtime 标签" % prefix,
+          bool(has_fp), re.findall(r'src="\./fnhub[^"]*"', html))
+
+    # ★ 补一条防倒退（规则 115）：改名后**旧名标签必须已被剥离**，
+    #   否则新旧两份同时注入 ⇒ 事件重复绑定 + 样式打架。
+    legacy = re.findall(r'src="\./fnstyle-(?:runtime|login)\.js[^"]*"', html)
+    check("%s5b index.html 不含旧名 fnstyle-* 标签（改名必须剥离旧标签）" % prefix,
+          not legacy, "残留旧标签：%r" % (legacy,))
 
     # 不一致必须报失败（不再假绿）
     result_lines = [l for l in out.splitlines() if 'FNHUB_APPLY_RESULT' in l]
@@ -480,27 +489,45 @@ def group_r(mutate=None):
 
 
 # ============================================================
-# 变异器：把「三件套复查」改回旧写法（= 不做复查）
+# 变异器：回到「v1.2.65 之前」的形态（逐步即写 www/ + 不做三件套复查）
 # ============================================================
 def mut_no_repair(text):
-    """把 index.cgi 里的 verify_and_repair_triple 调用去掉。"""
-    out = text.replace(
+    """把代码还原成会出竞态的形态。
+
+    ★ v1.2.65 方案 B 之后，**只去掉三件套复查已经抓不到竞态了** ——
+      因为批量落盘把「所有 zip 写入」都排在「第一次写 www/」之前，
+      重建拿到的快照必然是最终 zip ⇒ 竞态从结构上就不成立。
+      这是好事，但意味着原来的变异器失效（变异组会「通过」⇒ C0 假红）。
+
+      ⇒ 变异必须同时还原**两个**条件，才是完整的「老形态」：
+        ① FNHUB_APPLY_WWW_BATCH 默认 0（逐步即写 www/）
+            ⇒ 第一次写 www/ 发生在 apply_style_overrides（第 0 步），
+              此刻 zip 里还没有 index.html/runtime.js 的新内容 ⇒ 快照是旧的
+        ② 去掉三件套复查（v1.2.49 加的兜底）
+            ⇒ 被旧快照覆盖也没人发现 ⇒ 假绿
+    """
+    # ① 落盘策略回退
+    out = text.replace('WWW_DEFER="${FNHUB_APPLY_WWW_BATCH:-1}"',
+                       'WWW_DEFER="${FNHUB_APPLY_WWW_BATCH:-0}"', 1)
+
+    # ② 去掉三件套复查调用
+    out2 = out.replace(
         '            if verify_and_repair_triple; then\n'
         '                log_debug "三件套复查：通过"\n'
         '            else\n'
         '                log_debug "三件套复查：✗ 最终状态仍不一致（计入失败）"\n'
         '                FAILED_COUNT="$(( ${FAILED_COUNT:-0} + 1 ))"\n'
         '            fi\n', '')
-    if out != text:
-        return out
-    # 退而求其次：让函数永远返回 0（= 不报失败）
-    return re.sub(r'# 入口：等重建 → 比对 → 修正 → 再等一次\n'
-                  r'# 返回 0 = 一致（或已修正成功）；1 = 仍不一致（⇒ 计入 failed）\n'
-                  r'verify_and_repair_triple\(\) \{\n',
-                  '# 入口：等重建 → 比对 → 修正 → 再等一次\n'
-                  '# 返回 0 = 一致（或已修正成功）；1 = 仍不一致（⇒ 计入 failed）\n'
-                  'verify_and_repair_triple() {\n'
-                  '    return 0\n', text)
+    if out2 == out:
+        # 退而求其次：让函数永远返回 0（= 不报失败）
+        out2 = re.sub(r'# 入口：等重建 → 比对 → 修正 → 再等一次\n'
+                      r'# 返回 0 = 一致（或已修正成功）；1 = 仍不一致（⇒ 计入 failed）\n'
+                      r'verify_and_repair_triple\(\) \{\n',
+                      '# 入口：等重建 → 比对 → 修正 → 再等一次\n'
+                      '# 返回 0 = 一致（或已修正成功）；1 = 仍不一致（⇒ 计入 failed）\n'
+                      'verify_and_repair_triple() {\n'
+                      '    return 0\n', out)
+    return out2
 
 
 def main():

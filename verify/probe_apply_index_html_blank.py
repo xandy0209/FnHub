@@ -174,21 +174,33 @@ def build(mutate_to_old=False):
 
 
 def mutate_old_code(text):
-    """把 apply_index_html 的「等待重建」逻辑改回旧写法（用于变异测试）。
+    """把代码还原成「v1.2.47 之前」的形态（用于变异测试）。
 
-    旧写法：一读 www/index.html 不存在就直接 return 2。
+    ★ v1.2.65 起「旧写法」有两层含义，变异必须**两层都还原**，否则测了个寂寞：
+      ① 落盘策略回到老路径   ⇒ FNHUB_APPLY_WWW_BATCH 默认 0（逐步即写 www/）
+      ② 那段等待重建的 while 删掉 ⇒ 空窗期直接 return 2（v1.2.47 修的那个缺陷）
+
+    🔴 为什么①也必须还原：
+       新代码把这段 while 放进了 `else`（WWW_DEFER=0）分支里。
+       若只删 while 而不改开关，默认仍走批量落盘分支 ⇒ 变异代码压根不执行
+       ⇒ 变异组「通过」⇒ C0 判红（这正是改语义后探针失效的典型形态）。
     """
-    # 找到 apply_index_html 函数体，删掉等待 while 循环
+    # ① 落盘开关默认值改回「关闭」
+    text = text.replace('WWW_DEFER="${FNHUB_APPLY_WWW_BATCH:-1}"',
+                        'WWW_DEFER="${FNHUB_APPLY_WWW_BATCH:-0}"', 1)
+
+    # ② 删掉「等重建空窗期」的 while 循环（注意：v1.2.65 起它在 else 里，缩进 8 空格）
     m = re.search(
-        r'(    # ---- ① 等 nginx 重建空窗期结束.*?\n)'
-        r'(    local waited=0\n)'
-        r'(    while \[ ! -f "\$src_html" \]; do\n)'
-        r'(.*?\n)*?'
-        r'(    \[ "\$waited" -gt 0 \] && log_debug "apply_index_html: 等待 nginx 重建完成（\$\{waited\}s）"\n)',
-        text)
+        r'\n( +)# ---- ① 等 nginx 重建空窗期结束.*?\n'
+        r'( +)local waited=0\n'
+        r'( +)while \[ ! -f "\$src_html" \]; do\n'
+        r'.*?\n'
+        r'( +)\[ "\$waited" -gt 0 \] && log_debug "apply_index_html: 等待 nginx 重建完成（\$\{waited\}s）"\n',
+        text, re.S)
     if not m:
         return text
-    return text[:m.start()] + '    [ -f "$src_html" ] || return 2\n' + text[m.end():]
+    indent = m.group(1)
+    return text[:m.start()] + '\n' + indent + '[ -f "$src_html" ] || return 2\n' + text[m.end():]
 
 
 def make_env():
@@ -279,18 +291,17 @@ class RebuildSimulator:
     def _blank(self):
         """模拟 stop nginx → **www/ 整个目录被清空/移除**。
 
-        取最严苛形态：连 www/ 目录本身一起删掉。
-        ⇒ 同时考验两处等待逻辑：
-           apply_index_html 的  [ -f "$src_html" ]   （等文件回来）
-           deploy_runtime   的  [ -d "$SYS_WWW" ]    （等目录回来）
+        取最严苛形态：连 www/ 目录本身一起删掉，**且在重建完成前不重建目录**。
+
+        🔴 v1.2.65：这里原来删完立刻 mkdir 回来，等于「空窗期目录一直在」——
+           于是新老代码里所有 `while [ ! -d "$SYS_WWW" ]` 都不必等待，
+           失真到「一次 apply 只触发 1 次重建」两边都成立，
+           直接把这个判据废掉了。真实 fnOS 上目录是**真的不在**的
+           （实机日志：`运行时脚本写入 www/ 失败：目录持续不存在`）。
         """
         try:
             _safe_rmtree(WWW)
         except BaseException:
-            pass
-        try:
-            WWW.mkdir(parents=True, exist_ok=True)
-        except OSError:
             pass
 
     def _run(self):
@@ -368,7 +379,13 @@ def group_a(mutate_to_old):
             'var R3=e=>{let t="host - brand";e?document.title=`Stone`s Wish`:document.title=t};',
             encoding='utf-8')
 
+        # ★ 计数归零：上面清空 www/ 的动作会被模拟器当成一次变化，
+        #   不归零会给「一次 apply 触发几次重建」这个判据白送 1 次。
+        sim.count = 0
+
+        _t0 = time.time()
         out, rc = run_apply()
+        _elapsed = time.time() - _t0
 
         # apply 跑完后，等模拟器完成剩余重建（还原 www/）
         sim.wait_idle(timeout=40)
@@ -387,6 +404,24 @@ def group_a(mutate_to_old):
     not_failed = not re.search(r'✗\s*index\.html', out)
 
     prefix = "A(变异)" if mutate_to_old else "A"
+
+    # ------------------------------------------------------------------
+    # ★★★ v1.2.65 方案 B 的核心判据：整条 apply 只允许触发**一次**重建
+    #
+    # 这是行为量测，不是查日志文字：模拟器每检测到一次「www/ 内容非预期变化」
+    # 就记一次重建（内部有 debounce，与真实 nginx stop/start 的合并效应一致）。
+    #   · 批量落盘（新）⇒ 全流程只在 www_flush 里写一次 www/ ⇒ 计数应为 1
+    #   · 逐函数即写（旧）⇒ style / 资源 / index.html / runtime 各写一次，
+    #     且每步之间还要等 3s 重建完成 ⇒ 计数必然 ≥ 2
+    # 🔴 计数必须在 apply **开始前**归零：setup 阶段清空 www/ 本身也会被
+    #    模拟器当成一次变化，不归零会白送一个 1。
+    # ------------------------------------------------------------------
+    check("%s6 整条 apply 触发的 nginx 重建次数 ≤ 1（%d 次，耗时 %.1fs）" % (prefix, sim.count, _elapsed),
+          sim.count <= 1,
+          "" if sim.count <= 1 else "重建 %d 次 ⇒ www/ 落盘没有合并" % sim.count,
+          invert=mutate_to_old)
+    print("     （诊断：重建 %d 次，apply 墙钟 %.1fs）" % (sim.count, _elapsed))
+
     # ⚠️ 变异组：旧代码下这些缺陷**应当存在** ⇒ 断言语义反转。
     #   正常组：期望缺陷**不存在** ⇒ 断言语义正向。
     if mutate_to_old:

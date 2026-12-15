@@ -1247,23 +1247,167 @@ rewrite_index_html() {
 # 修复：
 #   ① 等 www/index.html 重新出现（最长 30s）—— 覆盖重建空窗期；
 #   ② 仍失败时记日志（log_debug）+ 返回非 0 ⇒ 不再假绿。
+# =========================================================================
+# ★★★ v1.2.65（方案 B）：www/ 落盘合并 —— 整条 apply 只触发**一次** nginx 重建
+# =========================================================================
+# 🔴🔴🔴 实测（老板 NAS 2026-12-15 debug.log，一次 apply 共 13 秒）：
+#   20:43:18  apply_one_resource 写 www/       → 重建①
+#   20:43:22  apply_index_html 等「重建完成（3s）」
+#   20:43:22  deploy_runtime 写 www/ 6 处      → 重建②
+#   20:43:29  三件套复查等「重建完成（4s）」    → 重建③
+#   ⇒ **13 秒里 10 秒是 3 次重建，真正写文件只占 3 秒。**
+#
+# 根因：fnOS 的 ngx_http_trim_recover 用 inotify 盯 /usr/trim/www/，
+#   任何写入都会 stop nginx → 从 www.zip 重建整个 www/ → start。
+#   而 apply 的每一步都顺手写一次 www/ ⇒ 每步各引发一次重建。
+#
+# 改法：管线里**一次都不写 www/**，只写 www.zip + tow/（这两处不在监控目录，
+#   不触发重建）；所有要落到 www/ 的路径登记进清单，收尾一次性落盘
+#   ⇒ 只触发一次重建。落盘后仍由 verify_and_repair_triple 做最终一致性校验。
+#
+# ⚠️ 降级开关 FNHUB_APPLY_WWW_BATCH=0 ⇒ 退回「每步即时写 www/」的老路径。
+#   老路径正是 v1.2.47 出假绿事故那条，保留它以便线上出问题时一键回退。
+# =========================================================================
+WWW_DEFER="${FNHUB_APPLY_WWW_BATCH:-1}"
+WWW_PENDING=""
+
+# 登记一个待落盘路径（相对 $SYS_WWW / $RESTORE_TOW 的同一套相对路径）。
+# 以 "!" 开头 = 待删除。
+www_pending_add() {
+    [ "$WWW_DEFER" = "1" ] || return 1
+    case " $WWW_PENDING " in
+        *" $1 "*) return 0 ;;
+    esac
+    WWW_PENDING="$WWW_PENDING $1"
+    return 0
+}
+
+www_pending_del() {
+    www_pending_add "!$1"
+}
+
+# 一次性把待落盘清单从 tow/ 同步到 www/（**最多触发一次 nginx 重建**）。
+#
+# 🔴🔴🔴 v1.2.65 关键认识：不能写成「一轮 cp 到底」。
+#
+#   fnOS 的 ngx_http_trim_recover 用 inotify 盯 www/：**第一次**写入就
+#   stop nginx → 从 www.zip 重建整个 www/ → start。重建期间 www/ 被清空
+#   约 3 秒 ⇒ 这一轮里后面的每一个 cp 都会打在空目录上失败。
+#   所以必须做成「多轮自校正」：每轮把还没对齐的条目补一遍，直到全部对齐
+#   —— 重建结束后 www/ 是从**已更新的 zip** 重建出来的，
+#   内容与 tow/ 逐字节相同 ⇒ `cmp -s` 直接通过 ⇒ 一轮就收工。
+#
+#   ⚠️ 这也意味着：重建才是真正的落盘机制，cp 只是「触发器 + 兜底」
+#      （万一这台机器的 inotify 没生效，cp 本身就完成了落盘）。
+#
+# 返回 0 = 清单里每一项都已对齐；1 = 多轮后仍有残留（调用方计入 failed）。
+www_flush() {
+    [ "$WWW_DEFER" = "1" ] || return 0
+    if [ -z "$WWW_PENDING" ]; then
+        log_debug "www_flush：无待落盘文件 ⇒ 不触发重建"
+        return 0
+    fi
+    local round=0 max_round=5
+    local rel src dst pend
+    while [ "$round" -lt "$max_round" ]; do
+        round=$((round + 1))
+        # 等 www/ 从重建空窗期恢复（第一轮写入后可能立刻就空窗了）
+        local w=0
+        while [ ! -d "$SYS_WWW" ]; do
+            if [ "$w" -ge 30 ]; then
+                log_debug "www_flush：www/ 目录持续不存在（重建未恢复），放弃落盘"
+                return 1
+            fi
+            sleep 1
+            w=$((w + 1))
+        done
+        pend=""
+        for rel in $WWW_PENDING; do
+            case "$rel" in
+                '!'*)
+                    # 待删除项：重建不会删「zip 里没有的旧文件」（它只覆盖不清理）
+                    # ⇒ 必须显式删。删失败就留到下一轮。
+                    rel="${rel#!}"
+                    [ -f "$SYS_WWW/$rel" ] || continue
+                    rm -f "$SYS_WWW/$rel" 2>/dev/null || pend="$pend !$rel"
+                    continue
+                    ;;
+            esac
+            src="$RESTORE_TOW/$rel"
+            dst="$SYS_WWW/$rel"
+            if [ ! -f "$src" ]; then
+                # tow/ 里没有 ⇒ 无从落盘。这属于「上游没写成功」，
+                # 不是本函数的错，但必须可见（否则又是假绿）。
+                log_debug "www_flush：tow/ 里没有 $rel，无法落盘"
+                continue
+            fi
+            # 已经逐字节一致 ⇒ 不用再写（重建后必然走到这个分支）
+            if [ -f "$dst" ] && cmp -s "$src" "$dst" 2>/dev/null; then
+                continue
+            fi
+            mkdir -p "$(dirname "$dst")" 2>/dev/null
+            if cp -f "$src" "$dst" 2>/dev/null; then
+                chmod 644 "$dst" 2>/dev/null
+                continue
+            fi
+            pend="$pend $rel"
+        done
+        if [ -z "$pend" ]; then
+            log_debug "www_flush：清单全部对齐（第 ${round} 轮；共 $(printf '%s' "$WWW_PENDING" | wc -w | tr -d ' ') 项）"
+            return 0
+        fi
+        # 有残留 ⇒ 大概率重建正在跑 ⇒ 等它恢复后再补一轮
+        log_debug "www_flush：第 ${round} 轮仍有未落盘条目:${pend}"
+        sleep 2
+    done
+    log_debug "www_flush：${max_round} 轮后仍未完全落盘:${pend}"
+    return 1
+}
+
 apply_index_html() {
     local src_html="${SYS_WWW}/index.html"
+    local tow_html="${RESTORE_TOW}/index.html"
 
-    # ---- ① 等 nginx 重建空窗期结束（www/index.html 消失 → 重建完成 → 回来）----
-    local waited=0
-    while [ ! -f "$src_html" ]; do
-        if [ "$waited" -ge 30 ]; then
-            log_debug "apply_index_html: 等待 www/index.html 重建超时（${waited}s），放弃"
+    # ★★★ v1.2.65 批量落盘：读**tow/** 的基线，不读 www/
+    #
+    # 🔴 老逻辑先死等 www/index.html 回来（最多 30s），因为前一步写 www/ 会
+    #    触发重建。可我们本来就不该在前一步写 www/ —— 那 30s 是在等自己造的
+    #    空窗期。改为读 tow/（工作副本，与 zip 同源）后，这段等待彻底消失。
+    #    实测这一段原来是 3s（20:43:22「等待 nginx 重建完成（3s）」）。
+    #
+    # ⚠️ tow/ 里没有时从 www.zip 取一份（zip 是唯一还原源，一定最新）。
+    #    取不到 ⇒ 返回失败，绝不拿 www/ 里可能过期的内容凑数。
+    if [ "$WWW_DEFER" = "1" ]; then
+        if [ ! -f "$tow_html" ]; then
+            mkdir -p "$RESTORE_TOW" 2>/dev/null
+            if [ -f "$RESTORE_ZIP" ] && command -v unzip >/dev/null 2>&1; then
+                unzip -p "$RESTORE_ZIP" index.html > "$tow_html" 2>/dev/null || \
+                    rm -f "$tow_html" 2>/dev/null
+            fi
+        fi
+        if [ -f "$tow_html" ]; then
+            src_html="$tow_html"
+            log_debug "apply_index_html: 基线取 tow/index.html（不读 www/，不触发重建）"
+        else
+            log_debug "apply_index_html: tow/ 与 www.zip 都取不到 index.html，放弃"
             return 2
         fi
-        [ "$waited" -eq 0 ] && log_debug "apply_index_html: www/index.html 处于 nginx 重建空窗期，等待恢复…"
-        sleep 1
-        waited=$((waited + 1))
-    done
-    [ "$waited" -gt 0 ] && log_debug "apply_index_html: 等待 nginx 重建完成（${waited}s）"
+    else
+        # ---- ① 等 nginx 重建空窗期结束（www/index.html 消失 → 重建完成 → 回来）----
+        local waited=0
+        while [ ! -f "$src_html" ]; do
+            if [ "$waited" -ge 30 ]; then
+                log_debug "apply_index_html: 等待 www/index.html 重建超时（${waited}s），放弃"
+                return 2
+            fi
+            [ "$waited" -eq 0 ] && log_debug "apply_index_html: www/index.html 处于 nginx 重建空窗期，等待恢复…"
+            sleep 1
+            waited=$((waited + 1))
+        done
+        [ "$waited" -gt 0 ] && log_debug "apply_index_html: 等待 nginx 重建完成（${waited}s）"
+    fi
 
-    # 先在 www 上改写出一份新内容
+    # 先在一份临时副本上改动（v1.2.65：源可能是 tow/，不再是 www/）
     local work="/tmp/.fnhub_html.$$"
     cp -f "$src_html" "$work" 2>/dev/null || {
         log_debug "apply_index_html: 复制 www/index.html 到临时文件失败"
@@ -1301,10 +1445,25 @@ apply_index_html() {
         log_debug "apply_index_html: www.zip 不存在或系统无 zip 命令，跳过还原源更新"
     fi
     # 2) 工作副本 tow/
-    [ -d "$RESTORE_TOW" ] && cp -f "$work" "${RESTORE_TOW}/index.html" 2>/dev/null
+    local tow_ok=0
+    if [ -d "$RESTORE_TOW" ]; then
+        cp -f "$work" "${RESTORE_TOW}/index.html" 2>/dev/null && tow_ok=1
+    fi
     # 3) 生效目录 www/
-    cp -f "$work" "$src_html" 2>/dev/null
-    chmod 644 "$src_html" 2>/dev/null
+    #
+    # ★ v1.2.65 批量落盘：只登记，不写 www/（写 www/ 会触发重建，见上方说明）。
+    # ⚠️ tow 都没写成功时不能登记 —— 否则 www_flush 会拿旧内容当新内容。
+    if [ "$WWW_DEFER" = "1" ]; then
+        if [ "$tow_ok" -ne 1 ]; then
+            log_debug "apply_index_html: tow/ 写入失败，无法登记落盘"
+            rm -f "$work"
+            return 1
+        fi
+        www_pending_add "index.html"
+    else
+        cp -f "$work" "$src_html" 2>/dev/null
+        chmod 644 "$src_html" 2>/dev/null
+    fi
     [ -f "${RESTORE_TOW}/index.html" ] && chmod 644 "${RESTORE_TOW}/index.html" 2>/dev/null
 
     rm -f "$work"
@@ -1379,11 +1538,33 @@ apply_style_overrides() {
     [ -f "$cfg" ] || { log_debug "找不到 fnhub.json，跳过样式改写"; return 2; }
 
     local out
-    out=$(python3 "$script" "${SYS_WWW}" "$cfg" --log "${DATA_DIR}/style_override.log" 2>&1)
+    # ★ v1.2.65 批量落盘：这一步是整条链路上**唯一还会写 www/ 的脏活**
+    #   （部署 fnhub-login.js、给 index.html 插 <script> 标签、删旧名脚本）。
+    #   🔴 它写 www/ 就触发重建 ①；后面所有步骤再写一次就是重建 ②③。
+    #   ⇒ 改为把 **tow/ 当目标目录**传给它：
+    #       · 它读写都发生在 tow/（与 zip 同源的工作副本，等价于 www/）
+    #       · 它内部 sync_zip_tow(www=tow) 的 relpath 仍算得出正确 zip 条目
+    #       · 它自己那步「同步 tow」退化成 tow→tow，无害
+    #   ⇒ 全流程一次都不碰 www/，收尾 www_flush 统一落一次盘。
+    #   ⚠️ 只有 tow 看起来是完整镜像（有 assets/ 且有 index.html）才敢这么做；
+    #      否则退回老路径（直接对 www/ 操作）。
+    local so_dir="$SYS_WWW"
+    if [ "$WWW_DEFER" = "1" ] && [ -d "${RESTORE_TOW}/assets" ] && \
+       [ -f "${RESTORE_TOW}/index.html" ]; then
+        so_dir="$RESTORE_TOW"
+        log_debug "样式改写：目标目录改用 tow/（避免触发 nginx 重建）"
+    fi
+    out=$(python3 "$script" "$so_dir" "$cfg" --log "${DATA_DIR}/style_override.log" 2>&1)
     local rc=$?
     if [ $rc -ne 0 ]; then
         log_debug "样式改写失败(rc=$rc): $(printf '%s' "$out" | tr '\n' ' ')"
         return 1
+    fi
+    # ★ 批量落盘：这一步动过的 www/ 侧路径必须登记，否则 www 会是旧内容
+    if [ "$WWW_DEFER" = "1" ] && [ "$so_dir" = "$RESTORE_TOW" ]; then
+        www_pending_add "fnhub-login.js"
+        # index.html 由下一步 apply_index_html 覆盖改写并再次登记 ⇒ 这里不重复登记
+        # 旧名注入脚本：这一步在 tow 侧删了，www 侧由 cleanup_legacy_runtime 登记删除
     fi
     # 逐行写进 debug.log，便于事后核对
     printf '%s' "$out" | while IFS= read -r line; do
@@ -1479,7 +1660,16 @@ apply_cache_bust() {
     #    状态文件路径落到了 /tmp ⇒ 指纹永远读不到 ⇒ 缓存永不刷新。
     export FNHUB_DATA_DIR="${DATA_DIR}"
     export FNHUB_CFG_FILE="${CFG_FILE}"
-    out=$(python3 "$script" "${SYS_WWW}" --log "${DATA_DIR}/cache_bust.log" 2>&1)
+    # ★ v1.2.65 批量落盘：脚本以「第一个参数」为**读源目录**（它只审计 + 记指纹，
+    #   不改写 assets —— v4 起由 fnhub-login.js 运行时接管）。
+    #   ⇒ 读源用 tow/ 比读 www/ 更对：tow/ 就是本次流程刚写好的工作副本，
+    #     不会落在重建空窗期里（老路径实测要等 3s「assets 回来」）。
+    #   ⚠️ tow 里没有 assets/ 时退回 www/（保守，绝不因此跳过这一步）。
+    local bust_dir="$SYS_WWW"
+    if [ "$WWW_DEFER" = "1" ] && [ -d "${RESTORE_TOW}/assets" ]; then
+        bust_dir="$RESTORE_TOW"
+    fi
+    out=$(python3 "$script" "$bust_dir" --log "${DATA_DIR}/cache_bust.log" 2>&1)
     local rc=$?
     if [ $rc -ne 0 ]; then
         log_debug "缓存刷新失败(rc=$rc): $(printf '%s' "$out" | tr '\n' ' ')"
@@ -1587,16 +1777,35 @@ apply_one_resource() {
     cp -f "$src" "$RESTORE_TOW/deskdata/fnhub/${name}" 2>/dev/null && n=$((n+1))
     [ "$name" = "fnhub.json" ] && cp -f "$src" "$RESTORE_TOW/deskdata/fnhub.json" 2>/dev/null
     # 3) 对外生效目录 www/
-    mkdir -p "$SYS_FNHUB" 2>/dev/null
-    cp -f "$src" "$SYS_FNHUB/${name}" 2>/dev/null && n=$((n+1))
-    [ "$name" = "fnhub.json" ] && cp -f "$src" "$SYS_DESKDATA/fnhub.json" 2>/dev/null
+    #
+    # ★ v1.2.65 批量落盘：只登记，不写 www/。
+    #   🔴 每个资源都写一次 www/ ⇒ 每写一次就触发一次 nginx 重建。
+    #      8 个资源虽然被 inotify 去抖合并，但只要中间有一步进了空窗期，
+    #      后面的 cp 就打在空目录上失败（v1.2.47 假绿事故的同款机制）。
+    #   ⇒ 全流程一次都不写 www/，收尾由 www_flush 统一落盘（一次重建搞定）。
+    if [ "$WWW_DEFER" = "1" ]; then
+        www_pending_add "deskdata/fnhub/${name}"
+        # fnhub.json 在 www 里有第二个位置（fnOS 读的那份）
+        [ "$name" = "fnhub.json" ] && www_pending_add "deskdata/fnhub.json"
+        n=$((n+1))
+    else
+        mkdir -p "$SYS_FNHUB" 2>/dev/null
+        cp -f "$src" "$SYS_FNHUB/${name}" 2>/dev/null && n=$((n+1))
+        [ "$name" = "fnhub.json" ] && cp -f "$src" "$SYS_DESKDATA/fnhub.json" 2>/dev/null
+    fi
     # 4) 强制权限 644 —— 关键！
     #    cp 会保留源文件权限；若源是 700（仅 root 可读），
     #    nginx worker（www-data）就读不到 → 403。
-    chmod 644 "${SYS_FNHUB}/${name}" 2>/dev/null
-    [ "$name" = "fnhub.json" ] && chmod 644 "${SYS_DESKDATA}/fnhub.json" 2>/dev/null
-    chmod 644 "${RESTORE_TOW}/deskdata/fnhub/${name}" 2>/dev/null
-    [ "$name" = "fnhub.json" ] && chmod 644 "${RESTORE_TOW}/deskdata/fnhub.json" 2>/dev/null
+    #    （批量落盘模式下 www/ 侧权限由 www_flush 统一 chmod）
+    if [ "$WWW_DEFER" = "1" ]; then
+        chmod 644 "${RESTORE_TOW}/deskdata/fnhub/${name}" 2>/dev/null
+        [ "$name" = "fnhub.json" ] && chmod 644 "${RESTORE_TOW}/deskdata/fnhub.json" 2>/dev/null
+    else
+        chmod 644 "${SYS_FNHUB}/${name}" 2>/dev/null
+        [ "$name" = "fnhub.json" ] && chmod 644 "${SYS_DESKDATA}/fnhub.json" 2>/dev/null
+        chmod 644 "${RESTORE_TOW}/deskdata/fnhub/${name}" 2>/dev/null
+        [ "$name" = "fnhub.json" ] && chmod 644 "${RESTORE_TOW}/deskdata/fnhub.json" 2>/dev/null
+    fi
     return 0
 }
 
@@ -1667,27 +1876,36 @@ deploy_runtime() {
 
         # 3) www/ 生效目录
         #
-        # ⚠️ v1.2.47：**写 www/ 会触发 nginx 重建，www/ 会被整个清空约 3 秒**
-        #   （实测 200ms 采样，见 apply_index_html 上方说明）。
-        #   ⇒ 若此刻正好落在空窗期，cp 会失败（目录不存在）⇒ 运行时脚本丢失。
-        #   ⇒ 必须等 www/ 目录恢复后再写。
-        local w=0
-        while [ ! -d "$SYS_WWW" ]; do
-            if [ "$w" -ge 30 ]; then
-                log_debug "运行时脚本写入 www/ 失败：目录持续不存在（nginx 重建未恢复）: $rel"
-                failed=1
-                break
-            fi
-            sleep 1
-            w=$((w + 1))
-        done
-        if [ -d "$SYS_WWW" ]; then
-            if cp -f "$src" "${SYS_WWW}/${rel}" 2>/dev/null; then
-                n=$((n+1))
-                chmod 644 "${SYS_WWW}/${rel}" 2>/dev/null
-            else
-                log_debug "运行时脚本写入 www/ 失败: $rel"
-                failed=1
+        # ★ v1.2.65 批量落盘：只登记，不写 www/。
+        #   老逻辑在这里 **轮询等 www/ 目录恢复**（最多 30s）—— 等的正是
+        #   前面几步写 www/ 自己造出来的重建空窗期（实测这段 3s）。
+        #   全流程不写 www/ ⇒ 这里根本没有等待的必要。
+        if [ "$WWW_DEFER" = "1" ]; then
+            www_pending_add "$rel"
+            n=$((n+1))
+        else
+            # ⚠️ v1.2.47：**写 www/ 会触发 nginx 重建，www/ 会被整个清空约 3 秒**
+            #   （实测 200ms 采样，见 apply_index_html 上方说明）。
+            #   ⇒ 若此刻正好落在空窗期，cp 会失败（目录不存在）⇒ 运行时脚本丢失。
+            #   ⇒ 必须等 www/ 目录恢复后再写。
+            local w=0
+            while [ ! -d "$SYS_WWW" ]; do
+                if [ "$w" -ge 30 ]; then
+                    log_debug "运行时脚本写入 www/ 失败：目录持续不存在（nginx 重建未恢复）: $rel"
+                    failed=1
+                    break
+                fi
+                sleep 1
+                w=$((w + 1))
+            done
+            if [ -d "$SYS_WWW" ]; then
+                if cp -f "$src" "${SYS_WWW}/${rel}" 2>/dev/null; then
+                    n=$((n+1))
+                    chmod 644 "${SYS_WWW}/${rel}" 2>/dev/null
+                else
+                    log_debug "运行时脚本写入 www/ 失败: $rel"
+                    failed=1
+                fi
             fi
         fi
     done
@@ -1763,19 +1981,33 @@ cleanup_legacy_runtime() {
     fi
 
     # ---- ③ www/ 生效目录 ----
-    # ⚠️ 必须等目录存在（nginx 重建空窗期）。
-    local w=0
-    while [ ! -d "$SYS_WWW" ]; do
-        [ "$w" -ge 30 ] && break
-        sleep 1
-        w=$((w + 1))
-    done
-    if [ -d "$SYS_WWW" ]; then
+    #
+    # ★ v1.2.65 批量落盘：不在这里删 www/，改为登记待删。
+    #   🔴 删 www/ 下的文件**同样会触发 ngx_http_trim_recover 重建**（13 秒）。
+    #      「先写新文件触发一次重建 + 再删旧文件触发一次重建」= 两次重建，
+    #      而这两件事完全可以塞进同一次 inotify 去抖窗口里做完。
+    #   ⚠️ 重建只「覆盖」不「清理」—— zip 里没有的旧文件不会自动消失，
+    #      所以这一项**必须**显式删，不能指望重建代替。
+    if [ "$WWW_DEFER" = "1" ]; then
         for rel in $legacy; do
-            if [ -f "${SYS_WWW}/${rel}" ]; then
-                rm -f "${SYS_WWW}/${rel}" 2>/dev/null && n=$((n + 1))
-            fi
+            www_pending_del "$rel"
+            n=$((n + 1))
         done
+    else
+        # ⚠️ 必须等目录存在（nginx 重建空窗期）。
+        local w=0
+        while [ ! -d "$SYS_WWW" ]; do
+            [ "$w" -ge 30 ] && break
+            sleep 1
+            w=$((w + 1))
+        done
+        if [ -d "$SYS_WWW" ]; then
+            for rel in $legacy; do
+                if [ -f "${SYS_WWW}/${rel}" ]; then
+                    rm -f "${SYS_WWW}/${rel}" 2>/dev/null && n=$((n + 1))
+                fi
+            done
+        fi
     fi
 
     log_debug "cleanup_legacy_runtime: 已清理旧名注入脚本 ${n} 处"
@@ -1945,6 +2177,60 @@ apply_to_system() {
     local verbose="${1:-0}"
     local applied=0 skipped=0 failed=0
     local list=""
+
+    # ------------------------------------------------------------------
+    # ★★★ v1.2.64：apply 互斥锁
+    # 🔴🔴🔴 为什么需要（老板 2026-12-15：「更新后个性化配置下发很慢」）：
+    #
+    #   apply 会写 /usr/trim/www/ 并写 www.zip，而 fnOS 的
+    #   ngx_http_trim_recover 是「文件被改就从 www.zip 重建整个 www/」。
+    #   升级路径上**可能存在两个下发者**：
+    #     · post_upgrade.sh 后台体（自动下发）
+    #     · apply_worker.sh 后台体（浏览器里点「应用到系统」触发的）
+    #   两条流水线互不设锁 ⇒ 各自触发一次 nginx 重建（每次 13 秒），
+    #   而且后写的重建会**用自己那一刻的 www.zip** 覆盖整个 www/，
+    #   把对方刚写进去的注入擦掉 ⇒ 时长翻倍 + 最终状态不确定。
+    #
+    # ★ 为什么在**函数入口**加锁而不是只在自动下发路径加：
+    #   手动点「应用」与自动下发是两条独立入口，锁必须盖住**所有**写 www/ 的路径，
+    #   否则一条加锁一条不加，等于没加。
+    #
+    # ★ 为什么是「等锁」而不是「拿不到就跳过」：
+    #   跳过会返回空计数 ⇒ 上游（post_upgrade 后台体）判「未见成功标记」
+    #   ⇒ sleep 8 后重试 ⇒ 用户白白多等 8 秒。等锁则是排队，总时长更短。
+    #   但必须有上限：锁等待超过 FNHUB_APPLY_LOCK_WAIT（默认 150s）
+    #   ⇒ 记一条告警后**照常执行**（宁可重复写，也不要完全不写）。
+    #
+    # ★ flock 不可用时降级：不阻断下发（老系统可能没有 util-linux）。
+    # ------------------------------------------------------------------
+    # >>> FNHUB_APPLY_LOCK_BEGIN —— 探针从这里抽片段做并发互斥断言，
+    #     改这段时不要动标记行，否则 probe_upgrade_lock 会抽不到。
+    local APPLY_LOCK APPLY_LOCK_WAIT APPLY_LOCK_HELD
+    APPLY_LOCK="${DATA_DIR}/.apply.lock"
+    APPLY_LOCK_WAIT="${FNHUB_APPLY_LOCK_WAIT:-150}"
+    APPLY_LOCK_HELD=0
+    if command -v flock >/dev/null 2>&1; then
+        mkdir -p "$(dirname "$APPLY_LOCK")" 2>/dev/null || true
+        # ★ 先探测可写，再 exec 打开 fd：
+        #   ① bash 按顺序处理重定向，`exec 9>>f 2>/dev/null` 里打开 fd 9
+        #      失败时 stderr **还没**被重定向 ⇒ 错误信息会漏到 CGI 的 stderr；
+        #   ② 非交互 shell 下 exec 重定向失败有「直接退出」的风险 ——
+        #      那会让 apply 在锁文件不可写时**整段中止**，比不加锁更糟。
+        #      放进 if 条件后 bash 不当致命错误（已实测），但仍要预检兜一层。
+        if ( : >> "$APPLY_LOCK" ) 2>/dev/null && \
+           exec 9>>"$APPLY_LOCK" 2>/dev/null; then
+            if flock -w "$APPLY_LOCK_WAIT" 9 2>/dev/null; then
+                APPLY_LOCK_HELD=1
+            else
+                log_debug "[apply] 等锁 ${APPLY_LOCK_WAIT}s 超时，仍继续执行（宁可重复写，也不能完全不写）"
+            fi
+        else
+            # ⚠️ 保留裸 stderr 版本给 log_debug（它自己会写日志文件，不污染响应体）
+            log_debug "[apply] 无法打开锁文件 ${APPLY_LOCK}，跳过互斥"
+        fi
+    fi
+    # <<< FNHUB_APPLY_LOCK_END
+
     # 动态清单：从配置解析实际引用的文件名（前端新上传的图也能生效）
     list=$(resolve_apply_list)
     # 兜底：配置完全读不出来时用固定清单
@@ -2114,9 +2400,37 @@ apply_to_system() {
     #   响应先发给浏览器 → worker 再写 www/ → 触发 nginx 重建 → 最后校验。
     #   这里保留原调用会与 worker 抢写，故移除。
 
+    # ---- 第 4 步：★ v1.2.65 批量落盘（整条 apply 只触发**一次** nginx 重建）----
+    #
+    # 🔴 为什么必须放在这里（不能更早也不能更晚）：
+    #   更早 ⇒ 后面还有步骤要写 tow/zip，落盘的内容不是最终态；
+    #   更晚 ⇒ 后面的 verify_and_repair_triple 会去等一个还没开始的重建，
+    #          空等 90 秒后误判「不一致」。
+    #
+    # ★ 落盘之后 www/ 由 nginx 从**已更新好的 zip** 重建出来，
+    #   所以紧随其后的 verify_and_repair_triple 拿到的就是正确结果。
+    if [ "$WWW_DEFER" = "1" ]; then
+        if www_flush; then
+            log_debug "[apply] 批量落盘：完成（清单:${WWW_PENDING}）"
+        else
+            # ⚠️ 不许静默：落盘没成 ⇒ 计入 failed（宁可报错也不能报假绿）
+            failed=$((failed + 1))
+            log_debug "[apply] 批量落盘：✗ 未完全成功（清单:${WWW_PENDING}）"
+        fi
+    fi
+
     APPLIED_COUNT="$applied"
     SKIPPED_COUNT="$skipped"
     FAILED_COUNT="$failed"
+
+    # ★ v1.2.64：释放 apply 互斥锁（函数唯一出口，所以只需在这里放一次）
+    #   先 flock -u 显式解锁，再关 fd 9 —— 只关 fd 依赖内核释放，
+    #   在某些实现里要等最后一次 dup 关闭才真正解锁，显式 -u 更确定。
+    if [ "${APPLY_LOCK_HELD:-0}" = "1" ]; then
+        flock -u 9 2>/dev/null || true
+    fi
+    exec 9>&- 2>/dev/null || true
+
     return 0
 }
 

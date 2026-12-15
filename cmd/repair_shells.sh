@@ -112,9 +112,9 @@ sys.path.insert(0, '.')
 try:
     import docker_desktop as dd
     res = dd.refresh_published_shells()
-    print('shells total=%s updated=%s skipped=%s failed=%s' % (
-        res.get('total'), res.get('updated'), res.get('skipped'),
-        res.get('failed')))
+    print('shells total=%s updated=%s marked=%s skipped=%s failed=%s' % (
+        res.get('total'), res.get('updated'), res.get('marked'),
+        res.get('skipped'), res.get('failed')))
     for it in res.get('items') or []:
         print('  %-28s %-14s %s' % (it.get('pkgName'), it.get('action'),
                                     (it.get('message') or '')[:140]))

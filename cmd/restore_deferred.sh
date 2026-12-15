@@ -40,13 +40,49 @@ dlog() {
     echo "[restore_deferred $(date '+%F %T')] $*" >> "$LOG" 2>/dev/null || true
 }
 
+# ---------------------------------------------------------------------------
+# ★★★ v1.2.64：pending 标记必须在**任何**退出路径上被清掉
+# ---------------------------------------------------------------------------
+# 🔴🔴🔴 为什么（老板 2026-12-15：「更新后个性化配置下发很慢」）：
+#
+#   旧版只在脚本**最后一行**（`rm -f "$PENDING"`，第 337 行附近）清标记，
+#   而本脚本是 `set -uo pipefail` —— 没有 -e，所以普通命令失败不会退出，
+#   但 **`set -u` 碰到未定义变量会直接终止脚本**；再加上被 kill（NAS 重启、
+#   应用中心再次安装、OOM）也走不到最后一行。
+#
+#   ⇒ 标记文件永久残留 ⇒ 之后**每次升级**，post_upgrade.sh 的后台体看到
+#     一个消不掉的标记，只能死等 `FNHUB_WAIT_RESTORE`（40 秒）超时才开始下发。
+#     这就是「更新后个性化配置下发很慢」的第二条根因。
+#
+# ★ 为什么 trap 要挂 4 个信号 + EXIT：
+#   · EXIT  —— 正常结束（含 set -u 触发的终止）
+#   · INT/TERM/HUP —— 被 kill；bash 收到这些信号时**不执行** EXIT 之后的普通语句，
+#     必须单独挂，否则「被 kill」这条最需要清理的路径正好漏掉。
+# ★ 清理函数必须幂等（rm -f 天然幂等），因为它可能被调用两次
+#   （信号处理里 exit，随后又走 EXIT）。
+# ---------------------------------------------------------------------------
+_cleanup_pending() {
+    rm -f "$PENDING" 2>/dev/null || true
+}
+trap _cleanup_pending EXIT INT TERM HUP
+
 dlog "===== 后台还原排程开始（delay=${DELAY}s settle=${SETTLE}s）====="
 case "$DELAY" in
     ''|*[!0-9.]*) DELAY=12 ;;
 esac
 if [ "$DELAY" != "0" ]; then
     dlog "等待 ${DELAY}s，避开应用中心在途 HTTP 请求与卸载收尾"
-    sleep "$DELAY"
+    # ★★★ v1.2.64：必须写成 `sleep N & wait $!`，不能直接 `sleep N`
+    #
+    #   🔴 探针 D 段实测抓出来的：bash 在等**前台命令**期间会**推迟处理 trap**，
+    #      直到该命令返回为止。也就是说脚本卡在 `sleep 12` 时收到 SIGTERM，
+    #      trap _cleanup_pending 要等满 12 秒才跑 ⇒ 这 12 秒里 pending 标记
+    #      一直残留；若期间被 SIGKILL / NAS 断电，就永远清不掉。
+    #   ⇒ `wait` 是可被信号中断的（bash 内部实现），收到 TERM 立即返回并执行 trap。
+    #   ⚠️ 别改成 `sleep "$DELAY"` 图省事 —— 那正是修复前会残留的原因。
+    sleep "$DELAY" &
+    _sleep_pid=$!
+    wait "$_sleep_pid" 2>/dev/null || true
 fi
 dlog "开始完整还原：此刻写 www/ 触发 nginx 重建已不会切断任何卸载请求"
 

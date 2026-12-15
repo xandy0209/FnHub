@@ -153,7 +153,13 @@ else
 fi
 
 # ---- ② 排程后台完整还原 ------------------------------------------------
-printf '%s\n' "$(date '+%F %T')" > "${GUARD_DIR}/restore_pending" 2>/dev/null || true
+# ★ v1.2.64：pending 标记改为「epoch 时间戳 + 人类可读时间」两段。
+#   原来只写人类格式（`2026-12-15 20:00:00`），读取方（post_upgrade.sh）
+#   没法可靠算出「这个标记放了多久」⇒ 只能无条件等满 40 秒超时。
+#   现在第一个字段是 epoch，读取方可以判陈旧（超过 TTL 的标记直接忽略），
+#   第二个字段保留人类格式，人工排查时仍能一眼看出是什么时候排的。
+printf '%s %s\n' "$(date +%s)" "$(date '+%F %T')" \
+    > "${GUARD_DIR}/restore_pending" 2>/dev/null || true
 
 launch_deferred() {
     local delay="$1"

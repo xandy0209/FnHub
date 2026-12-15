@@ -3840,6 +3840,132 @@ def _list_tpk_residue_packages():
     return out
 
 
+def _shell_fpk_app_members(fpk):
+    """把壳 fpk 里 `app.tgz` 的文件成员算成 `{相对路径: sha256}`。
+
+    ★ v1.2.64 新增。壳 fpk 的结构（实测）：
+        <pkg>.fpk  (tar.gz)
+          ├── app.tgz          ← 真正的内容：ui/ 与 config/
+          ├── cmd/*
+          ├── manifest
+          └── ICON*.PNG
+      ⇒ 要比「内容」就得开**两层**：外层拿出 app.tgz，内层再遍历。
+
+    ⚠️ fpk 本身是用 `_open_tar_gz` 造的（gzip MTIME 固定 0）⇒ 字节可复现，
+       所以这里的哈希是稳定的，不会因为「换个时刻打包」而误判「内容变了」。
+
+    读不出来 ⇒ 返回 `{}`（调用方据此降级回完整重装，不能凭空调假设）。
+    """
+    out = {}
+    try:
+        with tarfile.open(fpk, "r:gz") as tf:
+            try:
+                m = tf.getmember("app.tgz")
+            except KeyError:
+                return {}
+            inner = tf.extractfile(m)
+            if inner is None:
+                return {}
+            raw = inner.read()
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as itf:
+            for ti in itf.getmembers():
+                if not ti.isfile():
+                    continue
+                # 🔴 版本标记必须排除：它按设计就是要随主应用版本变的，
+                #    把它算进指纹里 ⇒ 永远判不一致 ⇒ 这条优化等于没做。
+                if ti.name == "ui/shell_version":
+                    continue
+                fh = itf.extractfile(ti)
+                if fh is None:
+                    continue
+                out[ti.name] = hashlib.sha256(fh.read()).hexdigest()
+    except Exception:
+        return {}
+    return out
+
+
+def _shell_target_dir(appname, bases=None):
+    """已安装壳的 `target/` 目录；找不到返回 ""。"""
+    if not bases:
+        bases = ("/var/apps", "/usr/local/apps/@appcenter")
+    for base in bases:
+        try:
+            d = os.path.join(base, appname, "target")
+            if os.path.isdir(d):
+                return d
+        except Exception:
+            continue
+    return ""
+
+
+def installed_shell_content_same(appname, fpk, bases=None):
+    """已装壳的文件内容是否与**缓存 fpk** 里的一致（排除 ui/shell_version）。
+
+    ★★★ v1.2.64 为什么需要这个判据（老板 2026-12-15「更新后配置下发很慢」）：
+
+      闸门原本判的是「壳的版本标记 == 当前主应用版本」，版本一变就判「需刷新」
+      ⇒ 每次升级都把 4 个壳**卸载 + 装回**（真机实测 71 秒）。
+      可壳 fpk 里打包的东西是：图标 / index.cgi / index.html（承载页）/
+      ui/config / config/privilege —— 除 `ui/shell_version` 外**全部与主应用版本无关**。
+      ⇒ 花 71 秒做的事，实质只是把那个文本文件里的版本号改一下。
+
+      ⇒ 现在先比内容：完全一致就只改标记（毫秒级），真的不同才重装。
+
+    ★ 为什么拿**缓存 fpk** 当基准，而不是现场重新生成一份：
+      缓存 fpk 就是「即将被安装的那个东西」本身 ⇒ 比的是「要装的」vs「已装的」，
+      不会出现「我另造一份样本来自比」的漂移（那样判据会跟着构建逻辑一起错）。
+
+    返回 (same: bool, detail: str)。任何不确定 ⇒ same=False（保守走重装）。
+    """
+    if not fpk or not os.path.isfile(fpk):
+        return False, "缓存里没有可用的安装包副本"
+    members = _shell_fpk_app_members(fpk)
+    if not members:
+        return False, "缓存安装包里读不出 app.tgz 成员（保守走完整重装）"
+    target = _shell_target_dir(appname, bases=bases)
+    if not target:
+        return False, "找不到已安装壳的目录（可能已被卸载）"
+    for rel, want in members.items():
+        p = os.path.join(target, rel)
+        try:
+            if not os.path.isfile(p):
+                return False, "已装壳缺少文件：%s" % rel
+            with open(p, "rb") as f:
+                got = hashlib.sha256(f.read()).hexdigest()
+        except Exception as e:
+            return False, "读取 %s 失败：%r" % (rel, e)
+        if got != want:
+            return False, "内容不同：%s" % rel
+    return True, "%d 个文件与缓存安装包完全一致" % len(members)
+
+
+def mark_shell_version(appname, version, bases=None):
+    """只把壳的 `ui/shell_version` 标记改写成 version（不卸载、不重装）。
+
+    返回 (ok: bool, message: str)。
+
+    ⚠️ 必须原子写（临时文件 + os.replace）：闸门是**另一个进程/下一次调用**
+       去读这个文件的，写到一半被读到空值 ⇒ 闸门判「读不到版本标记」
+       ⇒ 又判需刷新，白折腾一轮。
+    """
+    target = _shell_target_dir(appname, bases=bases)
+    if not target:
+        return False, "找不到已安装壳的目录"
+    p = os.path.join(target, "ui", "shell_version")
+    tmp = "%s.tmp.%d" % (p, os.getpid())
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("%s\n" % (version or ""))
+        os.replace(tmp, p)
+    except Exception as e:
+        try:
+            os.path.exists(tmp) and os.remove(tmp)
+        except Exception:
+            pass
+        return False, "写 %s 失败：%r" % (p, e)
+    return True, "已把 %s 的 shell_version 标记改写为 %s" % (appname, version)
+
+
 def reinstall_shell_from_cache(appname, title=None, container_name=None,
                               timeout=300):
     """用**缓存的 fpk 副本**重装一个壳（升级后恢复桌面图标用）。
@@ -4147,7 +4273,8 @@ def _refresh_published_shells_locked(dry_run=False, only=None):
     #    旧的 gw_proxy.py 哈希判据随网关形态一起下线。
     cur_app = compute_app_version()
     report = {"total": len(shells), "updated": [], "skipped": [],
-              "failed": [], "items": [], "currentAppVersion": cur_app}
+              "marked": [], "failed": [], "items": [],
+              "currentAppVersion": cur_app}
     for sh in shells:
         pkg = sh["pkgName"]
         # 🔴 v1.2.3：按**已安装壳的实际形态**选判据。
@@ -4209,6 +4336,33 @@ def _refresh_published_shells_locked(dry_run=False, only=None):
         #      没有副本（老版本发布时没留）⇒ 退回重新生成的路径。
         _cached = _cached_shell_fpk(pkg)
         if _cached:
+            # ------------------------------------------------------------------
+            # ★★★ v1.2.64 提速关键：**先比内容，一致就只改标记**
+            # 🔴🔴🔴 为什么（老板 2026-12-15「更新后个性化配置下发很慢」）：
+            #   闸门判的是「壳的 version 标记 == 当前主应用版本」，版本一变就判
+            #   「需刷新」⇒ 4 个壳全部「卸载 + 装回」，真机实测 **71 秒**，
+            #   占总时长（97s）的 73%，是这条链路上最大的开销。
+            #   而壳 fpk 里的文件除 `ui/shell_version` 外**与主应用版本无关**
+            #   ⇒ 这 71 秒实质只干了一件事：把一个文本文件里的版本号改一下。
+            #
+            # ★ 所以：内容与缓存安装包完全一致 ⇒ 只原子改写那个标记（毫秒级），
+            #   完全跳过 appcenter 的卸载/安装 ⇒ 也顺带避免了
+            #   `appcenter-cli uninstall` **重置桌面布局**的风险。
+            # ⚠️ 任何不确定（读不出 fpk 成员 / 找不到已装目录 / 有文件不同）
+            #   ⇒ 一律走下面的完整重装，绝不因为想快就跳过真需要的更新。
+            # ------------------------------------------------------------------
+            _same, _why_same = installed_shell_content_same(pkg, _cached)
+            if _same:
+                _ok_m, _msg_m = mark_shell_version(pkg, cur_app)
+                if _ok_m:
+                    item["action"] = "marked"
+                    item["message"] = ("内容与缓存安装包完全一致（%s）"
+                                       "⇒ 只更新版本标记，免重装" % _why_same)
+                    report["marked"].append(pkg)
+                    report["items"].append(item)
+                    continue
+                # 标记写不进去（目录只读/权限）⇒ 退回完整重装，别把壳留在「判需刷新」状态
+                item["message"] = "标记改写失败（%s），改用完整重装" % _msg_m
             try:
                 _ok, _msg = reinstall_shell_from_cache(
                     pkg, title=sh.get("title"), container_name=container)
