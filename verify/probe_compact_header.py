@@ -46,9 +46,24 @@ BASE_TABS_H = 47.3
 BASE_PANEL_TOP = 186
 
 # 压缩目标上限
+# ⚠️ MAX_BAND_H 只管**宽屏**（A1）。窄屏另用 MAX_BAND_H_NARROW（E1）—— 两者必须分开，
+#   否则改窄屏阈值会连带把宽屏的压缩契约也放宽掉（2026-12-15 踩过这个坑）。
 MAX_BAND_H = 72.0
 MAX_TABS_H = 38.0
 MAX_PANEL_TOP = 150
+
+# 窄屏（620px）顶栏上限 —— 老板 2026-12-15 拍板放宽到 110px。
+# 【为什么放宽】副标题定为「飞牛 NAS 实用工具箱 — 一站式增强体验，功能常新，一键应用」
+#   （实测宽 376.7px）。.topbar 是 flex-wrap:wrap、右侧版本区 flex-shrink:0，
+#   ⇒ 620px 下放不进一行，右侧版本区被挤到第二行 ⇒ 顶栏 65.3px → 107.3px。
+#   老板在「窄屏隐藏提示文字 / 接受窄屏变高 / 不用一键应用」三选一里
+#   **明确选了「接受窄屏变高」**（保文案 + 保字号 13.44px 不被压缩）。
+# 【为什么是 110 而不是 107.3】留约 3px 余量：右侧状态文字宽度会变
+#   （「已是最新」178px →「下载失败，点击重试」242px），实测最坏仍为 107.3px，
+#   110 能在不掩盖真实回归的前提下容纳它。
+# ⚠️⚠️ 不要为了让探针变绿而继续往上调这个数：若哪天窄屏顶栏超过 110px，
+#   说明出现了**新的**布局问题，要查根因，不是改阈值。
+MAX_BAND_H_NARROW = 110.0
 
 
 def check(name, cond, detail=""):
@@ -229,7 +244,18 @@ def main():
             print("\n=== D. 回归（不许丢东西 / 不许截断）===")
             check("D1 标题文字完整", m["h1Text"] == "FnHub", str(m["h1Text"]))
             check("D2 副标题完整", bool(m["subText"]) and "飞牛" in m["subText"], str(m["subText"]))
-            check("D3 四个标签都在", len(m["tabTexts"]) == 4, str(m["tabTexts"]))
+            # ⚠️ v1.2.58：原断言写死「四个标签都在」，是 v1.2.46 之前的布局
+            #    （当时「Fnhub主题库」还是独立标签）。v1.2.46 已把它改成卡片
+            #    嵌进「Fnhub个性化设置」面板 ⇒ 顶栏只剩 3 个标签
+            #    （个性化设置 / 系统监控 / 系统工具），断言从此恒红。
+            #    ⚠️ 与 2026-12-15 改副标题文案**无关** —— 用 `git show HEAD` 核对过
+            #    改动前同样只有 3 个标签，属历史遗留的过期断言。
+            #    这里改为「三个标签都在」并**逐个核对文字**，比只数个数更能防回归
+            #    （只数个数的话，标签被换成别的东西也照样绿）。
+            check("D3 三个标签都在（个性化设置 / 系统监控 / 系统工具）",
+                  len(m["tabTexts"]) == 3
+                  and all(any(k in t for t in m["tabTexts"]) for k in ("个性化设置", "系统监控", "系统工具")),
+                  str(m["tabTexts"]))
             check("D4 标签文字未被截断",
                   not any(m["tabCut"]), "cut=%s" % (m["tabCut"],))
             check("D5 选中标签有下划线（2px 实色）", m["activeHasUnderline"], str(m))
@@ -247,8 +273,9 @@ def main():
             page.set_viewport_size({"width": 620, "height": 900})
             page.wait_for_timeout(500)
             m2 = measure(page, port)
-            check("E1 窄屏顶栏同样压缩（<= %.0fpx，实测 %.2f）" % (MAX_BAND_H, m2["bandH"]),
-                  m2["bandH"] <= MAX_BAND_H, str(m2))
+            check("E1 窄屏顶栏上限（<= %.0fpx，实测 %.2f；老板 2026-12-15 拍板放宽）"
+                  % (MAX_BAND_H_NARROW, m2["bandH"]),
+                  m2["bandH"] <= MAX_BAND_H_NARROW, str(m2))
             check("E2 窄屏标签栏同样压缩（<= %.0fpx，实测 %.2f）" % (MAX_TABS_H, m2["tabsH"]),
                   m2["tabsH"] <= MAX_TABS_H, str(m2))
             check("E3 窄屏无横向滚动条", not m2["hasHScroll"], str(m2))

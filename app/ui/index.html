@@ -20,7 +20,23 @@
   <div class="wrap topbar">
     <div>
       <h1>FnHub</h1>
-      <div class="sub">飞牛个性化设置 &amp; 丰富主题库 — 集中管理，一键应用</div>
+      <!-- ⚠️ v1.2.58（老板 2026-12-15 要求）：副标题改为**综合阐述**，不罗列具体模块
+           （以后还会加新模块 ⇒ 列模块的写法每加一个就得改一次，且容易与实际不符）。
+           ⚠️⚠️⚠️ 长度与窄屏顶栏的取舍（实测两次才摸清，务必先读）：
+             .topbar 是 flex-wrap:wrap，右侧版本区 flex-shrink:0（不许压缩）
+             ⇒ 副标题放不下时，**右侧版本区会被挤到第二行**，顶栏 65.3px → 107.3px。
+             ★ 阈值取决于右侧状态文字宽度（它会变）：
+                 「已是最新」178px ⇒ 副标题约 372px 内不撑破
+                 「下载失败，点击重试」242px（最坏）⇒ 约 310px
+             ⚠️ 本句 376.7px 是**老板 2026-12-15 明确拍板**的版本：
+               老板在「窄屏隐藏提示文字」/「接受窄屏变高」/「不用一键应用」三个选项里
+               选了**接受窄屏变高**（保文案 + 保字号），
+               ⇒ probe_compact_header.py 的 E1 上限已同步从 72px 放宽到 110px。
+             ⚠️ 若日后想恢复「窄屏顶栏也不变高」，有两条路（都不要直接改 E1 数字）：
+                 a) 缩短文案到约 310px 以内（最坏状态也不撑破）；
+                 b) 改 .topbar 换行策略：窄屏隐藏 .ub-status，或让左侧 min-width:0 可收缩
+                    （实测后者需配合 white-space/ellipsis，且会把文案截断）。 -->
+      <div class="sub">飞牛 NAS 实用工具箱 — 一站式增强体验，功能常新，一键应用</div>
     </div>
     <!-- 顶栏右侧：当前版本号 + 检查更新入口
          ⚠️ v1.1.104：原 #tbOpenExternal（「在新页面打开」↗ 箭头按钮）已删除 ——
@@ -29,7 +45,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.57</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.58</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
