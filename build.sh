@@ -84,6 +84,14 @@ else
     cp -R app/. "$TMP_APP/"
     find "$TMP_APP" -name '._*' -type f -delete 2>/dev/null || true
 fi
+# ⚠️ v1.2.57：清掉复制进来的构建临时文件。
+#    verify/verify_update_check.py 把 index.cgi 复制成 app/ui/.update_check_cgi.tmp
+#    （占位符替换成真实版本号后**就地落在源码树里**，跑一次探针就生成一个）。
+#    它在 .gitignore 里 ⇒ 明确是构建临时文件 ⇒ 绝不该进发行包。
+#    ★ 实测危害：v1.2.57 首包里它带的是**陈旧的 1.2.56**（上次跑探针留下的副本）
+#      ⇒ 包里出现两个 index.cgi、两个版本号 ⇒ 对外版本号打架。
+#    （最终闸门仍是 portable_find_sorted 的 ! -name 排除 —— 两道都留着。）
+find "$TMP_APP" -name '.update_check_cgi.tmp' -type f -delete 2>/dev/null || true
 if [ -d config ]; then
     rm -rf "$TMP_APP/config"
     cp -R config "$TMP_APP/config"
@@ -260,9 +268,16 @@ portable_find_sorted() {
     #    它是**文件**不是目录 ⇒ `-name '._*' -prune` 对它**无效**
     #    （prune 只对目录生效）⇒ 必须用 `-type f ! -name '._*'` 排除。
     #    2026-11-30 实测：包内混进了 5 个 `seed/fnhub/._*.png`。
+    #
+    # ⚠️⚠️ v1.2.57 新增排除：`.update_check_cgi.tmp`
+    #    verify/verify_update_check.py 会把 index.cgi 复制一份、把占位符
+    #    替换成真实版本号后**就地落在 app/ui/ 下**（探针跑一次就生成）。
+    #    它在 .gitignore 里（明确是构建临时文件）⇒ 不该进发行包。
+    #    ★ 实际危害（2026-12-15 实测）：v1.2.57 首包里它带着**陈旧的 1.2.56**，
+    #      因为它是上一次跑探针留下的副本 ⇒ 包里出现两个 index.cgi 版本号。
     ( cd "$1" && find . -mindepth 1 \
         \( -name '__pycache__' -o -name '.DS_Store' \) -prune -o \
-        -type f ! -name '*.pyc' ! -name '._*' -print \
+        -type f ! -name '*.pyc' ! -name '._*' ! -name '.update_check_cgi.tmp' -print \
         | sed 's|^\./||' | LC_ALL=C sort )
 }
 

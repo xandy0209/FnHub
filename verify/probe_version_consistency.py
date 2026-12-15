@@ -301,6 +301,30 @@ else:
                     ck("[E5] ★ 包内三层版本号全部一致（前后端不得打架）",
                        v_cgi == v_js == v_html,
                        "cgi=%r js=%r html=%r" % (v_cgi, v_js, v_html))
+
+                    # ---- E6/E7：发行包不得混入构建临时文件 ----
+                    # ⚠️ v1.2.57 实测事故：verify_update_check.py 会把 index.cgi
+                    #    复制成 app/ui/.update_check_cgi.tmp（占位符替换成真实版本号），
+                    #    它在 .gitignore 里（构建临时文件）⇒ 不该进发行包。
+                    #    但 build.sh 用 ditto 整目录复制 ⇒ 它被打进 app.tgz，
+                    #    而且带的是**上一次跑探针留下的陈旧版本号**（实测 1.2.56），
+                    #    ⇒ 包里出现两个 index.cgi、两个版本号 ⇒ 对外版本号打架。
+                    tmp_hits = [k for k in amap
+                                if k.endswith('.update_check_cgi.tmp')
+                                or '__pycache__' in k
+                                or k.endswith('.pyc')
+                                or k.endswith('/._')
+                                or '/._' in k]
+                    ck("[E6] ★ 发行包内不得混入构建临时文件（.tmp / __pycache__ / .pyc / AppleDouble）",
+                       not tmp_hits,
+                       "包内混入: %s" % tmp_hits[:5] if tmp_hits else "干净")
+
+                    # ---- E8：包内 index.cgi 只能有一份，且版本号唯一 ----
+                    cgi_like = [k for k in amap
+                                if k.endswith('ui/index.cgi')]
+                    ck("[E7] ★ 包内 index.cgi 只有一份（不得有 .tmp 副本）",
+                       len(cgi_like) == 1,
+                       "包内 index.cgi 副本: %s" % cgi_like)
     except Exception as e:
         ck("[E2/E5] 真产物包内版本检查", False, repr(e))
 
