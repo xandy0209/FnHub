@@ -3420,6 +3420,106 @@ PY
         exit 0
         ;;
 
+    # -----------------------------------------------------------------------
+    # 重装系统备份（v1.2.61，只做备份侧）
+    #   全部交给 sysbackup.py 处理 —— bash 里拼 JSON 太容易出错，
+    #   且采集逻辑需要遍历目录/调 docker，用 Python 更可靠。
+    #   ★ 恢复向导是 v1.2.62（要写 daemon.json 等系统关键文件，
+    #     必须在真实环境验证过才敢发）。
+    # -----------------------------------------------------------------------
+    /api/sysbackup/scan)
+        python3 "${UI_DIR}/sysbackup.py" --api scan 2>/dev/null || \
+            fail "扫描失败（sysbackup.py 不可用）"
+        exit 0
+        ;;
+
+    /api/sysbackup/bin-status)
+        python3 "${UI_DIR}/sysbackup.py" --api bin-status 2>/dev/null || \
+            fail "读取 bin 状态失败"
+        exit 0
+        ;;
+
+    /api/sysbackup/upload-bin)
+        # 原始二进制 body（不用 multipart —— multipart 解析二进制易出错）
+        # 文件名从 query 的 ?name= 取，用于校验 .bin 后缀
+        SB_NAME=$(query_get "$QUERY" name)
+        SB_NAME=$(url_decode "$SB_NAME")
+        SB_RAW=$(mktemp /tmp/fnhub_sb_bin.XXXXXX)
+        cat > "$SB_RAW" 2>/dev/null
+        if [ ! -s "$SB_RAW" ]; then
+            rm -f "$SB_RAW"
+            fail "上传内容为空"
+            exit 0
+        fi
+        python3 "${UI_DIR}/sysbackup.py" --api upload-bin --file "$SB_RAW" \
+            --name "$SB_NAME" 2>/dev/null || { rm -f "$SB_RAW"; fail "保存 bin 失败"; }
+        rm -f "$SB_RAW"
+        exit 0
+        ;;
+
+    /api/sysbackup/create)
+        # ★ 口令必须走 stdin —— 拼进命令行会在 ps 里对全机可见
+        SB_RAW=$(cat 2>/dev/null)
+        SB_TMP=$(mktemp /tmp/fnhub_sb_req.XXXXXX)
+        printf '%s' "$SB_RAW" > "$SB_TMP"
+        python3 "${UI_DIR}/sysbackup.py" --api create --file "$SB_TMP" \
+            2>/dev/null || { rm -f "$SB_TMP"; fail "备份失败（sysbackup.py 不可用）"; }
+        rm -f "$SB_TMP"
+        exit 0
+        ;;
+
+    /api/sysbackup/list)
+        python3 "${UI_DIR}/sysbackup.py" --api list 2>/dev/null || \
+            fail "读取备份列表失败"
+        exit 0
+        ;;
+
+    /api/sysbackup/delete)
+        SB_RAW=$(cat 2>/dev/null)
+        SB_TMP=$(mktemp /tmp/fnhub_sb_req.XXXXXX)
+        printf '%s' "$SB_RAW" > "$SB_TMP"
+        python3 "${UI_DIR}/sysbackup.py" --api delete --file "$SB_TMP" \
+            2>/dev/null || { rm -f "$SB_TMP"; fail "删除失败"; }
+        rm -f "$SB_TMP"
+        exit 0
+        ;;
+
+    /api/sysbackup/verify)
+        # 校验备份包能否解开（恢复前先确认包没坏）
+        SB_RAW=$(cat 2>/dev/null)
+        SB_TMP=$(mktemp /tmp/fnhub_sb_req.XXXXXX)
+        printf '%s' "$SB_RAW" > "$SB_TMP"
+        python3 "${UI_DIR}/sysbackup.py" --api verify --file "$SB_TMP" \
+            2>/dev/null || { rm -f "$SB_TMP"; fail "校验失败"; }
+        rm -f "$SB_TMP"
+        exit 0
+        ;;
+
+    /api/sysbackup/download)
+        # 下载备份包 / README（README 是明文，可直接给用户看）
+        SB_NAME=$(query_get "$QUERY" name)
+        SB_NAME=$(url_decode "$SB_NAME")
+        case "$SB_NAME" in
+            *..*|*/*|*\\*) fail "非法文件名"; exit 0 ;;
+        esac
+        SB_DIR=$(python3 -c 'import sys;sys.path.insert(0,"'"$UI_DIR"'");import sysbackup;print(sysbackup.backup_dir())' 2>/dev/null)
+        SB_FILE="${SB_DIR}/${SB_NAME}"
+        if [ ! -f "$SB_FILE" ]; then
+            fail "文件不存在：$SB_NAME"
+            exit 0
+        fi
+        case "$SB_NAME" in
+            *.txt) SB_CT="text/plain; charset=utf-8" ;;
+            *)     SB_CT="application/octet-stream" ;;
+        esac
+        SB_LEN=$(wc -c < "$SB_FILE" | tr -d ' ')
+        printf 'Content-Type: %s\r\n' "$SB_CT"
+        printf 'Content-Disposition: attachment; filename="%s"\r\n' "$SB_NAME"
+        printf 'Content-Length: %s\r\n\r\n' "$SB_LEN"
+        cat "$SB_FILE"
+        exit 0
+        ;;
+
     /)
         # 静态首页
         if [ -f "${UI_DIR}/index.html" ]; then

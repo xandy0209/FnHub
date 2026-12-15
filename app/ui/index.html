@@ -45,7 +45,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.60</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.61</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -77,6 +77,11 @@
       <button class="tab active" data-tab="personalize">🎚 Fnhub个性化设置</button>
       <button class="tab" data-tab="monitor">📊 系统监控</button>
       <button class="tab" data-tab="tools">🧰 系统工具</button>
+      <!-- ⚠️ v1.2.61：新增「重装备份」标签（老板 2026-12-15 需求：
+           NAS 重装系统后 docker 应用/软件/系统配置都要重搞一遍）。
+           ★ 本版**只做备份侧**；恢复向导是 v1.2.62（要写 daemon.json 等
+             系统关键文件，必须在真实环境验证过才敢发）。 -->
+      <button class="tab" data-tab="backup">💾 重装备份</button>
       <div class="spacer"></div>
       <span class="tab-action" id="tabAction"></span>
     </div>
@@ -393,6 +398,108 @@
        旧版把它放在 .wrap 关闭标签之后 ⇒ 卡片撑满整个视口（实测 1431px），
        而其他标签页的卡片被 .wrap 的 max-width:1180px 约束在 1135.22px
        ⇒ 「系统工具」的卡片宽度/排版与其它标签页对不上。 -->
+  <!-- ====================== 重装备份（v1.2.61，备份侧） ====================== -->
+  <div class="panel" id="panel-backup">
+    <div class="card">
+      <header>
+        <h2><span class="tools-ico" aria-hidden="true">💾</span> 系统重装备份</h2>
+        <span class="spacer"></span>
+        <button class="btn sm" id="btnSbScan" type="button">重新扫描</button>
+      </header>
+      <div class="body">
+
+        <div class="tools-sub">
+          NAS 重装系统前，把 <b>Docker 配置、compose 项目、桌面入口壳、系统配置</b>
+          打包备份。重装后用备份包即可恢复，不必逐个重新配置。
+          <br>
+          <b>⚠️ 本版只做备份。</b>恢复向导在后续版本提供。
+        </div>
+
+        <!-- ★★★ SSD 缓存警告（官方文档明确：未卸载读写缓存直接重装可能导致存储空间损坏且不可修复） -->
+        <div class="sb-warn" id="sbCacheWarn" hidden>
+          <b>⚠️ 检测到 SSD 缓存</b><br>
+          官方明确警告：<b>读写缓存若未卸载就重装/迁移，可能导致存储空间损坏且不可修复。</b><br>
+          请先到「系统设置 → 存储空间管理」卸载缓存，再执行重装。<br>
+          <span id="sbCachePaths" class="sb-mono"></span>
+        </div>
+
+        <!-- 第 1 步：导出官方 bin（必填） -->
+        <div class="sb-step" id="sbStep1">
+          <div class="sb-step-h"><span class="sb-num">1</span> 导出官方系统配置（必填）</div>
+          <div class="sb-step-b">
+            <ol class="sb-ol">
+              <li>打开 <b>系统设置 → 备份和还原 → 系统配置</b></li>
+              <li>点击 <b>导出</b>，得到一个 <code>.bin</code> 文件（会下载到电脑）</li>
+              <li>把它拖到下面的上传区</li>
+            </ol>
+            <div class="sb-note">
+              为什么必填：用户/用户组、存储空间挂载顺序、共享协议、防火墙、SSH、DDNS
+              这些<b>只有官方能安全导出</b>。FnHub 不去解析 fnOS 私有数据库 ——
+              格式随版本变，第三方硬编码进去，fnOS 一升级就可能写坏系统。
+            </div>
+            <div class="sb-upload" id="sbDropZone">
+              <input type="file" id="sbBinFile" accept=".bin" hidden>
+              <div class="sb-upload-tip" id="sbUploadTip">点击选择或拖入 .bin 文件</div>
+            </div>
+            <div class="sb-bin-status" id="sbBinStatus">尚未上传官方 bin</div>
+          </div>
+        </div>
+
+        <!-- 第 2 步：扫描预览 -->
+        <div class="sb-step" id="sbStep2">
+          <div class="sb-step-h"><span class="sb-num">2</span> 备份内容预览</div>
+          <div class="sb-step-b">
+            <div class="sb-summary" id="sbSummary">正在扫描…</div>
+            <div class="sb-list" id="sbItems"></div>
+          </div>
+        </div>
+
+        <!-- 第 3 步：一键打包 -->
+        <div class="sb-step" id="sbStep3">
+          <div class="sb-step-h"><span class="sb-num">3</span> 加密打包</div>
+          <div class="sb-step-b">
+            <div class="sb-form">
+              <label for="sbPass">加密口令</label>
+              <input type="password" id="sbPass" autocomplete="new-password"
+                     placeholder="至少 6 位">
+              <label for="sbPass2">确认口令</label>
+              <input type="password" id="sbPass2" autocomplete="new-password"
+                     placeholder="再输一遍">
+              <label for="sbNote">备注（可选）</label>
+              <input type="text" id="sbNote" placeholder="例如：升级 fnOS 1.2 前">
+            </div>
+            <div class="sb-note">
+              <b>口令不会保存</b> —— 备份包用 AES-256 加密，口令丢了就解不开。
+              这样包可以放心存到外部硬盘或网盘。
+            </div>
+            <div class="sb-actions">
+              <button class="btn primary" id="btnSbCreate" type="button" disabled>
+                开始备份
+              </button>
+              <span class="sb-gate" id="sbGate">需先完成第 1 步</span>
+            </div>
+            <div class="sb-result" id="sbResult" hidden></div>
+          </div>
+        </div>
+
+        <!-- 已有备份 -->
+        <div class="sb-step">
+          <div class="sb-step-h">已有备份包</div>
+          <div class="sb-step-b">
+            <div class="sb-list" id="sbBackups">
+              <div class="loading"><span class="spin"></span> 正在读取…</div>
+            </div>
+            <div class="tools-foot">
+              备份包默认存在数据盘（重装系统不会被格式化）。建议再下载一份到外部存储。
+              最多保留最近 10 份。
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="panel-tools">
     <div class="card tools-card" id="toolsDockerCard" data-card-id="tools-docker" data-card-default-folded="1">
       <header>

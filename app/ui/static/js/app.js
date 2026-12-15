@@ -1629,7 +1629,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.60';
+  var APP_VERSION = '1.2.61';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -2004,6 +2004,19 @@
           }
         } catch (e) { /* ignore */ }
       }
+
+      /* 💾 重装备份（v1.2.61）：同样懒加载 ——
+         扫描要调 `docker info` / `docker compose ls` / `getent`，
+         首屏就跑会拖慢启动，且用户不看这个标签时数据没有意义。
+         ⚠️ 必须只调一次（重复切标签会反复扫描，docker CLI 不便宜）。 */
+      if (name === 'backup') {
+        try {
+          if (!window.__sbInited) {
+            window.__sbInited = true;
+            sbInit();
+          }
+        } catch (e) { /* ignore */ }
+      }
     }
 
     /* 「应用到系统」按钮只在「飞牛个性化设置」标签下显示，
@@ -2181,6 +2194,314 @@
         }
       });
     });
+  }
+
+
+  /* ======================================================================
+   * 重装备份（v1.2.61，备份侧）
+   * ----------------------------------------------------------------------
+   * ★ 老板 2026-12-15 需求：NAS 重装系统后 docker 应用/软件/系统配置
+   *   都要重搞一遍 ⇒ 先做备份侧。
+   * ★ 官方 bin 是**必填项**（老板定稿）：没有 bin 时「开始备份」按钮禁用。
+   * ★ 口令只用于加密，不保存、不回显。
+   * ==================================================================== */
+  var sbScanData = null;
+
+  function sbEsc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function sbToast(msg, kind) {
+    if (typeof toast === 'function') { toast(msg, kind); return; }
+    alert(msg);
+  }
+
+  /* 渲染明细行（scan 与 bin 状态变化时共用） */
+  function sbRenderItems(items) {
+    var box = $('#sbItems');
+    if (!box) return;
+    var rows = (items || []).map(function (it) {
+      var mark = it.present ? '<span class="sb-ok">✓</span>' : '<span class="sb-no">✗</span>';
+      var req = it.required ? '<span class="sb-req">必填</span>' : '';
+      var size = it.present && it.size ? ' · ' + sbEsc(it.size) + ' B' : '';
+      return '<div class="sb-row' + (it.present ? '' : ' sb-row-miss') + '">' +
+        mark + '<span class="sb-row-k">' + sbEsc(it.key) + '</span>' + req +
+        '<span class="sb-row-p">' + sbEsc(it.path) + size + '</span>' +
+        '<span class="sb-row-n">' + sbEsc(it.note || '') + '</span></div>';
+    });
+    box.innerHTML = rows.join('') || '<div class="sb-note">无内容</div>';
+  }
+
+  /* 渲染扫描结果 */
+  function sbRenderScan(d) {
+    sbScanData = d;
+    var sum = $('#sbSummary');
+    if (!d || d.ok !== true) {
+      if (sum) sum.innerHTML = '<span class="sb-bad">扫描失败：' +
+        sbEsc((d && (d.error || d.message)) || '未知错误') + '</span>';
+      return;
+    }
+
+    /* 汇总 */
+    var html = '';
+    if (d.dockerDataOnDataDisk) {
+      html += '<div class="sb-good">✓ Docker 数据在数据盘（<code>' +
+        sbEsc(d.dockerRootDir) + '</code>）—— 重装系统<b>不会丢</b>镜像与容器数据，只需还原配置。</div>';
+    } else if (d.dockerRootDir) {
+      html += '<div class="sb-warn">⚠️ Docker 数据在 <code>' + sbEsc(d.dockerRootDir) +
+        '</code> —— 不在数据盘，重装系统<b>会丢失</b>镜像与容器数据，请先迁移到数据盘。</div>';
+    } else {
+      html += '<div class="sb-note">未检测到 Docker（' + sbEsc(d.dockerRootErr || '未知') + '）。</div>';
+    }
+    html += '<div class="sb-meta">compose 项目 <b>' + (d.composeCount || 0) +
+      '</b> 个 · 已装应用 <b>' + (d.appsCount || 0) +
+      '</b> 个 · 容器 <b>' + (d.containersCount || 0) +
+      '</b> 个 · 预计备份体积 <b>' + sbEsc(d.totalHuman || '-') + '</b></div>';
+    if (sum) sum.innerHTML = html;
+
+    /* 明细 */
+    sbRenderItems(d.items || []);
+
+    /* SSD 缓存警告 */
+    var cw = $('#sbCacheWarn');
+    if (cw) {
+      if (d.ssdCachePaths && d.ssdCachePaths.length) {
+        cw.hidden = false;
+        var cp = $('#sbCachePaths');
+        if (cp) cp.textContent = '检测到：' + d.ssdCachePaths.join(', ');
+      } else {
+        cw.hidden = true;
+      }
+    }
+
+    sbRenderBin(d.bin);
+  }
+
+  /* 渲染 bin 状态 + 控制「开始备份」按钮 */
+  function sbRenderBin(bin) {
+    var st = $('#sbBinStatus');
+    var has = !!(bin && bin.present);
+    /* ★★ 必须同步 sbScanData.bin —— sbUpdateGate() 读的是它。
+       漏同步的真实后果（v1.2.61 自测发现）：上传 bin 后界面显示「✓ 已上传」，
+       但闸门仍报「需先上传官方 bin」，按钮永远禁用 ⇒ 必填项形同虚设。 */
+    if (sbScanData) { sbScanData.bin = bin; }
+    /* ★ 明细里 official_bin 那一行也要同步 ——
+       否则出现「顶部显示 ✓ 已上传，明细却还写着 ✗ 必填」的自相矛盾（自测截图发现）。 */
+    if (sbScanData && sbScanData.items) {
+      sbScanData.items.forEach(function (it) {
+        if (it.key === 'official_bin') {
+          it.present = has;
+          it.size = has ? (bin.size || 0) : 0;
+        }
+      });
+      sbRenderItems(sbScanData.items);
+    }
+    if (st) {
+      if (has) {
+        st.className = 'sb-bin-status sb-bin-ok';
+        st.innerHTML = '✓ 已上传官方 bin（' + sbEsc(bin.size) + ' B，' +
+          sbEsc(bin.mtime || '') + '，sha256 ' + sbEsc((bin.sha256 || '').slice(0, 16)) + '…）';
+      } else {
+        st.className = 'sb-bin-status sb-bin-no';
+        st.textContent = '尚未上传官方 bin（必填）';
+      }
+    }
+    sbUpdateGate();
+  }
+
+  /* ★ 必填项闸门：bin 没上传就禁用按钮，并说明原因 */
+  function sbUpdateGate() {
+    var btn = $('#btnSbCreate');
+    var gate = $('#sbGate');
+    if (!btn) return;
+    /* ⚠️ 不能只依赖 sbScanData —— 若扫描失败（docker 不可用等），
+       闸门会永远禁用。独立查一次 bin 状态更稳。 */
+    var hasBin = !!(sbScanData && sbScanData.bin && sbScanData.bin.present);
+    var pass = ($('#sbPass') || {}).value || '';
+    var pass2 = ($('#sbPass2') || {}).value || '';
+    var reasons = [];
+    if (!hasBin) reasons.push('需先上传官方 bin（第 1 步）');
+    if (pass.length < 6) reasons.push('口令至少 6 位');
+    if (pass && pass !== pass2) reasons.push('两次口令不一致');
+    btn.disabled = reasons.length > 0;
+    if (gate) {
+      gate.textContent = reasons.join('；');
+      gate.className = 'sb-gate' + (reasons.length ? '' : ' sb-gate-ok');
+      if (!reasons.length) gate.textContent = '可以开始备份';
+    }
+  }
+
+  /* 扫描 */
+  function sbScan() {
+    var sum = $('#sbSummary');
+    if (sum) sum.textContent = '正在扫描…';
+    return api('/api/sysbackup/scan', { timeout: 60000 }).then(function (r) {
+      sbRenderScan(r);
+    });
+  }
+
+  /* 上传 bin */
+  function sbUploadBin(file) {
+    if (!file) return;
+    if (!/\.bin$/i.test(file.name)) {
+      sbToast('只接受 .bin 文件（官方导出的系统配置）', 'warn');
+      return;
+    }
+    var tip = $('#sbUploadTip');
+    if (tip) tip.textContent = '正在上传 ' + file.name + ' …';
+    var url = BASE + '/api/sysbackup/upload-bin?name=' + encodeURIComponent(file.name);
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file
+    }).then(function (r) { return r.text(); })
+      .then(function (txt) {
+        var j;
+        try { j = JSON.parse(txt); } catch (e) { j = { ok: false, message: '响应解析失败' }; }
+        if (tip) tip.textContent = '点击选择或拖入 .bin 文件';
+        if (j.ok) {
+          sbToast(j.message || '上传成功', 'ok');
+          if (j.bin) sbRenderBin(j.bin);
+          /* 上传响应里没带 bin 字段时，重新扫描拿权威状态 */
+          else sbScan();
+        } else {
+          sbToast(j.message || j.error || '上传失败', 'err');
+        }
+      })
+      .catch(function () {
+        if (tip) tip.textContent = '点击选择或拖入 .bin 文件';
+        sbToast('上传失败：后端不可用', 'err');
+      });
+  }
+
+  /* 打包 */
+  function sbCreate() {
+    var pass = ($('#sbPass') || {}).value || '';
+    var pass2 = ($('#sbPass2') || {}).value || '';
+    var note = ($('#sbNote') || {}).value || '';
+    if (pass.length < 6) { sbToast('口令至少 6 位', 'warn'); return; }
+    if (pass !== pass2) { sbToast('两次口令不一致', 'warn'); return; }
+
+    var btn = $('#btnSbCreate');
+    var res = $('#sbResult');
+    if (btn) { btn.disabled = true; btn.textContent = '正在备份…'; }
+    if (res) { res.hidden = false; res.textContent = '正在采集并加密打包，请稍候…'; }
+
+    api('/api/sysbackup/create', {
+      method: 'POST',
+      body: { passphrase: pass, note: note },
+      timeout: 300000
+    }).then(function (r) {
+      if (btn) { btn.textContent = '开始备份'; }
+      /* 口令用完即清，不留在 DOM 里 */
+      var p1 = $('#sbPass'), p2 = $('#sbPass2');
+      if (p1) p1.value = '';
+      if (p2) p2.value = '';
+      sbUpdateGate();
+
+      if (r && r.ok) {
+        if (res) {
+          res.className = 'sb-result sb-good';
+          res.innerHTML = '✓ 备份完成：<b>' + sbEsc(r.package) + '</b>（' +
+            sbEsc(r.sizeHuman) + '，' + (r.fileCount || 0) + ' 个文件）<br>' +
+            'sha256 <code>' + sbEsc((r.sha256 || '').slice(0, 24)) + '…</code><br>' +
+            '<a href="' + BASE + '/api/sysbackup/download?name=' +
+            encodeURIComponent(r.package) + '">下载备份包</a> · ' +
+            '<a href="' + BASE + '/api/sysbackup/download?name=' +
+            encodeURIComponent(r.readme || '') + '">下载说明</a>';
+        }
+        sbToast('备份完成', 'ok');
+        sbList();
+      } else {
+        if (res) {
+          res.className = 'sb-result sb-bad';
+          res.textContent = '✗ ' + ((r && (r.error || r.message)) || '备份失败');
+        }
+        sbToast((r && (r.error || r.message)) || '备份失败', 'err');
+      }
+    });
+  }
+
+  /* 列表 */
+  function sbList() {
+    var box = $('#sbBackups');
+    if (!box) return;
+    api('/api/sysbackup/list', { timeout: 30000 }).then(function (r) {
+      var arr = (r && r.backups) || [];
+      if (!arr.length) {
+        box.innerHTML = '<div class="sb-note">还没有备份包</div>';
+        return;
+      }
+      box.innerHTML = arr.map(function (b) {
+        return '<div class="sb-row">' +
+          '<span class="sb-row-k">' + sbEsc(b.name) + '</span>' +
+          '<span class="sb-row-p">' + sbEsc(b.sizeHuman) + ' · ' + sbEsc(b.mtime) + '</span>' +
+          '<span class="sb-row-a">' +
+          '<a href="' + BASE + '/api/sysbackup/download?name=' + encodeURIComponent(b.name) + '">下载</a>' +
+          (b.readme ? ' · <a href="' + BASE + '/api/sysbackup/download?name=' +
+            encodeURIComponent(b.readme) + '">说明</a>' : '') +
+          ' · <a href="#" data-sb-del="' + sbEsc(b.name) + '">删除</a>' +
+          '</span></div>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('[data-sb-del]'), function (a) {
+        a.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          var nm = a.getAttribute('data-sb-del');
+          if (!confirm('确定删除备份包 ' + nm + '？此操作不可撤销。')) return;
+          api('/api/sysbackup/delete', { method: 'POST', body: { name: nm } })
+            .then(function (rr) {
+              sbToast((rr && rr.message) || (rr && rr.ok ? '已删除' : '删除失败'),
+                      rr && rr.ok ? 'ok' : 'err');
+              sbList();
+            });
+        });
+      });
+    });
+  }
+
+  /* 初始化 */
+  function sbInit() {
+    var zone = $('#sbDropZone');
+    var input = $('#sbBinFile');
+    if (zone && input) {
+      zone.addEventListener('click', function () { input.click(); });
+      input.addEventListener('change', function () {
+        if (input.files && input.files[0]) sbUploadBin(input.files[0]);
+        input.value = '';
+      });
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        zone.addEventListener(ev, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          zone.classList.add('sb-drag');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        zone.addEventListener(ev, function (e) {
+          e.preventDefault(); e.stopPropagation();
+          zone.classList.remove('sb-drag');
+        });
+      });
+      zone.addEventListener('drop', function (e) {
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) sbUploadBin(f);
+      });
+    }
+
+    var bScan = $('#btnSbScan');
+    if (bScan) bScan.addEventListener('click', sbScan);
+
+    var bCreate = $('#btnSbCreate');
+    if (bCreate) bCreate.addEventListener('click', sbCreate);
+
+    ['#sbPass', '#sbPass2'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.addEventListener('input', sbUpdateGate);
+    });
+
+    sbScan();
+    sbList();
   }
 
   if (document.readyState === 'loading') {
