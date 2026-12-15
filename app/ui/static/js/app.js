@@ -1629,7 +1629,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.61';
+  var APP_VERSION = '1.2.62';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -2264,15 +2264,29 @@
     /* 明细 */
     sbRenderItems(d.items || []);
 
-    /* SSD 缓存警告 */
+    /* ★ SSD 读写缓存警告 —— v1.2.62 改：警告块**永不隐藏**。
+       v1.2.61 是「探测不到就 hidden」⇒ 「确实没有缓存」与「有缓存但没猜中路径」
+       在界面上长得一模一样 ⇒ 对有缓存的机器警告大概率不显示 = 形同虚设。
+       而漏报代价是官方说的「存储空间损坏且不可修复」⇒ 宁可多提示。 */
     var cw = $('#sbCacheWarn');
     if (cw) {
-      if (d.ssdCachePaths && d.ssdCachePaths.length) {
-        cw.hidden = false;
-        var cp = $('#sbCachePaths');
-        if (cp) cp.textContent = '检测到：' + d.ssdCachePaths.join(', ');
-      } else {
-        cw.hidden = true;
+      cw.hidden = false;                       /* ★ 无论如何都显示 */
+      var c = d.ssdCache || {};
+      var isDetected = c.state === 'detected';
+      var cd = $('#sbCacheDetected');
+      var cu = $('#sbCacheUnknown');
+      if (cd) cd.hidden = !isDetected;         /* 命中 ⇒ 强警告 */
+      if (cu) cu.hidden = isDetected;          /* 没查到 ⇒ 照样提示自行确认 */
+
+      var cp = $('#sbCachePaths');
+      if (cp) {
+        var bits = [];
+        if (isDetected) {
+          if (c.paths && c.paths.length) { bits.push('路径：' + c.paths.join(', ')); }
+          if (c.evidence && c.evidence.length) { bits.push(c.evidence.join(' | ')); }
+        }
+        cp.textContent = bits.join('\n');
+        cp.style.whiteSpace = bits.length ? 'pre-wrap' : '';
       }
     }
 
@@ -2337,7 +2351,7 @@
   function sbScan() {
     var sum = $('#sbSummary');
     if (sum) sum.textContent = '正在扫描…';
-    return api('/api/sysbackup/scan', { timeout: 60000 }).then(function (r) {
+    return api('sysbackup/scan', { timeout: 60000 }).then(function (r) {
       sbRenderScan(r);
     });
   }
@@ -2351,7 +2365,7 @@
     }
     var tip = $('#sbUploadTip');
     if (tip) tip.textContent = '正在上传 ' + file.name + ' …';
-    var url = BASE + '/api/sysbackup/upload-bin?name=' + encodeURIComponent(file.name);
+    var url = BASE + 'sysbackup/upload-bin?name=' + encodeURIComponent(file.name);
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
@@ -2389,7 +2403,7 @@
     if (btn) { btn.disabled = true; btn.textContent = '正在备份…'; }
     if (res) { res.hidden = false; res.textContent = '正在采集并加密打包，请稍候…'; }
 
-    api('/api/sysbackup/create', {
+    api('sysbackup/create', {
       method: 'POST',
       body: { passphrase: pass, note: note },
       timeout: 300000
@@ -2407,9 +2421,9 @@
           res.innerHTML = '✓ 备份完成：<b>' + sbEsc(r.package) + '</b>（' +
             sbEsc(r.sizeHuman) + '，' + (r.fileCount || 0) + ' 个文件）<br>' +
             'sha256 <code>' + sbEsc((r.sha256 || '').slice(0, 24)) + '…</code><br>' +
-            '<a href="' + BASE + '/api/sysbackup/download?name=' +
+            '<a href="' + BASE + 'sysbackup/download?name=' +
             encodeURIComponent(r.package) + '">下载备份包</a> · ' +
-            '<a href="' + BASE + '/api/sysbackup/download?name=' +
+            '<a href="' + BASE + 'sysbackup/download?name=' +
             encodeURIComponent(r.readme || '') + '">下载说明</a>';
         }
         sbToast('备份完成', 'ok');
@@ -2428,7 +2442,7 @@
   function sbList() {
     var box = $('#sbBackups');
     if (!box) return;
-    api('/api/sysbackup/list', { timeout: 30000 }).then(function (r) {
+    api('sysbackup/list', { timeout: 30000 }).then(function (r) {
       var arr = (r && r.backups) || [];
       if (!arr.length) {
         box.innerHTML = '<div class="sb-note">还没有备份包</div>';
@@ -2439,8 +2453,8 @@
           '<span class="sb-row-k">' + sbEsc(b.name) + '</span>' +
           '<span class="sb-row-p">' + sbEsc(b.sizeHuman) + ' · ' + sbEsc(b.mtime) + '</span>' +
           '<span class="sb-row-a">' +
-          '<a href="' + BASE + '/api/sysbackup/download?name=' + encodeURIComponent(b.name) + '">下载</a>' +
-          (b.readme ? ' · <a href="' + BASE + '/api/sysbackup/download?name=' +
+          '<a href="' + BASE + 'sysbackup/download?name=' + encodeURIComponent(b.name) + '">下载</a>' +
+          (b.readme ? ' · <a href="' + BASE + 'sysbackup/download?name=' +
             encodeURIComponent(b.readme) + '">说明</a>' : '') +
           ' · <a href="#" data-sb-del="' + sbEsc(b.name) + '">删除</a>' +
           '</span></div>';
@@ -2450,7 +2464,7 @@
           ev.preventDefault();
           var nm = a.getAttribute('data-sb-del');
           if (!confirm('确定删除备份包 ' + nm + '？此操作不可撤销。')) return;
-          api('/api/sysbackup/delete', { method: 'POST', body: { name: nm } })
+          api('sysbackup/delete', { method: 'POST', body: { name: nm } })
             .then(function (rr) {
               sbToast((rr && rr.message) || (rr && rr.ok ? '已删除' : '删除失败'),
                       rr && rr.ok ? 'ok' : 'err');

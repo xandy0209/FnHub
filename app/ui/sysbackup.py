@@ -64,7 +64,7 @@ except Exception:  # pragma: no cover
         return "/tmp"
 
 
-APP_VERSION = "1.2.61"
+APP_VERSION = "1.2.62"
 SCHEMA = 1  # 备份包格式版本；恢复侧遇到更高版本必须拒绝而不是瞎解
 
 # ---------------------------------------------------------------------------
@@ -358,19 +358,77 @@ def installed_apps():
     return apps, None
 
 
-def ssd_cache_hint():
-    """检测是否启用 SSD 缓存（只读探测）。
+# ---------------------------------------------------------------------------
+# SSD 读写缓存检测
+# ---------------------------------------------------------------------------
+# ★★ 为什么这块要特别小心（v1.2.62 改）：
+#
+#   官方《如何使用 SSD 缓存加速》明确警告「读写缓存若未卸载直接迁移，
+#   可能导致存储空间损坏且不可修复」⇒ 漏报的后果是**数据全丢**。
+#
+#   ★ 但官方文档**从未公开缓存在磁盘上的路径**（只讲了创建/分配/删除流程）。
+#     v1.2.61 我按猜的 3 个路径探测，探测不到就**把警告整个隐藏** ——
+#     ⇒ 「确实没有缓存」与「有缓存但我没猜中路径」在界面上**长得一模一样**。
+#     ⇒ 对**任何**有缓存的机器，警告都大概率不显示 = 这个警告形同虚设。
+#
+#   ⇒ 正解：不做「猜路径」这种不可靠的探测，而是**永远显示**，
+#     只区分两种状态：
+#       · detected   明确命中（哪怕只是可疑迹象）⇒ 强警告，必须先卸载
+#       · unknown    探测不到 ⇒ **照样显示提示**，要求用户自行到
+#                   「存储空间管理 → SSD 缓存加速」确认
+#     ★ 绝不提供「已确认没有缓存」这种绿灯 —— FnHub 没有能力做出这个保证。
+#       （老板 2026-12-15 明确要求：探测不到也要显示那行提示。）
+CACHE_PROBE_PATHS = (
+    "/vol1/@ssd-cache",
+    "/vol1/@cache",
+    "/vol2/@ssd-cache",
+    "/vol2/@cache",
+    "/var/lib/trim/cache",
+)
 
-    ★★ 官方文档明确警告：「读写缓存若未卸载直接迁移，可能导致存储空间损坏
-      且不可修复」⇒ 备份向导必须提示用户先卸载缓存。
-    ⚠️ 这里只做**尽力探测**（路径不确定），探测不到不算失败 ——
-      界面统一提示「请自行确认」，不假装检测到了。
+# dm-cache / bcache 是读写缓存的底层实现。
+# 只读探测这几个命令的输出里有没有缓存设备名 —— 命中即判定 detected。
+CACHE_PROBE_CMDS = (
+    (["dmsetup", "status"], "cache"),
+    (["lsblk", "-o", "NAME,FSTYPE,TYPE"], "cache"),
+)
+
+
+def ssd_cache_hint():
+    """检测 SSD 读写缓存。返回 dict —— **永远不是「确认没有」**。
+
+    返回结构：
+      {"state": "detected" | "unknown", "paths": [...], "evidence": [...]}
+
+    ★ state 只有两种取值，**没有 "none"**：
+      · detected  命中了缓存迹象（路径或设备名）⇒ 前端必须强警告
+      · unknown   没查到任何迹象 ⇒ 前端**照样要提示**用户自行确认
+
+    ⚠️ 为什么 unknown 也要提示：官方没公开缓存路径 ⇒ 探测能力天然不完整。
+      如果 unknown 时不提示，等于把「我没查到」伪装成「没有缓存」，
+      而漏报的代价是官方说的「存储空间损坏且不可修复」。
     """
-    found = []
-    for p in ("/vol1/@ssd-cache", "/vol1/@cache", "/var/lib/trim/cache"):
-        if os.path.exists(p):
-            found.append(p)
-    return found
+    paths, evidence = [], []
+
+    for p in CACHE_PROBE_PATHS:
+        try:
+            if os.path.exists(p):
+                paths.append(p)
+        except OSError:
+            # 权限/IO 异常同样**不能**当成「没有缓存」
+            pass
+
+    for cmd, kw in CACHE_PROBE_CMDS:
+        rc, out, _err = _run(cmd, timeout=10)
+        if rc != 0 or not out:
+            continue
+        for ln in out.splitlines():
+            if kw in ln.lower():
+                evidence.append("%s → %s" % (cmd[0], ln.strip()[:120]))
+                break
+
+    state = "detected" if (paths or evidence) else "unknown"
+    return {"state": state, "paths": paths, "evidence": evidence}
 
 
 # ---------------------------------------------------------------------------
@@ -568,7 +626,8 @@ def scan():
         "totalSize": total,
         "totalHuman": _human(total),
         "bin": bs,
-        "ssdCachePaths": ssd_cache_hint(),
+        # ★ v1.2.62：改成三态结构（state 只有 detected/unknown，没有 none）
+        "ssdCache": ssd_cache_hint(),
         "appsCount": len(apps),
         "containersCount": len(cs),
         "uidUsers": len(um.get("users", [])),

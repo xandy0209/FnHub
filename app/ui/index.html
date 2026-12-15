@@ -45,7 +45,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.61</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.62</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -415,11 +415,23 @@
           <b>⚠️ 本版只做备份。</b>恢复向导在后续版本提供。
         </div>
 
-        <!-- ★★★ SSD 缓存警告（官方文档明确：未卸载读写缓存直接重装可能导致存储空间损坏且不可修复） -->
-        <div class="sb-warn" id="sbCacheWarn" hidden>
-          <b>⚠️ 检测到 SSD 缓存</b><br>
-          官方明确警告：<b>读写缓存若未卸载就重装/迁移，可能导致存储空间损坏且不可修复。</b><br>
-          请先到「系统设置 → 存储空间管理」卸载缓存，再执行重装。<br>
+        <!-- ★★★ SSD 读写缓存警告（官方文档明确：未卸载读写缓存直接重装可能导致存储空间损坏且不可修复）
+             ⚠️ 这个块**永不隐藏**。v1.2.61 曾「探测不到就隐藏」⇒
+                「确实没有缓存」与「有缓存但没猜中路径」长得一模一样
+                ⇒ 对有缓存的机器警告大概率不显示 = 形同虚设。
+                漏报代价是官方说的「存储空间损坏且不可修复」⇒ 必须宁可多提示。 -->
+        <div class="sb-warn" id="sbCacheWarn">
+          <div id="sbCacheDetected" hidden>
+            <b>⚠️ 检测到 SSD 缓存</b><br>
+            官方明确警告：<b>读写缓存若未卸载就重装/迁移，可能导致存储空间损坏且不可修复。</b><br>
+            请先到「系统设置 → 存储空间管理 → SSD 缓存加速」删除缓存，再执行重装。
+          </div>
+          <div id="sbCacheUnknown">
+            <b>⚠️ 请自行确认是否启用了 SSD 读写缓存</b><br>
+            FnHub <b>无法可靠检测</b>读写缓存（官方未公开其在系统里的路径）。<br>
+            官方明确警告：<b>读写缓存若未卸载就重装/迁移，可能导致存储空间损坏且不可修复。</b><br>
+            重装前请到「系统设置 → 存储空间管理 → SSD 缓存加速」确认；若已启用，请先删除缓存。
+          </div>
           <span id="sbCachePaths" class="sb-mono"></span>
         </div>
 

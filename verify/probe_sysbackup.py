@@ -30,6 +30,7 @@
 import importlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -102,7 +103,14 @@ def run(tmp):
     # ---------------------------------------------------------------
     section("A 段：模块可加载、CLI 每个动作返回合法 JSON")
     ck("A:模块可导入", S is not None)
-    ck("A:APP_VERSION 为 1.2.61", S.APP_VERSION == "1.2.61", S.APP_VERSION)
+    # ★ 版本号断言读 manifest（唯一权威来源），不硬编码 ——
+    #   硬编码会导致每次升版都要改探针，且漏改时断言变成「查旧版本」的假绿。
+    _mf = open(os.path.join(ROOT, "manifest"), encoding="utf-8").read()
+    _mv = re.search(r"^version\s*=\s*([0-9][^\s#]*)", _mf, re.M)
+    _want = _mv.group(1) if _mv else None
+    ck("A:APP_VERSION 与 manifest.version 一致",
+       _want is not None and S.APP_VERSION == _want,
+       "sysbackup=%s manifest=%s" % (S.APP_VERSION, _want))
 
     rc, j, raw = cli(["--api", "scan"], tmp)
     ck("A:CLI scan 返回 JSON", j is not None and j.get("ok") is True,
@@ -400,6 +408,170 @@ def run(tmp):
     txt8b = open(rd8, encoding="utf-8").read()
     ck("G7:变异（口令写进 README）⇒ C 段判据判红",
        "LeakPass_2026" in txt8b)
+
+    # ---------------------------------------------------------------
+    section("H 段：★★ SSD 读写缓存警告（漏报 = 存储空间损坏且不可修复）")
+    # ★★ 为什么这段必须有（v1.2.62 补）：
+    #   官方《如何使用 SSD 缓存加速》明确警告「读写缓存若未卸载直接迁移，
+    #   可能导致存储空间损坏且不可修复」—— 漏报代价是**数据全丢**。
+    #   v1.2.61 的实现是「按猜的 3 个路径探测，探测不到就**把警告整个隐藏**」
+    #   ⇒ 「确实没有缓存」与「有缓存但没猜中路径」在界面上**长得一模一样**
+    #   ⇒ 对有缓存的机器警告大概率不显示 = 形同虚设。
+    #   而官方文档**从未公开缓存在系统里的路径** ⇒ 探测能力天然不完整。
+    #   ⇒ 契约：state 只有 detected/unknown，**绝不能有 "none"**；
+    #     且前端警告块**永不隐藏**（探测不到也要提示用户自行确认）。
+
+    H = S.ssd_cache_hint()
+    ck("H:返回 dict", isinstance(H, dict), type(H).__name__)
+    ck("H:含 state 字段", "state" in H, str(H)[:120])
+    ck("H:★ state 只可能是 detected/unknown（绝无 none）",
+       H.get("state") in ("detected", "unknown"), repr(H.get("state")))
+    ck("H:★ state 恒不等于 none（不得声称「确认没有缓存」）",
+       H.get("state") != "none", repr(H.get("state")))
+    ck("H:含 paths 与 evidence 字段",
+       "paths" in H and "evidence" in H, str(H)[:120])
+
+    # ★ 真行为断言：把探测路径指向真实存在的目录 ⇒ 必须判 detected
+    #   （不靠硬编码字符串自证 —— 真的造出条件再测真实实现）
+    Hd = tempfile.mkdtemp(prefix="probe_sb_cache_")
+    real_paths = S.CACHE_PROBE_PATHS
+    try:
+        S.CACHE_PROBE_PATHS = (Hd,)
+        r_det = S.ssd_cache_hint()
+        ck("H:★ 路径存在时必判 detected（真实实现，非自证）",
+           r_det.get("state") == "detected", str(r_det)[:120])
+        ck("H:detected 时 paths 必须含该路径",
+           Hd in (r_det.get("paths") or []), str(r_det)[:120])
+
+        S.CACHE_PROBE_PATHS = (os.path.join(Hd, "不存在的子目录"),)
+        r_unk = S.ssd_cache_hint()
+        ck("H:★ 路径不存在时必判 unknown（不是 none）",
+           r_unk.get("state") == "unknown", str(r_unk)[:120])
+    finally:
+        S.CACHE_PROBE_PATHS = real_paths
+        shutil.rmtree(Hd, ignore_errors=True)
+
+    # ★ scan 的返回里必须带三态结构（前端读的是这个字段）
+    rc_h, j_h, _raw_h = cli(["--api", "scan"], tmp)
+    sc_h = (j_h or {}).get("ssdCache")
+    ck("H:★ scan 返回 ssdCache 三态结构",
+       isinstance(sc_h, dict) and sc_h.get("state") in ("detected", "unknown"),
+       str(sc_h)[:120])
+    ck("H:scan 不再返回旧的 ssdCachePaths 字段",
+       "ssdCachePaths" not in (j_h or {}), "旧字段还在")
+
+    # ★ 前端契约：警告块永不隐藏
+    html_h = open(os.path.join(UI, "index.html"), encoding="utf-8").read()
+    js_h = open(os.path.join(UI, "static", "js", "app.js"), encoding="utf-8").read()
+    m_cw = re.search(r'<div[^>]*id="sbCacheWarn"[^>]*>', html_h)
+    ck("H:★ index.html 里 sbCacheWarn **不带 hidden 属性**",
+       m_cw is not None and "hidden" not in m_cw.group(0),
+       (m_cw.group(0) if m_cw else "找不到 sbCacheWarn"))
+    ck("H:★ app.js 里 cw.hidden 只赋 false（绝不能赋 true）",
+       "cw.hidden = true" not in js_h,
+       "app.js 里有 cw.hidden = true ⇒ 警告会被隐藏")
+    ck("H:app.js 里 cw.hidden = false 存在（确保警告被显示）",
+       "cw.hidden = false" in js_h)
+    ck("H:index.html 含「无法可靠检测」提示文案（unknown 分支）",
+       "无法可靠检测" in html_h)
+
+    # ---------------------------------------------------------------
+    section("G8~G10 段：缓存警告的变异测试（证明 H 段判据不是怎么改都绿）")
+    # G8：变异「探测不到就声称 none」= 退回 v1.2.61 的假绿灯
+    #   ★ 断言必须是「变异后 **H 段判据判红**」，不是「变异生效了」——
+    #     后者只是自证式断言的变种（测的是我自己的 lambda，不是判据）。
+    S9 = load_module(tempfile.mkdtemp(prefix="probe_sb_g8_"))
+    # 两路探测都关掉 ⇒ 确定性 unknown（不依赖本机是否真有缓存设备）
+    S9.CACHE_PROBE_PATHS = ("/绝对不存在的路径_变异用",)
+    S9.CACHE_PROBE_CMDS = ()
+    real_r9 = S9.ssd_cache_hint()
+    ck("G8:真实实现探测不到时返回 unknown（对照）",
+       real_r9.get("state") == "unknown", str(real_r9)[:120])
+    ck("G8:真实实现满足 H 段判据（对照）",
+       real_r9.get("state") in ("detected", "unknown"), str(real_r9)[:120])
+
+    S9.ssd_cache_hint = lambda: {"state": "none", "paths": [], "evidence": []}
+    mut_r9 = S9.ssd_cache_hint()
+    ck("G8:变异（返回 none）⇒ **H 段判据判红**",
+       mut_r9.get("state") not in ("detected", "unknown"),
+       "变异未生效 —— H 段判据抓不住 none")
+
+    # G9：变异「index.html 的警告块加回 hidden」⇒ 前端断言必须判红
+    ck("G9:真实实现 sbCacheWarn 不带 hidden（对照）",
+       "hidden" not in re.search(r'<div[^>]*id="sbCacheWarn"[^>]*>',
+                                html_h).group(0))
+    html_mut = html_h.replace('<div class="sb-warn" id="sbCacheWarn">',
+                              '<div class="sb-warn" id="sbCacheWarn" hidden>')
+    m_mut = re.search(r'<div[^>]*id="sbCacheWarn"[^>]*>', html_mut)
+    ck("G9:变异（加回 hidden）⇒ 前端判据判红",
+       m_mut is not None and "hidden" in m_mut.group(0),
+       "变异未生效")
+
+    # G10：变异「app.js 隐藏警告」⇒ 前端断言必须判红
+    ck("G10:真实实现 app.js 无 cw.hidden = true（对照）",
+       "cw.hidden = true" not in js_h)
+    js_mut = js_h.replace("cw.hidden = false;", "cw.hidden = true;")
+    ck("G10:变异（cw.hidden = true）⇒ 前端判据判红",
+       "cw.hidden = true" in js_mut, "变异未生效")
+
+
+    # ---------------------------------------------------------------
+    section("I 段：★★ 前端 URL ↔ CGI 路由契约（v1.2.61 真实缺陷，探针盲区）")
+    # ★★★ 血泪教训（2026-12-15 实测发现）：
+    #   v1.2.61 发布后，备份功能在 NAS 上**完全调不通** —— 而探针 66/66 全绿。
+    #   ★ 根因：`BASE = 'api/'`（相对路径），而 8 处调用写成
+    #     `api('/api/sysbackup/scan')` ⇒ 拼出 `api//api/sysbackup/scan`
+    #     ⇒ CGI 是**精确 case 匹配**，双前缀路径落到默认分支（当静态文件）
+    #     ⇒ 返回 `fail "Not Found"` ⇒ 前端显示「扫描失败」。
+    #   ★ 为什么探针抓不到：A~H 段全部只调 `sysbackup.py` CLI 或读源码字符串，
+    #     **从未验证「前端拼出的 URL 能否被 CGI 路由接住」这一段**。
+    #     ⇒ 这是探针的结构性盲区：后端正确 ≠ 功能可用。
+    #   ⇒ 正解：断言必须**模拟 BASE 拼接**，再核对 CGI 的 case 分支确实存在。
+
+    js_i = open(os.path.join(UI, "static", "js", "app.js"), encoding="utf-8").read()
+    cgi_i = open(os.path.join(UI, "index.cgi"), encoding="utf-8").read()
+
+    m_base = re.search(r"var\s+BASE\s*=\s*'([^']*)'", js_i)
+    ck("I:能解析出 BASE", m_base is not None, "找不到 var BASE")
+    base_i = m_base.group(1) if m_base else ""
+
+    # 抽出所有 sysbackup 相关的调用参数（api() 与 BASE + 两种写法）
+    calls = re.findall(r"\bapi\('([^']*sysbackup[^']*)'", js_i)
+    calls += re.findall(r"BASE\s*\+\s*'([^']*sysbackup[^']*)'", js_i)
+    ck("I:抽到 sysbackup 调用", len(calls) >= 5, "只抽到 %d 处" % len(calls))
+
+    # ★ 核心判据：拼出的路径必须与 CGI 的 case 分支**精确相等**
+    for c in sorted(set(calls)):
+        full = base_i + c
+        # 浏览器解析相对 URL 后可能产生 // ，先归一化再比对
+        norm = "/" + re.sub(r"/+", "/", full).lstrip("/")
+        want = "/" + c.lstrip("/") if not c.startswith("/") else c
+        ck("I:★ %s 拼出 %s（不得有双前缀）" % (c, norm),
+           "//api" not in norm and not c.startswith("/api/"),
+           "参数自带 /api/ 前缀 ⇒ 与 BASE 叠加成双前缀")
+
+    # ★ 真实契约：每个前端路径，CGI 里必须有对应的 case 分支
+    for route in ("/api/sysbackup/scan", "/api/sysbackup/bin-status",
+                  "/api/sysbackup/upload-bin", "/api/sysbackup/create",
+                  "/api/sysbackup/list", "/api/sysbackup/delete",
+                  "/api/sysbackup/verify", "/api/sysbackup/download"):
+        ck("I:★ CGI 有 %s 的 case 分支" % route,
+           re.search(r"^\s*%s\s*\)" % re.escape(route), cgi_i, re.M) is not None,
+           "CGI 里没有这个路由 ⇒ 前端请求会落到默认分支报 Not Found")
+
+    # ★ 路由与调用一一对应：前端调的每个都在 CGI 里
+    for c in sorted(set(calls)):
+        path = c.split("?")[0]
+        expect = "/api/" + path.lstrip("/")
+        ck("I:★ 前端 %s → CGI %s 存在" % (c, expect),
+           re.search(r"^\s*%s\s*\)" % re.escape(expect), cgi_i, re.M) is not None,
+           "前端在调一个 CGI 不存在的路径")
+
+    # ★ 反向：不得出现双前缀的字符串
+    ck("I:★ 源码里无 '/api/sysbackup' 字面量（应写相对路径）",
+       "'/api/sysbackup" not in js_i and '"/api/sysbackup' not in js_i,
+       "仍有带 /api/ 前缀的调用")
+
 
 if __name__ == "__main__":
     sys.exit(main())
