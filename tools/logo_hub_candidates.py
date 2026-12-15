@@ -17,8 +17,11 @@ OFFICIAL = os.path.join(ROOT, "design_icons", "official-fnOS-logo.png")
 OUT = os.path.join(ROOT, "design_icons", "candidates_v129")
 
 # 老板定稿配色
-GRAD_TOP = (140, 226, 255)
-GRAD_BOT = (56, 168, 246)
+# ★ v1.2.60 定稿（B 中深）：老板反馈「背景色需要再深一点，与 Hub 和牛头能更显现」。
+#   v1.2.59 原值 (140,226,255)→(56,168,246) 顶部与白色对比度仅 1.45:1（白色几乎融进底色）。
+#   B 档 (72,172,244)→(20,104,206)：顶部 2.48:1 / 底部 5.38:1，白色明显跳出且仍是明快蓝调。
+GRAD_TOP = (72, 172, 244)
+GRAD_BOT = (20, 104, 206)
 WHITE = (255, 255, 255)
 V4 = [(24, 84, 214), (56, 74, 218), (88, 66, 222), (120, 58, 226),
       (150, 52, 230), (180, 48, 234), (206, 46, 238)]
@@ -59,8 +62,12 @@ def pick_font(size, want="Bold"):
     return ImageFont.truetype(FONTS[1], size, index=0)
 
 
-def tile(size, radius_ratio=0.225):
-    """亮青渐变圆角底板（与 v1.2.58 定稿同参数）。"""
+def tile(size, radius_ratio=0.225, grad_top=None, grad_bot=None):
+    """亮青渐变圆角底板（与 v1.2.58 定稿同参数）。
+
+    ★ v1.2.60：老板反馈「背景色需要再深一点，与 Hub 和牛头能更显现」⇒
+      底色改为可传参，便于出深浅几档候选对比。
+    """
     S = 4
     big = Image.new("RGBA", (size * S, size * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(big)
@@ -69,8 +76,8 @@ def tile(size, radius_ratio=0.225):
                         fill=(255, 255, 255, 255))
     mask = big.split()[3].resize((size, size), Image.LANCZOS)
     t = np.linspace(0, 1, size)[:, None, None]
-    top = np.array(GRAD_TOP, float)[None, None, :]
-    bot = np.array(GRAD_BOT, float)[None, None, :]
+    top = np.array(grad_top or GRAD_TOP, float)[None, None, :]
+    bot = np.array(grad_bot or GRAD_BOT, float)[None, None, :]
     grad = np.broadcast_to(top * (1 - t) + bot * t, (size, size, 3)).copy()
     out = np.zeros((size, size, 4), np.uint8)
     out[:, :, :3] = np.clip(grad, 0, 255)
@@ -139,7 +146,7 @@ def paste_grad_mask(canvas, mask, x, y, cols):
     canvas[y0:y1, x0:x1] = canvas[y0:y1, x0:x1] * (1 - m) + ramp[None, :, :] * m
 
 
-def compose(size, layout, name="?", ss=8):
+def compose(size, layout, name="?", ss=8, grad_top=None, grad_bot=None):
     """在 **ss 倍超采样**坐标系里合成，最后一次性 LANCZOS 缩到 size。
 
     ★★ 为什么必须超采样（老板「官方 LOGO 零变形」硬要求）：
@@ -150,7 +157,7 @@ def compose(size, layout, name="?", ss=8):
        ⚠️ 之前的实现「先算目标尺寸再缩放」两次取整，误差无法消除。
     """
     S = size * ss
-    base = tile(S)
+    base = tile(S, grad_top=grad_top, grad_bot=grad_bot)
     canvas = np.asarray(base)[:, :, :3].astype(float).copy()
     alpha = np.asarray(base)[:, :, 3].copy()
 
