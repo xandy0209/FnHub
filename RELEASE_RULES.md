@@ -34,10 +34,19 @@ gh release create v1.2.58 --notes "$(cat changelog.txt)"
 
 `version.json` 的 `changelog` 与 `manifest` 的 `changelog=` **照常写**（软件内弹窗要用）。
 
-### ⚠️ 历史版本
+### ⚠️ 历史版本（已全部清空）
 
-老板本次只要求以后不显示。历史 Release（v1.2.57 及以前）的正文
-**保持原样未清** —— 如需一并清空，老板明确说了再动。
+老板 2026-12-15 追加要求：「v1.2.57 和以前的 Release 正文也一起清掉」。
+已于同日执行完毕 —— **97 个 Release，正文全部清空**：
+
+- 清空前有 89 个正文非空（共 93390 字符），8 个本来就是空的
+- **备份**：`design_icons/release_notes_backup/`
+  · `ALL_releases.json`（97 个 Release 全字段，最保真）
+  · `v*.md` 逐个正文（89 个，含 tag / id / 创建时间）
+- 只 PATCH 了 `body` 字段 ⇒ **tag / name / assets 全部完好**（97 个资产都在）
+- 执行中 v1.2.36 因网络抖动失败一次，重试后成功；全量复核确认正文总字符 = 0
+
+⚠️ 备份在 `design_icons/`（不进 fpk、不入 git）⇒ 若要长期留存请另存。
 
 ---
 
