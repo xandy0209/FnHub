@@ -50,6 +50,9 @@ VERSION_SITES = [
     ("app.js APP_VERSION",    "app/ui/static/js/app.js",    r"(var\s+APP_VERSION\s*=\s*')([^']*)(')", r'\g<1>%s\g<3>'),
     ("monitor_collect",       "app/ui/monitor_collect.py",  r'(^COLLECT_VERSION\s*=\s*")([^"]*)(")', r'\g<1>%s\g<3>'),
     ("app_version fallback",  "app/ui/app_version.py",      r'(^_FALLBACK\s*=\s*")([^"]*)(")',      r'\g<1>%s\g<3>'),
+    # ★ v1.2.63 补：sysbackup.py 自带的 APP_VERSION（写进备份包 manifest 的 appVersion）
+    #   之前漏在这里 ⇒ 升版后 probe_sysbackup 的 A 段（与 manifest.version 比对）会红
+    ("sysbackup APP_VERSION", "app/ui/sysbackup.py",        r'(^APP_VERSION\s*=\s*")([^"]*)(")',    r'\g<1>%s\g<3>'),
 ]
 
 # ⚠️ 构建期注入点 —— **升版脚本不改**，由 build.sh 在打包时注入

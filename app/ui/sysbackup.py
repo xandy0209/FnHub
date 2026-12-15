@@ -64,7 +64,7 @@ except Exception:  # pragma: no cover
         return "/tmp"
 
 
-APP_VERSION = "1.2.62"
+APP_VERSION = "1.2.63"
 SCHEMA = 1  # 备份包格式版本；恢复侧遇到更高版本必须拒绝而不是瞎解
 
 # ---------------------------------------------------------------------------
@@ -75,6 +75,11 @@ SCHEMA = 1  # 备份包格式版本；恢复侧遇到更高版本必须拒绝而
 #   （老板的 NAS 未必每项都有；阻断会让功能在别人机器上完全不可用）
 
 DOCKER_DAEMON_JSON = "/etc/docker/daemon.json"
+
+# 自建 systemd 服务目录。★ 抽成常量而不是两处各写一遍字符串：
+#   备份侧（create_backup）与恢复侧（restore_apply）必须看同一个目录，
+#   否则改了备份侧漏改恢复侧 ⇒ 备份了却还原到别处，探针也测不到。
+SYSTEMD_DIR = "/etc/systemd/system"
 
 # compose 项目根目录（docker compose ls 的 CONFIG FILES 都在这些目录里）。
 # ⚠️ 不能写死单一路径：老板 NAS 是 /vol1/1000/dockers，社区也有别的写法
@@ -560,7 +565,7 @@ def scan():
                           "required": req, "present": False, "note": note + "（不存在）"})
 
     # ⑤ systemd 自建服务
-    sd = "/etc/systemd/system"
+    sd = SYSTEMD_DIR
     custom = []
     if os.path.isdir(sd):
         try:
@@ -812,7 +817,7 @@ def create_backup(passphrase, note=""):
                 _add_file(tar, src, "system/%s" % rel, manifest_files)
 
             # systemd 自建服务
-            sd = "/etc/systemd/system"
+            sd = SYSTEMD_DIR
             if os.path.isdir(sd):
                 for fn in sorted(os.listdir(sd)):
                     if not fn.endswith(".service"):
@@ -1020,6 +1025,631 @@ def verify_package(name, passphrase):
 
 
 # ---------------------------------------------------------------------------
+# 恢复（v1.2.63）
+# ---------------------------------------------------------------------------
+# ★★★ 这一块是**写系统关键文件**，安全性要求与备份侧完全不同。
+#
+#   【范围铁律】（宁可少做，绝不写错）
+#     · daemon.json    原子写回 + **写前必备份原文件**
+#     · compose 项目    还原到原路径，**已存在且非空则不覆盖**
+#     · systemd 服务    只拷贝不 enable / 不 start
+#     · /etc/fstab     **只做差异提示，绝不写回**
+#     · hosts/crontab/resolv.conf  只做差异提示
+#     · 官方 bin        只引导用户手动导入（FnHub 不解析其格式）
+#     · UID 映射 / 应用清单  只报告，不改系统
+#
+#   【为什么 fstab 绝不写回】
+#     重装后磁盘 UUID 极可能变（尤其换过盘）。拿旧 fstab 覆盖 ⇒ 系统起不来
+#     ⇒ 比不恢复严重得多。只提示差异，由用户自己判断。
+
+# 允许写回的目标 —— **白名单，不在表里的一律拒绝**。
+# ★ 为什么用白名单不用黑名单：黑名单永远漏（/etc/shadow、/boot、SSH 密钥…）。
+RESTORE_ALLOWED_TARGETS = {
+    "docker/daemon.json": "/etc/docker/daemon.json",
+}
+
+# 绝对禁止写入的路径前缀（即使白名单被误配也必须拦住）
+# ★ v1.2.63：把 fstab 之外的三项系统文件也纳进来 ——
+#   它们只做「差异提示」，本来就**永远不该被写**。
+#   白名单是第一道闸；这里是第二道 —— 万一以后有人往白名单里塞了它们，
+#   或者 RESTORE_DIFF_ONLY 的实现被改成写回，这里必须拦住。
+RESTORE_DENY_PREFIXES = (
+    "/etc/fstab", "/etc/hosts", "/etc/crontab", "/etc/resolv.conf",
+    "/boot", "/etc/shadow", "/etc/passwd", "/etc/sudoers",
+    "/etc/ssh", "/root", "/proc", "/sys", "/dev",
+)
+
+# 只做差异提示、绝不写回
+RESTORE_DIFF_ONLY = (
+    "system/etc/fstab",
+    "system/etc/hosts",
+    "system/etc/crontab",
+    "system/etc/resolv.conf",
+)
+
+# systemd 服务只拷贝到该目录，**不 enable 不 start**
+RESTORE_SYSTEMD_DIR = "/etc/systemd/system"
+
+MAX_RESTORE_BYTES = 512 * 1024 * 1024   # 解包总字节上限（防 zip 炸弹）
+
+
+def _path_denied(dst):
+    """该目标路径是否属于绝对禁区。
+
+    ★★ 必须**两边都做 realpath** —— 这是冒烟测试抓出来的真缺陷：
+       macOS / 部分系统上 /etc 是软链（/etc → /private/etc），
+       只对 dst 做 realpath 会得到 /private/etc/fstab，
+       而 RESTORE_DENY_PREFIXES 里的 "/etc/fstab" 永远匹配不上
+       ⇒ 禁区形同虚设 ⇒ 恢复时真会去覆盖 /etc/fstab（系统起不来）。
+       NAS 上 /etc 是实体目录，realpath 前后一样，加了不损失。
+    """
+    try:
+        real = os.path.realpath(dst)
+    except OSError:
+        return True                      # 判不出来 ⇒ 当作禁区，宁拒绝
+    for pre in RESTORE_DENY_PREFIXES:
+        try:
+            rp = os.path.realpath(pre)
+        except OSError:
+            rp = pre
+        # 原始写法与 realpath 后的写法都要认（软链两个方向都可能出现）
+        for base in (pre, rp):
+            base = base.rstrip("/") or "/"
+            if real == base or real.startswith(base + "/"):
+                return True
+    return False
+
+
+def _safe_member(name):
+    """tar 成员名安全检查 —— 拒绝绝对路径与上跳。
+
+    ★★ 这是 tar 解包的经典漏洞面（CVE 家族「tar path traversal」）：
+      备份包虽然是自家产的，但**包可以被用户替换/篡改后上传**，
+      恶意成员名 `../../etc/passwd` 会让解包写到目标目录之外。
+      ⇒ 必须在解包**之前**逐成员校验，不能依赖 tarfile 的默认行为。
+    """
+    if not name or name.startswith("/") or name.startswith("\\"):
+        return False
+    parts = name.replace("\\", "/").split("/")
+    if any(p == ".." for p in parts):
+        return False
+    # 驱动器盘符（防御性，Linux 上用不到）
+    if len(parts[0]) == 2 and parts[0][1] == ":":
+        return False
+    return True
+
+
+def _extract_verified(tar_path, dest, expect):
+    """把 tar 解到 dest，逐成员校验路径安全；返回 (展开映射, 错误)。
+
+    expect = manifest 里的 files 列表（用于核对 sha256，防包被篡改）
+    """
+    want = {}
+    for it in (expect or []):
+        arc = it.get("arc")
+        if arc:
+            want[arc] = it.get("sha256") or ""
+
+    total, got = 0, {}
+    try:
+        with tarfile.open(tar_path, "r:gz") as tar:
+            for m in tar.getmembers():
+                if not _safe_member(m.name):
+                    return {}, "包内存在非法路径（拒绝解包）：%s" % m.name
+                if not (m.isfile() or m.isdir()):
+                    # 软链/设备文件一律不解（恢复用不到，且是提权面）
+                    continue
+                total += max(0, m.size)
+                if total > MAX_RESTORE_BYTES:
+                    return {}, "解包内容超过 %s 上限（疑似异常包）" % _human(MAX_RESTORE_BYTES)
+                fp = os.path.join(dest, m.name)
+                # 双重校验：拼出来的真实路径必须在 dest 之内
+                real = os.path.realpath(fp)
+                if not (real == os.path.realpath(dest) or
+                        real.startswith(os.path.realpath(dest) + os.sep)):
+                    return {}, "包内路径逃逸出解包目录：%s" % m.name
+                if m.isdir():
+                    os.makedirs(fp, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
+                f = tar.extractfile(m)
+                if f is None:
+                    continue
+                with open(fp, "wb") as out:
+                    shutil.copyfileobj(f, out)
+                got[m.name] = _sha256(fp)
+    except (tarfile.TarError, OSError) as e:
+        return {}, "解包失败：%s" % e
+
+    # ★ 校验 sha256：包内容必须与 manifest 一致（防篡改/损坏）
+    bad = []
+    for arc, sha in want.items():
+        if not sha:
+            continue
+        if arc not in got:
+            bad.append("%s（缺文件）" % arc)
+        elif got[arc] != sha:
+            bad.append("%s（sha256 不符）" % arc)
+    if bad:
+        return got, "包内容校验失败：%s" % "；".join(bad[:5])
+    return got, None
+
+
+def _decrypt_to_tar(name, passphrase, dest_dir):
+    """解密备份包到 dest_dir。返回 (tar 路径, 错误)。"""
+    if not name or "/" in name or "\\" in name or ".." in name:
+        return None, "非法文件名"
+    src = os.path.join(backup_dir(), name)
+    if not os.path.isfile(src):
+        return None, "文件不存在"
+    out_tar = os.path.join(dest_dir, "backup.tar.gz")
+    rc, so, se = _run(
+        ["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "100000",
+         "-in", src, "-out", out_tar, "-pass", "stdin"],
+        timeout=600, stdin_data=(passphrase or "") + "\n")
+    if rc != 0 or not os.path.isfile(out_tar) or os.path.getsize(out_tar) == 0:
+        return None, "解密失败（口令错误或包损坏）"
+    return out_tar, None
+
+
+def _diff_text(cur_path, new_path, limit=3):
+    """对比两个文本文件，返回人类可读的差异摘要（只读，不写）。
+
+    ★ 只比「有效行」—— 空行与 `#` 注释行一律忽略。
+      原因：/etc/hosts 的注释是发行版自带的说明文字，
+      跟「我的配置有没有丢」毫无关系；把它们算进差异
+      会让每台机器都显示一堆红字，用户就学会无视这个提示了。
+    """
+    def load(p):
+        if not os.path.isfile(p):
+            return None
+        out = []
+        try:
+            for ln in open(p, encoding="utf-8", errors="replace").read().splitlines():
+                s = ln.strip()
+                if not s or s.startswith("#"):
+                    continue          # 空行 / 注释不算差异
+                out.append(s)
+        except OSError:
+            return None
+        return out
+
+    a = load(cur_path)
+    b = load(new_path)
+    exists = a is not None
+    a = a or []
+    sb = set(b or [])
+    sa = set(a)
+    only_new = [x for x in (b or []) if x not in sa]
+    only_cur = [x for x in a if x not in sb]
+    return {
+        "currentExists": exists,
+        "identical": a == (b or []),
+        "onlyInBackup": only_new[:limit],
+        "onlyInCurrent": only_cur[:limit],
+        "moreBackup": max(0, len(only_new) - limit),
+        "moreCurrent": max(0, len(only_cur) - limit),
+    }
+
+
+def _compose_target(pn, mf):
+    """算出 compose 项目 pn 应该还原到哪个**目录**。
+
+    ★★ 这个函数存在的原因是冒烟测试抓到的真缺陷：
+       manifest.files[].src 记的是**每个文件的完整原路径**
+       （如 /vol1/1000/dockers/immich/docker-compose.yml），不是项目目录。
+       旧实现直接拿这条 src 当 target ⇒ 还原时把文件写到
+       `/…/immich/docker-compose.yml/docker-compose.yml`
+       ⇒ 建出一个名叫 docker-compose.yml 的**目录**，项目彻底还原不了，
+         而且「目标已存在且非空」的判断也永远为假（拿文件路径 isdir 恒 False）。
+       正解：按 `/<项目名>/` 切一刀，只保留它前面的部分。
+    """
+    for it in (mf.get("files") or []):
+        s = (it.get("src") or "").rstrip("/")
+        if not s:
+            continue
+        needle = "/" + pn + "/"
+        idx = (s + "/").find(needle)
+        if idx >= 0:
+            return (s + "/")[:idx] + "/" + pn
+    # 找不到原路径（重装后可能变了）⇒ 退到数据盘默认 dockers 目录
+    return os.path.join(data_dir(), "dockers", pn)
+
+
+def restore_preview(name, passphrase):
+    """恢复预览：解密 → 校验 → 生成计划。**绝不写任何系统文件。**
+
+    返回的 items 每项含：
+      key / title / kind / target / action / willWrite / note / conflict
+    action ∈ {"write", "copy", "diff", "manual", "skip"}
+    """
+    tmpdir = tempfile.mkdtemp(prefix="fnhub_rest_")
+    try:
+        tar_path, err = _decrypt_to_tar(name, passphrase, tmpdir)
+        if err:
+            return {"ok": False, "error": err}
+
+        # 先读 manifest（不解全部，避免无谓开销）
+        try:
+            with tarfile.open(tar_path, "r:gz") as tar:
+                mf = None
+                for m in tar.getmembers():
+                    if m.name == "manifest.json":
+                        f = tar.extractfile(m)
+                        if f:
+                            mf = json.loads(f.read().decode("utf-8", "replace"))
+                        break
+        except (tarfile.TarError, OSError) as e:
+            return {"ok": False, "error": "解包失败：%s" % e}
+        if mf is None:
+            return {"ok": False, "error": "包内缺少 manifest.json"}
+
+        # ★ schema 只接受 <= 当前版本（更高版本可能有本版不懂的新语义）
+        sch = mf.get("schema")
+        if not isinstance(sch, int) or sch > SCHEMA:
+            return {"ok": False,
+                    "error": "备份包格式版本 %r 高于本版支持的 %d，"
+                             "请升级 FnHub 后再恢复" % (sch, SCHEMA)}
+
+        ex_dir = os.path.join(tmpdir, "x")
+        os.makedirs(ex_dir, exist_ok=True)
+        got, err = _extract_verified(tar_path, ex_dir, mf.get("files"))
+        if err:
+            return {"ok": False, "error": err}
+
+        items = []
+        names = sorted(got.keys())
+
+        # ---- ① daemon.json ----
+        d_rel = "docker/daemon.json"
+        if d_rel in got:
+            dst = RESTORE_ALLOWED_TARGETS[d_rel]
+            items.append({
+                "key": "daemon", "title": "Docker 存储路径配置（daemon.json）",
+                "kind": "daemon", "target": dst, "action": "write", "willWrite": True,
+                "critical": True,
+                "note": "★ 写回它容器才会重新出现。写入前会先备份现有文件。",
+                "conflict": os.path.isfile(dst),
+            })
+
+        # ---- ② compose 项目 ----
+        proj = {}
+        for n in names:
+            if not n.startswith("docker/compose/"):
+                continue
+            rest = n[len("docker/compose/"):]
+            if not rest or rest.endswith("/"):
+                continue
+            pn = rest.split("/")[0]
+            proj.setdefault(pn, []).append(rest)
+        for pn in sorted(proj):
+            target = _compose_target(pn, mf)
+            exists = os.path.isdir(target) and bool(os.listdir(target))
+            items.append({
+                "key": "compose:" + pn, "title": "compose 项目：%s" % pn,
+                "kind": "compose", "target": target,
+                "action": "skip" if exists else "copy",
+                "willWrite": not exists,
+                "files": len(proj[pn]),
+                "conflict": exists,
+                "note": ("目标已存在且非空 ⇒ 不覆盖，请自行比对" if exists
+                         else "还原到原路径"),
+            })
+
+        # ---- ③ systemd 自建服务 ----
+        sd = [n for n in names if n.startswith("system/systemd/")]
+        if sd:
+            items.append({
+                "key": "systemd", "title": "自建 systemd 服务（%d 个）" % len(sd),
+                "kind": "systemd", "target": RESTORE_SYSTEMD_DIR,
+                "action": "copy", "willWrite": True, "files": len(sd),
+                "conflict": False,
+                "note": "只拷贝文件，不 enable、不 start —— 是否启用由你决定",
+            })
+
+        # ---- ④ 只做差异提示的 ----
+        for rel in RESTORE_DIFF_ONLY:
+            if rel not in got:
+                continue
+            base = rel[len("system/"):]           # etc/fstab
+            cur = "/" + base
+            newp = os.path.join(ex_dir, rel)
+            items.append({
+                "key": "diff:" + base, "title": "差异对比：%s" % cur,
+                # ★ target 留空：title 里已经有路径了，再显示一次是噪音
+                "kind": "diff", "target": "", "action": "diff",
+                "willWrite": False, "conflict": False,
+                "diff": _diff_text(cur, newp),
+                "note": "★ 只提示差异，不会写入",
+            })
+
+        # ---- ⑤ 官方 bin（手动导入）----
+        if any(n.startswith("official/") for n in names):
+            items.append({
+                "key": "official", "title": "官方系统配置（official_config.bin）",
+                "kind": "manual", "target": "", "action": "manual",
+                "willWrite": False, "conflict": False,
+                "note": "★ 需要你手动导入：系统设置 → 备份和还原 → 系统配置 → 导入。"
+                        "FnHub 不解析官方格式，只负责把文件还给你。",
+            })
+
+        # ---- ⑥ UID 漂移报告 ----
+        if "system/uid_map.json" in got:
+            try:
+                old = json.load(open(os.path.join(ex_dir, "system/uid_map.json"),
+                                     encoding="utf-8"))
+            except (OSError, ValueError):
+                old = {"users": []}
+            cur = uid_map()
+            drift = _uid_drift(old, cur)
+            items.append({
+                "key": "uid", "title": "用户 UID 映射比对",
+                "kind": "uid", "target": "", "action": "report",
+                "willWrite": False, "conflict": False,
+                "drift": drift,
+                "note": ("★ 发现 UID 漂移 —— 会造成「A 用户看到 B 用户的文件」，"
+                         "请核对后再信任恢复结果" if drift["hasDrift"]
+                         else "UID 映射与当前系统一致"),
+            })
+
+        # ---- ⑦ 应用清单（只报告缺失）----
+        if "apps/installed.json" in got:
+            try:
+                ap = json.load(open(os.path.join(ex_dir, "apps/installed.json"),
+                                    encoding="utf-8"))
+            except (OSError, ValueError):
+                ap = {"apps": []}
+            old_apps = [a.get("name") for a in (ap.get("apps") or []) if a.get("name")]
+            now_apps, _e = installed_apps()
+            now_names = set(a.get("name") for a in now_apps)
+            missing = [a for a in old_apps if a not in now_names]
+            items.append({
+                "key": "apps", "title": "应用清单比对",
+                "kind": "apps", "target": "", "action": "report",
+                "willWrite": False, "conflict": False,
+                "missingApps": missing,
+                "oldCount": len(old_apps), "nowCount": len(now_apps),
+                "note": ("缺 %d 个应用，请先在应用商店装好再导入官方配置"
+                         "（官方 bin 只还原设置，不装应用）" % len(missing)
+                         if missing else "应用清单一致"),
+            })
+
+        # ---- ⑧ FnHub 桌面入口壳 fpk ----
+        shells = [n for n in names if n.startswith("shell/fpk/")]
+        if shells:
+            items.append({
+                "key": "shell", "title": "FnHub 桌面入口壳（%d 个文件）" % len(shells),
+                "kind": "shell", "target": "", "action": "report",
+                "willWrite": False, "conflict": False,
+                "note": "壳会在你重新发布 Docker 应用时自动重建；这里只做备份留存",
+            })
+
+        write_n = len([i for i in items if i["willWrite"]])
+        return {
+            "ok": True,
+            "package": name,
+            "schema": sch,
+            "appVersion": mf.get("appVersion"),
+            "createdAt": mf.get("createdAt"),
+            "note": mf.get("note") or "",
+            "dockerRootDir": mf.get("dockerRootDir"),
+            "items": items,
+            "willWriteCount": write_n,
+            "fileCount": len([n for n in names if got.get(n)]),
+        }
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def _uid_drift(old, now):
+    """比对 UID 映射，返回漂移报告。**只读，不改系统。**"""
+    old_u = {u.get("name"): u.get("uid") for u in (old.get("users") or [])}
+    now_u = {u.get("name"): u.get("uid") for u in (now.get("users") or [])}
+    moved, gone, added = [], [], []
+    for nm, uid in old_u.items():
+        if nm not in now_u:
+            gone.append({"name": nm, "oldUid": uid})
+        elif now_u[nm] != uid:
+            moved.append({"name": nm, "oldUid": uid, "nowUid": now_u[nm]})
+    for nm, uid in now_u.items():
+        if nm not in old_u:
+            added.append({"name": nm, "nowUid": uid})
+    # ★ 最危险的一种：UID 号被**换个用户占用**（A 的号给了 B）
+    reused = []
+    now_by_uid = {u: n for n, u in now_u.items()}
+    for nm, uid in old_u.items():
+        occ = now_by_uid.get(uid)
+        if occ and occ != nm:
+            reused.append({"uid": uid, "oldName": nm, "nowName": occ})
+    return {
+        "hasDrift": bool(moved or gone or reused),
+        "moved": moved, "gone": gone, "added": added, "reused": reused,
+    }
+
+
+def _atomic_write(dst, data):
+    """原子写文件：先写同目录临时文件再 os.replace。
+
+    ★ 为什么必须原子：daemon.json 写到一半被中断 ⇒ Docker 起不来 ⇒ 全站容器挂掉。
+      os.replace 在同文件系统内是原子操作。
+    """
+    d = os.path.dirname(dst) or "."
+    os.makedirs(d, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".fnhub_rest_", dir=d)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, dst)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def restore_apply(name, passphrase, keys=None):
+    """执行恢复。keys = 用户勾选的项（None = 全部 willWrite 的项）。
+
+    ★★ 安全约束（每一条都有对应探针断言）：
+      ① 只写 RESTORE_ALLOWED_TARGETS 白名单 + compose/systemd 目录
+      ② 任何目标落在 RESTORE_DENY_PREFIXES 一律拒绝
+      ③ daemon.json 写入前必须先把现有文件备份到 .fnhub-bak-<ts>
+      ④ fstab 等 diff-only 项**永不写入**（即使被勾选）
+      ⑤ 原子替换，不产生半截文件
+    """
+    if not passphrase:
+        return {"ok": False, "error": "需要口令才能解密备份包"}
+    tmpdir = tempfile.mkdtemp(prefix="fnhub_resta_")
+    try:
+        tar_path, err = _decrypt_to_tar(name, passphrase, tmpdir)
+        if err:
+            return {"ok": False, "error": err}
+        try:
+            with tarfile.open(tar_path, "r:gz") as tar:
+                mf = None
+                for m in tar.getmembers():
+                    if m.name == "manifest.json":
+                        f = tar.extractfile(m)
+                        if f:
+                            mf = json.loads(f.read().decode("utf-8", "replace"))
+                        break
+        except (tarfile.TarError, OSError) as e:
+            return {"ok": False, "error": "解包失败：%s" % e}
+        if mf is None:
+            return {"ok": False, "error": "包内缺少 manifest.json"}
+        sch = mf.get("schema")
+        if not isinstance(sch, int) or sch > SCHEMA:
+            return {"ok": False, "error": "备份包格式版本过高，请升级 FnHub"}
+
+        ex_dir = os.path.join(tmpdir, "x")
+        os.makedirs(ex_dir, exist_ok=True)
+        got, err = _extract_verified(tar_path, ex_dir, mf.get("files"))
+        if err:
+            return {"ok": False, "error": err}
+
+        sel = set(keys) if keys else None
+        def want(k):
+            return sel is None or k in sel
+
+        done, skipped, failed = [], [], []
+        ts = time.strftime("%Y%m%d_%H%M%S")
+
+        # ---- ① daemon.json ----
+        d_rel = "docker/daemon.json"
+        if d_rel in got and want("daemon"):
+            dst = RESTORE_ALLOWED_TARGETS[d_rel]
+            if _path_denied(dst):
+                failed.append({"key": "daemon", "error": "目标路径在禁区，拒绝写入"})
+            else:
+                bak = None
+                try:
+                    if os.path.isfile(dst):
+                        bak = "%s.fnhub-bak-%s" % (dst, ts)
+                        shutil.copy2(dst, bak)
+                    data = open(os.path.join(ex_dir, d_rel), "rb").read()
+                    _atomic_write(dst, data)
+                    done.append({"key": "daemon", "target": dst,
+                                 "backup": bak, "bytes": len(data),
+                                 "note": "需重启 Docker 服务才生效（FnHub 不会替你重启）"})
+                except OSError as e:
+                    failed.append({"key": "daemon", "error": str(e)})
+
+        # ---- ② compose 项目 ----
+        proj = {}
+        for n in got:
+            if not n.startswith("docker/compose/"):
+                continue
+            rest = n[len("docker/compose/"):]
+            if not rest:
+                continue
+            pn = rest.split("/")[0]
+            proj.setdefault(pn, []).append(rest)
+        for pn in sorted(proj):
+            key = "compose:" + pn
+            if not want(key):
+                continue
+            target = _compose_target(pn, mf)
+            if _path_denied(target):
+                failed.append({"key": key, "error": "目标路径在禁区，拒绝写入"})
+                continue
+            # ★ 已存在且非空 ⇒ 绝不覆盖（可能用户已经有新数据）
+            if os.path.isdir(target) and os.listdir(target):
+                skipped.append({"key": key, "target": target,
+                                "reason": "目标已存在且非空，未覆盖"})
+                continue
+            try:
+                n_cp = 0
+                for rel in proj[pn]:
+                    fp = os.path.join(ex_dir, "docker/compose", rel)
+                    if not os.path.isfile(fp):
+                        continue
+                    out = os.path.join(target, os.path.relpath(
+                        rel, pn).replace(os.sep, "/"))
+                    if _path_denied(out):
+                        continue
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    shutil.copy2(fp, out)
+                    n_cp += 1
+                done.append({"key": key, "target": target, "files": n_cp})
+            except OSError as e:
+                failed.append({"key": key, "error": str(e)})
+
+        # ---- ③ systemd（只拷贝，不 enable/start）----
+        if want("systemd"):
+            sd = [n for n in got if n.startswith("system/systemd/")]
+            if sd:
+                n_cp = 0
+                for rel in sd:
+                    fp = os.path.join(ex_dir, rel)
+                    if not os.path.isfile(fp):
+                        continue
+                    out = os.path.join(RESTORE_SYSTEMD_DIR, os.path.basename(rel))
+                    if _path_denied(out):
+                        continue
+                    try:
+                        os.makedirs(RESTORE_SYSTEMD_DIR, exist_ok=True)
+                        shutil.copy2(fp, out)
+                        n_cp += 1
+                    except OSError as e:
+                        failed.append({"key": "systemd", "error": str(e)})
+                        break
+                if n_cp:
+                    done.append({"key": "systemd", "target": RESTORE_SYSTEMD_DIR,
+                                 "files": n_cp,
+                                 "note": "只拷贝，未 enable / 未 start —— 是否启用由你决定"})
+
+        # ---- ④ diff-only：明确记录「没有写」----
+        for rel in RESTORE_DIFF_ONLY:
+            if rel in got:
+                skipped.append({"key": "diff:" + rel[len("system/"):],
+                                "reason": "安全策略：只提示差异，绝不写回"})
+
+        # ---- ⑤ 官方 bin / UID / 应用：只报告 ----
+        for k, why in (("official", "需手动导入官方系统配置"),
+                       ("uid", "只报告 UID 漂移，不改系统"),
+                       ("apps", "只报告缺失应用，不自动安装"),
+                       ("shell", "壳会在重新发布时自动重建")):
+            skipped.append({"key": k, "reason": why})
+
+        # ★ 恢复完成后若 daemon.json 变了，提示重启（不代劳）
+        docker_changed = any(d.get("key") == "daemon" for d in done)
+
+        return {
+            "ok": True,
+            "package": name,
+            "done": done, "skipped": skipped, "failed": failed,
+            "dockerNeedsRestart": docker_changed,
+            "finishedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "failedCount": len(failed),
+        }
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
 # CLI 入口（index.cgi 通过 --api <动作> 调用）
 # ---------------------------------------------------------------------------
 # ★ 为什么用 Python 直接输出 JSON：bash 里拼 JSON 极易在中文/引号上出错，
@@ -1056,7 +1686,8 @@ def main(argv):
     ap = argparse.ArgumentParser(prog="sysbackup")
     ap.add_argument("--api", required=True,
                     choices=["scan", "bin-status", "upload-bin", "create",
-                             "list", "delete", "verify"])
+                             "list", "delete", "verify",
+                             "restore-preview", "restore-apply"])
     ap.add_argument("--file", default="")
     ap.add_argument("--name", default="")
     args = ap.parse_args(argv)
@@ -1091,6 +1722,22 @@ def main(argv):
         elif act == "verify":
             req = _read_json_file(args.file)
             res = verify_package(req.get("name") or "", req.get("passphrase") or "")
+            _emit(res)
+        elif act == "restore-preview":
+            req = _read_json_file(args.file)
+            res = restore_preview(req.get("name") or "",
+                                  req.get("passphrase") or "")
+            res.pop("passphrase", None)      # 绝不回显口令
+            _emit(res)
+        elif act == "restore-apply":
+            req = _read_json_file(args.file)
+            keys = req.get("keys")
+            if keys is not None and not isinstance(keys, list):
+                _emit({"ok": False, "error": "keys 必须是数组"})
+                return 0
+            res = restore_apply(req.get("name") or "",
+                                req.get("passphrase") or "", keys)
+            res.pop("passphrase", None)
             _emit(res)
         else:
             _emit({"ok": False, "error": "未知动作：%s" % act})

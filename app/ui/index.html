@@ -45,7 +45,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.62</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.63</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -79,8 +79,9 @@
       <button class="tab" data-tab="tools">🧰 系统工具</button>
       <!-- ⚠️ v1.2.61：新增「重装备份」标签（老板 2026-12-15 需求：
            NAS 重装系统后 docker 应用/软件/系统配置都要重搞一遍）。
-           ★ 本版**只做备份侧**；恢复向导是 v1.2.62（要写 daemon.json 等
-             系统关键文件，必须在真实环境验证过才敢发）。 -->
+           ★ v1.2.61 只做备份侧；v1.2.63 补上恢复向导
+             （写 daemon.json 等系统关键文件，所以恢复只走白名单 +
+              写前备份 + 原子替换，fstab 一律只提示不写）。 -->
       <button class="tab" data-tab="backup">💾 重装备份</button>
       <div class="spacer"></div>
       <span class="tab-action" id="tabAction"></span>
@@ -412,7 +413,8 @@
           NAS 重装系统前，把 <b>Docker 配置、compose 项目、桌面入口壳、系统配置</b>
           打包备份。重装后用备份包即可恢复，不必逐个重新配置。
           <br>
-          <b>⚠️ 本版只做备份。</b>恢复向导在后续版本提供。
+          重装后可在下面的「恢复」区一键还原；若 FnHub 没装回来，
+          按备份包旁的 <b>README.txt</b> 手动解密还原（内有完整命令与注意事项）。
         </div>
 
         <!-- ★★★ SSD 读写缓存警告（官方文档明确：未卸载读写缓存直接重装可能导致存储空间损坏且不可修复）
@@ -507,6 +509,55 @@
             </div>
           </div>
         </div>
+
+      </div>
+    </div>
+
+    <!-- ====================== 从备份包恢复（v1.2.63） ====================== -->
+    <div class="card" id="sbRestoreCard">
+      <header>
+        <h2><span class="tools-ico" aria-hidden="true">♻️</span> 从备份包恢复</h2>
+        <span class="spacer"></span>
+        <button class="btn sm" id="btnSbPreview" type="button">预览恢复计划</button>
+      </header>
+      <div class="body">
+
+        <div class="tools-sub">
+          选备份包 → 输口令 → <b>先预览</b>再执行。预览是只读的，不会改任何系统文件。
+          <br>
+          执行时只写 <b>daemon.json、compose 项目、自建 systemd 服务</b> 这三类；
+          <b>/etc/fstab、hosts、crontab、resolv.conf 只做差异提示，绝不写回</b>
+          —— 重装后磁盘 UUID 可能变，覆盖 fstab 会让系统起不来。
+        </div>
+
+        <div class="sb-form">
+          <label for="sbRestorePick">备份包</label>
+          <select id="sbRestorePick">
+            <option value="">（暂无可用备份包）</option>
+          </select>
+          <label for="sbRestorePass">备份口令</label>
+          <input type="password" id="sbRestorePass" autocomplete="current-password"
+                 placeholder="打包时设的口令">
+        </div>
+
+        <div class="sb-note">
+          ★ <b>daemon.json 写入前会把现有文件备份成 <code>daemon.json.fnhub-bak-&lt;时间&gt;</code></b>，
+          写坏了能自己改回来。<br>
+          ★ <b>compose 项目</b>若目标目录已存在且非空 ⇒ <b>不覆盖</b>（避免盖掉你重装后的新数据）。<br>
+          ★ <b>systemd 服务只拷贝文件，不 enable、不 start</b> —— 是否启用由你决定。<br>
+          ★ 恢复完 <b>daemon.json</b> 需要重启 Docker 才生效，<b>FnHub 不会替你重启</b>。
+        </div>
+
+        <div class="sb-actions">
+          <button class="btn primary" id="btnSbApply" type="button" disabled>
+            执行恢复
+          </button>
+          <span class="sb-gate" id="sbApplyGate">需先预览计划</span>
+        </div>
+
+        <div class="sb-result" id="sbRestoreMsg" hidden></div>
+        <div class="sb-list" id="sbRestorePlan"></div>
+        <div class="sb-result" id="sbRestoreResult" hidden></div>
 
       </div>
     </div>

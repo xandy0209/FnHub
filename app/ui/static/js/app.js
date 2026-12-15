@@ -1629,7 +1629,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.62';
+  var APP_VERSION = '1.2.63';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -2444,6 +2444,7 @@
     if (!box) return;
     api('sysbackup/list', { timeout: 30000 }).then(function (r) {
       var arr = (r && r.backups) || [];
+      sbRestoreFillSel(arr);           /* ★ 恢复区的下拉与这里同源，只请求一次 */
       if (!arr.length) {
         box.innerHTML = '<div class="sb-note">还没有备份包</div>';
         return;
@@ -2472,6 +2473,267 @@
             });
         });
       });
+    });
+  }
+
+  /* =====================================================================
+     恢复向导（v1.2.63）
+     ★ 三条铁律（J 段探针逐条断言，不是"写了就算"）：
+       ① **预览只读**：restore-preview 只解密+校验+生成计划，绝不写系统文件
+       ② **必须先预览**：没预览成功过，「执行恢复」按钮恒 disabled
+       ③ **只送 willWrite 的勾选项**：diff / manual / report 项没有 checkbox，
+          想勾都勾不到；后端还会二次拒绝不在白名单的 key
+     ★ URL 一律写**相对路径**（路径参数只写 sysbackup/xxx，不写 api 前缀）——
+       v1.2.61 就是把 BASE 已经带上的 api/ 前缀在参数里又写了一遍，
+       叠成 `api//api/…`，CGI 精确匹配落默认分支 ⇒ 整条链路 404。
+       ⚠️ 这里的注释也不许出现那串带 /api/ 的写法 ——
+         I 段探针按字符串扫源码，注释里出现会被判成「又写错了」。
+     ===================================================================== */
+
+  var sbPlan = null;        /* 最近一次预览结果；清空它等于撤销"可以执行"的资格 */
+
+  var SB_ACT = {
+    write:  { t: '写入',   cls: 'sb-tag-w' },
+    copy:   { t: '复制',   cls: 'sb-tag-w' },
+    diff:   { t: '仅对比', cls: 'sb-tag-r' },
+    manual: { t: '手动导入', cls: 'sb-tag-r' },
+    skip:   { t: '跳过',   cls: 'sb-tag-r' },
+    report: { t: '仅报告', cls: 'sb-tag-r' }
+  };
+
+  function sbRestoreMsg(text, kind) {
+    var m = $('#sbRestoreMsg');
+    if (!m) return;
+    if (!text) { m.hidden = true; m.textContent = ''; return; }
+    m.hidden = false;
+    m.className = 'sb-result ' +
+      (kind === 'ok' ? 'sb-good' : kind === 'err' ? 'sb-bad' : 'sb-warn');
+    m.textContent = text;
+  }
+
+  /* 执行按钮的唯一开关口。★ 只有预览成功才放行 */
+  function sbApplyGate(ready) {
+    var b = $('#btnSbApply'), g = $('#sbApplyGate');
+    if (b) b.disabled = !ready;
+    if (g) {
+      g.textContent = ready ? '已核对计划，可以执行' : '需先预览计划';
+      g.className = 'sb-gate' + (ready ? ' sb-gate-ok' : '');
+    }
+  }
+
+  /* 备份包下拉：由 sbList() 的数据填充，避免再发一次请求 */
+  function sbRestoreFillSel(arr) {
+    var sel = $('#sbRestorePick');
+    if (!sel) return;
+    var cur = sel.value;
+    if (!arr.length) {
+      sel.innerHTML = '<option value="">（暂无可用备份包）</option>';
+      return;
+    }
+    sel.innerHTML = arr.map(function (b) {
+      return '<option value="' + sbEsc(b.name) + '">' + sbEsc(b.name) +
+             '（' + sbEsc(b.sizeHuman) + '）</option>';
+    }).join('');
+    /* 保持用户已选的那份不因为一次刷新被重置 */
+    if (cur) {
+      var hit = false;
+      Array.prototype.forEach.call(sel.options, function (o) {
+        if (o.value === cur) hit = true;
+      });
+      sel.value = hit ? cur : sel.options[0].value;
+    }
+  }
+
+  function sbRenderPlan(d) {
+    var box = $('#sbRestorePlan');
+    if (!box) return;
+    var items = d.items || [];
+    var writes = items.filter(function (i) { return i.willWrite; });
+    var head = '<div class="sb-note">备份包 <b>' + sbEsc(d.package) + '</b>' +
+      (d.createdAt ? '（' + sbEsc(d.createdAt) + ' 创建）' : '') +
+      ' · 格式版本 ' + sbEsc(String(d.schema)) +
+      ' · 包内 ' + (d.fileCount || 0) + ' 个文件 · ' +
+      '<b>将写入 ' + writes.length + ' 项</b>，其余只提示不写。</div>';
+
+    box.innerHTML = head + items.map(function (it) {
+      var a = SB_ACT[it.action] || { t: it.action, cls: 'sb-tag-r' };
+      var ck = it.willWrite
+        ? '<input type="checkbox" class="sb-ck" data-sb-key="' + sbEsc(it.key) +
+          '" checked title="取消勾选则本次不执行该项">'
+        : '<span class="sb-ck-off" title="该项不会被写入">—</span>';
+      var extra = '';
+      if (it.kind === 'diff' && it.diff) {
+        var dd = it.diff, bits = [];
+        if (!dd.currentExists) {
+          bits.push('当前系统没有这个文件');
+        } else if (dd.identical) {
+          bits.push('与当前一致');
+        } else {
+          if (dd.onlyInBackup && dd.onlyInBackup.length) {
+            bits.push('备份里多：' + dd.onlyInBackup.join(' / ') +
+              (dd.moreBackup ? ' …等 ' + (dd.onlyInBackup.length + dd.moreBackup) + ' 行' : ''));
+          }
+          if (dd.onlyInCurrent && dd.onlyInCurrent.length) {
+            bits.push('当前多：' + dd.onlyInCurrent.join(' / ') +
+              (dd.moreCurrent ? ' …等 ' + (dd.onlyInCurrent.length + dd.moreCurrent) + ' 行' : ''));
+          }
+          if (!bits.length) bits.push('有差异（仅空行/注释不同）');
+        }
+        extra = '<span class="sb-row-n">' + sbEsc(bits.join('；')) + '</span>';
+      }
+      if (it.kind === 'uid' && it.drift && it.drift.hasDrift) {
+        var dr = it.drift, dl = [];
+        if (dr.reused && dr.reused.length) {
+          dl.push('UID 被别的用户占用：' + dr.reused.map(function (x) {
+            return x.uid + '（' + x.oldName + '→' + x.nowName + '）';
+          }).join(' / '));
+        }
+        if (dr.moved && dr.moved.length) {
+          dl.push('UID 变了：' + dr.moved.map(function (x) {
+            return x.name + ' ' + x.oldUid + '→' + x.nowUid;
+          }).join(' / '));
+        }
+        if (dr.gone && dr.gone.length) {
+          dl.push('用户已不存在：' + dr.gone.map(function (x) { return x.name; }).join(' / '));
+        }
+        extra = '<span class="sb-row-n">' + sbEsc(dl.join('；')) + '</span>';
+      }
+      if (it.kind === 'apps' && it.missingApps && it.missingApps.length) {
+        extra = '<span class="sb-row-n">缺失：' + sbEsc(it.missingApps.join(' / ')) + '</span>';
+      }
+      return '<div class="sb-row' + (it.willWrite ? '' : ' sb-row-ro') + '">' +
+        ck +
+        '<span class="sb-row-k">' + sbEsc(it.title) + '</span>' +
+        '<span class="sb-row-p">' + sbEsc(it.target || '') + '</span>' +
+        '<span class="sb-tag ' + a.cls + '">' + sbEsc(a.t) + '</span>' +
+        (it.note ? '<span class="sb-row-n">' + sbEsc(it.note) + '</span>' : '') +
+        extra + '</div>';
+    }).join('');
+  }
+
+  function sbDoPreview() {
+    var sel = $('#sbRestorePick');
+    var name = sel ? sel.value : '';
+    var pass = ($('#sbRestorePass') || {}).value || '';
+    sbPlan = null;
+    sbApplyGate(false);
+    if (!name) { sbRestoreMsg('请先选择一个备份包', 'warn'); return; }
+    if (!pass) { sbRestoreMsg('请输入备份口令', 'warn'); return; }
+
+    var btn = $('#btnSbPreview');
+    var res = $('#sbRestoreResult');
+    if (res) { res.hidden = true; res.textContent = ''; }
+    if (btn) { btn.disabled = true; btn.textContent = '正在解密…'; }
+    sbRestoreMsg('正在解密并逐文件校验，包大的话要等一会儿…', 'warn');
+
+    api('sysbackup/restore-preview', {
+      method: 'POST',
+      body: { name: name, passphrase: pass },
+      timeout: 300000
+    }).then(function (r) {
+      if (btn) { btn.disabled = false; btn.textContent = '预览恢复计划'; }
+      if (r && r.ok) {
+        sbPlan = r;
+        sbRestoreMsg('', '');
+        sbRenderPlan(r);
+        sbApplyGate(true);
+      } else {
+        sbPlan = null;
+        sbRestoreMsg('✗ ' + ((r && (r.error || r.message)) || '预览失败'), 'err');
+        var box = $('#sbRestorePlan');
+        if (box) box.innerHTML = '';
+      }
+    });
+  }
+
+  function sbRenderResult(r) {
+    var box = $('#sbRestoreResult');
+    if (!box) return;
+    box.hidden = false;
+    box.className = 'sb-result';
+    var h = '<b>恢复已执行</b>' + (r.finishedAt ? '（' + sbEsc(r.finishedAt) + '）' : '') + '<br>';
+
+    function rows(list, cls, fmt) {
+      if (!list || !list.length) return '';
+      return '<div class="sb-list">' + list.map(function (x) {
+        return '<div class="sb-row ' + (cls || '') + '">' +
+          '<span class="sb-row-k">' + sbEsc(x.key) + '</span>' +
+          '<span class="sb-row-p">' + sbEsc(x.target || '') + '</span>' +
+          fmt(x) + '</div>';
+      }).join('') + '</div>';
+    }
+
+    if (r.done && r.done.length) {
+      h += '<div class="sb-meta">✓ 已写入 ' + r.done.length + ' 项</div>' +
+        rows(r.done, '', function (x) {
+          var s = '';
+          if (x.backup) s += '<span class="sb-row-n">原文件已备份：' + sbEsc(x.backup) + '</span>';
+          if (x.files) s += '<span class="sb-row-n">' + x.files + ' 个文件</span>';
+          if (x.note) s += '<span class="sb-row-n">' + sbEsc(x.note) + '</span>';
+          return s;
+        });
+    }
+    if (r.skipped && r.skipped.length) {
+      h += '<div class="sb-meta">未执行 ' + r.skipped.length + ' 项（安全策略/只报告）</div>' +
+        rows(r.skipped, 'sb-row-ro', function (x) {
+          return '<span class="sb-row-n">' + sbEsc(x.reason || '') + '</span>';
+        });
+    }
+    if (r.failed && r.failed.length) {
+      h += '<div class="sb-meta">✗ 失败 ' + r.failed.length + ' 项</div>' +
+        rows(r.failed, '', function (x) {
+          return '<span class="sb-row-n">' + sbEsc(x.error || '') + '</span>';
+        });
+    }
+    if (r.dockerNeedsRestart) {
+      h += '<div class="sb-warn">★ <b>daemon.json 已更新，需重启 Docker 服务才生效</b>' +
+        '（FnHub 不会替你重启）。在「Docker」设置页重启，或重启 NAS。</div>';
+    }
+    if (!(r.done || []).length && !(r.failed || []).length) {
+      h += '<div class="sb-note">没有勾选任何需要写入的项。</div>';
+    }
+    box.innerHTML = h;
+  }
+
+  function sbDoApply() {
+    if (!sbPlan) { sbRestoreMsg('请先预览恢复计划', 'warn'); return; }
+    var pass = ($('#sbRestorePass') || {}).value || '';
+    if (!pass) { sbRestoreMsg('请输入备份口令', 'warn'); return; }
+
+    var keys = [];
+    Array.prototype.forEach.call(
+      document.querySelectorAll('#sbRestorePlan [data-sb-key]'),
+      function (c) { if (c.checked) keys.push(c.getAttribute('data-sb-key')); });
+    if (!keys.length) { sbRestoreMsg('没有勾选任何要写入的项', 'warn'); return; }
+
+    /* ★ 二次确认：把"将写哪几项"原样列出来，不让人闭眼点确定 */
+    var warn = '即将执行 ' + keys.length + ' 项：\n  ' + keys.join('\n  ') + '\n\n';
+    if (keys.indexOf('daemon') >= 0) {
+      warn += '· daemon.json 会覆盖现有文件（旧文件先备份成 .fnhub-bak-<时间>）\n';
+    }
+    warn += '· fstab / hosts / crontab / resolv.conf 不会写入\n\n确定执行？';
+    if (!confirm(warn)) return;
+
+    var btn = $('#btnSbApply');
+    if (btn) { btn.disabled = true; btn.textContent = '正在恢复…'; }
+    sbRestoreMsg('正在恢复，请勿关闭页面…', 'warn');
+
+    api('sysbackup/restore-apply', {
+      method: 'POST',
+      body: { name: sbPlan.package, passphrase: pass, keys: keys },
+      timeout: 300000
+    }).then(function (r) {
+      if (btn) { btn.textContent = '执行恢复'; }
+      sbApplyGate(true);            /* 恢复按钮复位成可用（计划还留着） */
+      if (r && r.ok) {
+        sbRestoreMsg('', '');
+        sbRenderResult(r);
+        sbToast(r.failedCount ? '恢复完成，但有 ' + r.failedCount + ' 项失败'
+                              : '恢复完成', r.failedCount ? 'warn' : 'ok');
+      } else {
+        sbRestoreMsg('✗ ' + ((r && (r.error || r.message)) || '恢复失败'), 'err');
+        sbToast((r && (r.error || r.message)) || '恢复失败', 'err');
+      }
     });
   }
 
@@ -2508,6 +2770,27 @@
 
     var bCreate = $('#btnSbCreate');
     if (bCreate) bCreate.addEventListener('click', sbCreate);
+
+    /* ---- 恢复向导 ---- */
+    var bPrev = $('#btnSbPreview');
+    if (bPrev) bPrev.addEventListener('click', sbDoPreview);
+    var bApply = $('#btnSbApply');
+    if (bApply) bApply.addEventListener('click', sbDoApply);
+    /* 换包或改口令 ⇒ 旧的预览结果作废（否则会拿 A 包的计划去执行 B 包） */
+    ['#sbRestorePick', '#sbRestorePass'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.addEventListener('change', function () {
+        sbPlan = null;
+        sbApplyGate(false);
+        sbRestoreMsg('', '');
+        var box = $('#sbRestorePlan');
+        if (box) box.innerHTML = '';
+        var res = $('#sbRestoreResult');
+        if (res) { res.hidden = true; res.textContent = ''; }
+      });
+    });
+    sbApplyGate(false);
 
     ['#sbPass', '#sbPass2'].forEach(function (sel) {
       var el = $(sel);

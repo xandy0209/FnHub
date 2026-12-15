@@ -77,6 +77,7 @@ VERSION_SITES = [
     ("app.js APP_VERSION",    "app/ui/static/js/app.js",        r"var\s+APP_VERSION\s*=\s*'([^']+)'"),
     ("monitor_collect",       "app/ui/monitor_collect.py",      r'^COLLECT_VERSION\s*=\s*"([^"]+)"'),
     ("app_version fallback",  "app/ui/app_version.py",          r'^_FALLBACK\s*=\s*"([^"]+)"'),
+    ("sysbackup APP_VERSION", "app/ui/sysbackup.py",            r'^APP_VERSION\s*=\s*"([^"]+)"'),
     ("index.cgi APP_VERSION", "app/ui/index.cgi",               r'^APP_VERSION\s*=\s*"([^"]+)"'),
 ]
 

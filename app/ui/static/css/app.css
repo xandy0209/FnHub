@@ -6749,7 +6749,8 @@ input.di-ext-url::placeholder {
   margin: 4px 0 8px;
 }
 .sb-form label { color: var(--text-secondary, #6b7280); }
-.sb-form input {
+.sb-form input,
+.sb-form select {
   padding: 7px 10px;
   border: 1px solid var(--border, rgba(128,128,128,.3));
   border-radius: 7px;
@@ -6759,11 +6760,52 @@ input.di-ext-url::placeholder {
   width: 100%;
   box-sizing: border-box;
 }
+.sb-form select option { background: var(--bg, #fff); color: var(--text, #111); }
 .sb-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
 .sb-gate { font-size: 12.5px; color: var(--warning); }
 .sb-gate-ok { color: var(--success); }
 .sb-result { margin-top: 12px; font-size: 13px; line-height: 1.75; }
 .sb-result a { color: var(--primary, #3b82f6); }
+
+/* ---- 恢复向导（v1.2.63） ----
+   ⚠️ 语义上色按「是否会被写入」走，不复用全局 good/bad ——
+      「只对比/仅报告」项不是错误，用 danger 色会让人以为出了事。 */
+.sb-row-ro { opacity: .82; }
+.sb-ck {
+  flex: 0 0 auto;
+  width: 14px; height: 14px;
+  margin: 0 2px 0 0;
+  align-self: center;
+  accent-color: var(--primary, #3b82f6);
+  cursor: pointer;
+}
+.sb-ck-off {
+  flex: 0 0 auto;
+  width: 14px;
+  text-align: center;
+  color: var(--text-secondary, #6b7280);
+  opacity: .55;
+  font-size: 12px;
+}
+.sb-tag {
+  flex: 0 0 auto;
+  /* ★ margin-left:auto 让所有标签统一顶到行右端 ——
+     否则短路径的行标签贴在前面、长路径的行标签被挤到右边，一列看不齐 */
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 1px 7px;
+  border-radius: 99px;
+  white-space: nowrap;
+  align-self: center;
+}
+/* 会写入 ⇒ 强调（warning 语义：要你注意，不是故障） */
+.sb-tag-w { background: var(--warning-soft); color: var(--warning); }
+/* 不写 ⇒ 中性（不能用 success，那会被读成"成功"） */
+.sb-tag-r {
+  background: var(--muted, rgba(128,128,128,.1));
+  color: var(--text-secondary, #6b7280);
+}
 
 @media (max-width: 680px) {
   .sb-form { grid-template-columns: 1fr; gap: 5px; }

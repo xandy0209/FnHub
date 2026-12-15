@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 import numpy as np  # noqa: F401  （与其他探针保持一致的依赖声明）
@@ -571,6 +572,395 @@ def run(tmp):
     ck("I:★ 源码里无 '/api/sysbackup' 字面量（应写相对路径）",
        "'/api/sysbackup" not in js_i and '"/api/sysbackup' not in js_i,
        "仍有带 /api/ 前缀的调用")
+
+
+    # ---------------------------------------------------------------
+    section("J 段：★★★ 恢复向导（v1.2.63）—— 写系统文件的每一道闸门")
+    # ★ 这一段是「整个功能里唯一会改系统文件的地方」，
+    #   所以判据必须全部是**行为**（写没写、备份没备份、拦没拦住），
+    #   不是"源码里有没有这行字"。
+    # ★★ 全程沙箱：把 DOCKER_DAEMON_JSON / SYSTEMD_DIR / RESTORE_ALLOWED_TARGETS
+    #   / RESTORE_SYSTEMD_DIR 全换成临时目录 —— **绝不在本机真写 /etc**。
+
+    JR = os.path.join(tmp, "jroot")
+    JF = os.path.join(JR, "fake")
+
+    def jw(p, s):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(s)
+
+    FAKE_DAEMON = os.path.join(JF, "etc/docker/daemon.json")
+    FAKE_FSTAB = os.path.join(JF, "etc/fstab")
+    FAKE_SYSD = os.path.join(JF, "etc/systemd/system")
+    FAKE_COMPOSE = os.path.join(JF, "dockers/p1")
+    jw(FAKE_DAEMON, '{"data-root": "/vol1/docker"}\n')
+    jw(FAKE_FSTAB, "UUID=backup-uuid /vol1 ext4 defaults 0 1\n")
+    jw(os.path.join(JF, "etc/hosts"), "127.0.0.1 localhost\n")
+    jw(os.path.join(JF, "etc/crontab"), "SHELL=/bin/sh\n")
+    jw(os.path.join(JF, "etc/resolv.conf"), "nameserver 8.8.8.8\n")
+    jw(os.path.join(FAKE_SYSD, "probe-mine.service"),
+       "[Unit]\nDescription=probe\n\n[Service]\nExecStart=/bin/true\n")
+    jw(os.path.join(FAKE_COMPOSE, "docker-compose.yml"),
+       "services:\n  a:\n    image: nginx\n")
+
+    S2 = load_module(os.path.join(JR, "data"))
+    S2.DOCKER_DAEMON_JSON = FAKE_DAEMON
+    S2.SYSTEMD_DIR = FAKE_SYSD
+    S2.SYSTEM_FILES = (
+        ("etc/fstab", FAKE_FSTAB, False, ""),
+        ("etc/hosts", os.path.join(JF, "etc/hosts"), False, ""),
+        ("etc/crontab", os.path.join(JF, "etc/crontab"), False, ""),
+        ("etc/resolv.conf", os.path.join(JF, "etc/resolv.conf"), False, ""),
+        ("systemd/custom-services.tar", None, False, ""),
+    )
+    S2.SHELL_FPK_DIRS = ()
+    S2.compose_projects = lambda: ([{"name": "p1", "dir": FAKE_COMPOSE}], None)
+    S2.container_snapshot = lambda: ([], None)
+    S2.save_uploaded_bin(b"PROBE-BIN-PAYLOAD", "official.bin")
+    jr = S2.create_backup("ProbePass_2026", "J 段沙箱")
+    ck("J:沙箱里能打出备份包", jr.get("ok") is True, str(jr)[:160])
+    jpkg = jr.get("package") or ""
+
+    # 恢复目标（全部沙箱）
+    T_DAEMON = os.path.join(JR, "target/daemon.json")
+    T_SYSD = os.path.join(JR, "target/systemd")
+    jw(T_DAEMON, '{"data-root": "/OLD-ROOT"}\n')
+
+    def jset(daemon=None, sysd=None):
+        S2.RESTORE_ALLOWED_TARGETS = {"docker/daemon.json": daemon or T_DAEMON}
+        S2.RESTORE_SYSTEMD_DIR = sysd or T_SYSD
+
+    def japply(keys=None, passphrase="ProbePass_2026", pkg=None):
+        return S2.restore_apply(pkg or jpkg, passphrase, keys)
+
+    jset()
+    pv = S2.restore_preview(jpkg, "ProbePass_2026")
+    ck("J:正确口令 ⇒ 预览成功", pv.get("ok") is True, str(pv.get("error"))[:160])
+    kinds = set(i.get("kind") for i in (pv.get("items") or []))
+    for k in ("daemon", "compose", "systemd", "diff", "manual", "uid", "apps"):
+        ck("J:预览覆盖 %s 项" % k, k in kinds, "实际只有 %s" % sorted(kinds))
+    ck("J:预览给出 willWriteCount", isinstance(pv.get("willWriteCount"), int),
+       str(pv.get("willWriteCount")))
+    ck("J:★ 预览不回显口令", "ProbePass_2026" not in json.dumps(pv, ensure_ascii=False))
+
+    pw = S2.restore_preview(jpkg, "WrongPass_2026")
+    ck("J:★ 错口令 ⇒ 预览必须失败", pw.get("ok") is False, str(pw)[:160])
+    ck("J:错口令报错明确", "口令" in (pw.get("error") or ""), pw.get("error"))
+
+    # ★★ 沙箱实测抓到的真 bug：manifest.files[].src 记的是**文件**完整路径，
+    #   旧实现直接拿它当 compose 的 target ⇒ 还原时写出
+    #   `/…/p1/docker-compose.yml/docker-compose.yml`（建了个同名目录）。
+    comp_items = [i for i in (pv.get("items") or []) if i.get("kind") == "compose"]
+    ck("J:预览里有 compose 项（前提）", bool(comp_items), str(pv.get("items"))[:120])
+    ctarget = (comp_items[0].get("target") if comp_items else "") or ""
+    ck("J:★★ compose 目标必须是**目录**，不能是 manifest 里的文件路径",
+       bool(ctarget) and not ctarget.endswith((".yml", ".yaml", ".env", ".json")),
+       "target=%r" % (ctarget,))
+    ck("J:★★ compose 目标 = 原项目目录",
+       bool(ctarget) and os.path.realpath(ctarget) == os.path.realpath(FAKE_COMPOSE),
+       "target=%r 期望=%r" % (ctarget, FAKE_COMPOSE))
+
+    # ★ 预览不许写任何系统文件：拿真实 /etc/hosts 与沙箱目标做前后哈希/内容比对
+    def hsh(p):
+        try:
+            return S2._sha256(p)
+        except Exception:
+            return None
+
+    real_hosts = "/etc/hosts"
+    before_hosts = hsh(real_hosts)
+    before_daemon = open(T_DAEMON, encoding="utf-8").read()
+    before_sysd = sorted(os.listdir(FAKE_SYSD))
+    ck("J:★ 预览后 daemon.json 目标未被改动",
+       open(T_DAEMON, encoding="utf-8").read() == before_daemon, "预览竟然写了文件")
+    ck("J:★ 预览后真实 /etc/hosts 未被改动",
+       hsh(real_hosts) == before_hosts, "预览竟然动了真实系统文件")
+
+    # ---- 执行恢复（全选）----
+    pa = japply()
+    ck("J:执行恢复返回 ok", pa.get("ok") is True, str(pa)[:160])
+    done_keys = [d.get("key") for d in (pa.get("done") or [])]
+    skip_keys = [x.get("key") for x in (pa.get("skipped") or [])]
+    fail_keys = [x.get("key") for x in (pa.get("failed") or [])]
+    ck("J:daemon.json 被写入", "daemon" in done_keys, str(done_keys))
+    ck("J:★ daemon.json 内容 = 备份包里的内容",
+       open(T_DAEMON, encoding="utf-8").read().strip() == '{"data-root": "/vol1/docker"}',
+       open(T_DAEMON, encoding="utf-8").read()[:80])
+
+    d0 = [d for d in (pa.get("done") or []) if d.get("key") == "daemon"]
+    bak = (d0[0].get("backup") if d0 else None)
+    ck("J:★★ daemon.json 写入前**必须**备份原文件（bak 路径存在）",
+       bool(bak) and os.path.isfile(bak), "backup=%r" % (bak,))
+    ck("J:★★ 备份内容是**原文件**内容（不是新内容）",
+       bool(bak) and os.path.isfile(bak) and
+       open(bak, encoding="utf-8").read().strip() == '{"data-root": "/OLD-ROOT"}',
+       open(bak, encoding="utf-8").read()[:80] if bak and os.path.isfile(bak) else "无备份")
+
+    # ★ 原子写：目录里不得残留 mkstemp 临时文件
+    residue = [n for n in os.listdir(os.path.dirname(T_DAEMON))
+               if n.startswith(".fnhub_rest_")]
+    ck("J:★ 原子写不留临时文件残渣", not residue, str(residue))
+
+    # ★ fstab 等 diff-only：必须出现在 skipped 且真实文件没被动
+    ck("J:★★ fstab 只提示不写（skipped 里有记录）",
+       "diff:etc/fstab" in skip_keys, str(skip_keys))
+    ck("J:★★ 真实 /etc/hosts 在执行后仍未被改动",
+       hsh(real_hosts) == before_hosts, "恢复动了真实系统文件")
+    ck("J:★ 沙箱 sources 里的 fstab 内容未被改（值仍来自备份）",
+       open(FAKE_FSTAB, encoding="utf-8").read().startswith("UUID=backup-uuid"))
+
+    # ★ compose：目标已存在且非空 ⇒ 不覆盖
+    ck("J:★★ compose 目标非空 ⇒ 落在 skipped 而不是 done",
+       "compose:p1" in skip_keys and "compose:p1" not in done_keys,
+       "done=%s skip=%s" % (done_keys, skip_keys))
+    ck("J:★ 非空 compose 目录里的文件没被覆盖",
+       "image: nginx" in open(os.path.join(FAKE_COMPOSE, "docker-compose.yml"),
+                              encoding="utf-8").read())
+
+    # ★ systemd 只拷贝、不 enable/start
+    ck("J:systemd 服务被拷贝到目标目录",
+       os.path.isfile(os.path.join(T_SYSD, "probe-mine.service")),
+       str(os.listdir(T_SYSD)) if os.path.isdir(T_SYSD) else "目录都没有")
+    src_apply = ""
+    try:
+        import inspect
+        src_apply = inspect.getsource(S2.restore_apply)
+    except Exception:
+        pass
+    ck("J:★★ restore_apply 源码里没有 systemctl（不 enable 不 start）",
+       "systemctl" not in src_apply, "源码里出现了 systemctl")
+
+    # ★ 行为级：apply 期间**不许出现 systemctl**（enable / start 都靠它）
+    #   注意别写成"不许调任何外部命令" —— 解密本来就要调 openssl，
+    #   那样写只会把合法动作判红，等于判据错了方向。
+    class _SubSpy(object):
+        def __init__(self, real):
+            self.real = real
+            self.calls = []
+            for n in dir(real):               # 透传 PIPE/TimeoutExpired 等
+                if n == "run":
+                    continue                  # ★ 不能覆盖 run，否则记录不到调用
+                if not n.startswith("_"):
+                    try:
+                        setattr(self, n, getattr(real, n))
+                    except Exception:
+                        pass
+
+        def run(self, *a, **k):
+            self.calls.append(a[0] if a else k.get("args"))
+            return self.real.run(*a, **k)
+
+    real_sub = S2.subprocess
+    spy = _SubSpy(real_sub)
+    S2.subprocess = spy
+    try:
+        japply(keys=["systemd"], pkg=jpkg)
+    finally:
+        S2.subprocess = real_sub
+    flat = [" ".join(str(x) for x in c) if isinstance(c, (list, tuple)) else str(c)
+            for c in spy.calls]
+    ck("J:★★ 恢复执行期间没有 systemctl 调用（不 enable 不 start）",
+       not any("systemctl" in x for x in flat), str(flat)[:200])
+    ck("J:spy 确实在记录（apply 期间有 openssl 解密调用）—— 防止判据是死代码",
+       any("openssl" in x for x in flat), str(flat)[:200])
+
+    # ---- compose 目录不存在 ⇒ 应当复制过去 ----
+    shutil.rmtree(FAKE_COMPOSE)
+    pc = japply(keys=["compose:p1"])
+    ck("J:compose 目标不存在 ⇒ 真的复制过去了",
+       os.path.isfile(os.path.join(FAKE_COMPOSE, "docker-compose.yml")),
+       str(pc.get("done"))[:160])
+
+    # ---- ★ 白名单被误配到禁区 ⇒ 必须拒绝 ----
+    for bad in ("/etc/fstab", "/etc/hosts"):
+        jset(daemon=bad)
+        pr = japply(keys=["daemon"])
+        ck("J:★★ 白名单指向 %s ⇒ 拒绝写入" % bad,
+           any("禁区" in (x.get("error") or "") for x in (pr.get("failed") or [])),
+           str(pr.get("failed"))[:160])
+    jset()
+    ck("J:★ 禁区拦截后真实 /etc/hosts 依然完好",
+       hsh(real_hosts) == before_hosts, "被写坏了")
+
+    # ---- ★ schema 过高 ⇒ 拒绝 ----
+    def jpack(tar_path, pkg_name):
+        out = os.path.join(S2.backup_dir(), pkg_name)
+        subprocess.run(["openssl", "enc", "-aes-256-cbc", "-salt", "-pbkdf2",
+                        "-iter", "100000", "-in", tar_path, "-out", out,
+                        "-pass", "stdin"],
+                       input="ProbePass_2026\n", text=True, check=True)
+        return out
+
+    hi_manifest = os.path.join(JR, "hi.json")
+    jw(hi_manifest, json.dumps({"schema": 99, "files": []}))
+    hi_tar = os.path.join(JR, "hi.tar.gz")
+    with tarfile.open(hi_tar, "w:gz") as t:
+        t.add(hi_manifest, arcname="manifest.json", recursive=False)
+    jpack(hi_tar, "hi.tar.gz.enc")
+    ph = S2.restore_preview("hi.tar.gz.enc", "ProbePass_2026")
+    ck("J:★★ 包 schema 高于本版 ⇒ 拒绝（不瞎解）",
+       ph.get("ok") is False and "格式版本" in (ph.get("error") or ""), str(ph)[:160])
+
+    # ---- ★ 路径穿越包 ⇒ 拒绝，且目标目录外不产生文件 ----
+    pwn = os.path.join(JR, "pwned.txt")
+    jw(pwn, "pwned")
+    esc = os.path.join(JR, "escaped_marker")
+    ok_manifest = os.path.join(JR, "ok.json")
+    jw(ok_manifest, json.dumps({"schema": 1, "files": []}))
+    evil_tar = os.path.join(JR, "evil.tar.gz")
+    with tarfile.open(evil_tar, "w:gz") as t:
+        t.add(ok_manifest, arcname="manifest.json", recursive=False)
+        t.add(pwn, arcname="../../%s" % os.path.basename(esc))   # 上跳两级
+    jpack(evil_tar, "evil.tar.gz.enc")
+    pe = S2.restore_preview("evil.tar.gz.enc", "ProbePass_2026")
+    ck("J:★★ 包内含 ../ 成员 ⇒ 拒绝解包",
+       pe.get("ok") is False and "非法路径" in (pe.get("error") or ""), str(pe)[:160])
+    ck("J:★★ 穿越包没在解包目录外写下任何文件",
+       not os.path.exists(esc), "逃逸文件真的被写出来了")
+    ae = S2.restore_apply("evil.tar.gz.enc", "ProbePass_2026")
+    ck("J:★ 穿越包在 apply 侧同样被拒", ae.get("ok") is False, str(ae)[:160])
+
+    # ---- ★ 包被篡改（文件改了但 manifest 的 sha256 没改）⇒ 拒绝 ----
+    td = os.path.join(JR, "tamper")
+    os.makedirs(td)
+    tar_p, terr = S2._decrypt_to_tar(jpkg, "ProbePass_2026", td)
+    ck("J:能解开自己的包（对照）", tar_p is not None, str(terr))
+    exd = os.path.join(td, "x")
+    os.makedirs(exd)
+    with tarfile.open(tar_p, "r:gz") as t:
+        t.extractall(exd)
+    with open(os.path.join(exd, "system/etc/hosts"), "a", encoding="utf-8") as f:
+        f.write("10.0.0.1 evil.example\n")
+    tam_tar = os.path.join(td, "tampered.tar.gz")
+    with tarfile.open(tam_tar, "w:gz") as t:
+        for root, _dirs, files in os.walk(exd):
+            for fn in files:
+                fp = os.path.join(root, fn)
+                t.add(fp, arcname=os.path.relpath(fp, exd), recursive=False)
+    jpack(tam_tar, "tampered.tar.gz.enc")
+    pt = S2.restore_preview("tampered.tar.gz.enc", "ProbePass_2026")
+    ck("J:★★ 包被篡改（sha256 不符）⇒ 拒绝",
+       pt.get("ok") is False and "校验失败" in (pt.get("error") or ""), str(pt)[:200])
+
+    # ---- ★ cells：CACHE / 前端契约 ----
+    html_j = open(os.path.join(UI, "index.html"), encoding="utf-8").read()
+    js_j = open(os.path.join(UI, "static", "js", "app.js"), encoding="utf-8").read()
+    ck("J:★ index.html 有恢复区（#sbRestoreCard）", 'id="sbRestoreCard"' in html_j)
+    ck("J:★ 「执行恢复」按钮默认 disabled（没预览不许点）",
+       re.search(r'id="btnSbApply"[^>]*disabled', html_j) is not None,
+       "按钮上来就可点 ⇒ 绕过预览")
+    ck("J:★ JS 里有 restore-preview 调用", "sysbackup/restore-preview" in js_j)
+    ck("J:★ JS 里有 restore-apply 调用", "sysbackup/restore-apply" in js_j)
+    ck("J:★ 前端只用相对路径（无 /api/sysbackup 字面量）",
+       "/api/sysbackup" not in js_j, "又出现双前缀写法了")
+    ck("J:★ 换包/改口令会作废旧预览（sbPlan = null）",
+       js_j.count("sbPlan = null") >= 2, "只找到 %d 处" % js_j.count("sbPlan = null"))
+
+    # ---------------------------------------------------------------
+    section("G11~G16 段：恢复侧的变异测试（证明 J 段判据会判红）")
+
+    # G11：去掉「写前备份」⇒ J 段「bak 文件存在」判据必须判红
+    S11 = load_module(os.path.join(JR, "g11data"))
+    S11.RESTORE_ALLOWED_TARGETS = {"docker/daemon.json": os.path.join(JR, "g11/daemon.json")}
+    S11.RESTORE_SYSTEMD_DIR = os.path.join(JR, "g11/systemd")
+    real_copy2 = S11.shutil.copy2
+    S11.shutil.copy2 = lambda *a, **k: None      # 变异：备份动作等于什么都没做
+    try:
+        pm = S11.restore_apply(jpkg, "ProbePass_2026", ["daemon"])
+    finally:
+        S11.shutil.copy2 = real_copy2
+    dd = [x for x in (pm.get("done") or []) if x.get("key") == "daemon"]
+    mut_bak = dd[0].get("backup") if dd else None
+    ck("G11:变异（不备份原文件）⇒ J 段『bak 文件存在』判据判红",
+       not (bool(mut_bak) and os.path.isfile(mut_bak)),
+       "变异后备份居然还在：%r" % (mut_bak,))
+
+    # G12：去掉 _safe_member（恒真）⇒ J 段『穿越包被拒』判据必须判红
+    S12 = load_module(os.path.join(JR, "g12data"))
+    S12._safe_member = lambda name: True         # 变异：路径校验失效
+    S12.RESTORE_ALLOWED_TARGETS = {"docker/daemon.json": os.path.join(JR, "g12/daemon.json")}
+    S12.RESTORE_SYSTEMD_DIR = os.path.join(JR, "g12/systemd")
+    pm12 = S12.restore_preview("evil.tar.gz.enc", "ProbePass_2026")
+    ck("G12:变异（路径校验恒真）⇒ J 段『穿越包被拒』判据判红",
+       "非法路径" not in (pm12.get("error") or ""),
+       "变异后仍然报『非法路径』：%s" % (pm12.get("error"),))
+
+    # G13：_path_denied 恒 False ⇒ J 段『白名单误配必被拒』判据必须判红
+    S13 = load_module(os.path.join(JR, "g13data"))
+    S13._path_denied = lambda dst: False         # 变异：禁区形同虚设
+    S13.RESTORE_ALLOWED_TARGETS = {"docker/daemon.json": "/etc/fstab"}
+    S13.RESTORE_SYSTEMD_DIR = os.path.join(JR, "g13/systemd")
+    pm13 = S13.restore_apply(jpkg, "ProbePass_2026", ["daemon"])
+    ck("G13:变异（禁区判定恒假）⇒ J 段『白名单指向 /etc/fstab 必拒』判据判红",
+       not any("禁区" in (x.get("error") or "") for x in (pm13.get("failed") or [])),
+       "变异后仍然拒绝，说明 J 段判据不是靠 _path_denied")
+
+    # G14：compose 覆盖判据去掉 ⇒ J 段『非空不覆盖』判据必须判红
+    S14 = load_module(os.path.join(JR, "g14data"))
+    S14.RESTORE_ALLOWED_TARGETS = {"docker/daemon.json": os.path.join(JR, "g14/daemon.json")}
+    S14.RESTORE_SYSTEMD_DIR = os.path.join(JR, "g14/systemd")
+    real_isdir = S14.os.path.isdir
+    # 变异：让「目标已存在且非空」永远判不成
+    S14.os.path.isdir = lambda p: False if p.endswith("dockers/p1") else real_isdir(p)
+    os.makedirs(FAKE_COMPOSE, exist_ok=True)
+    jw(os.path.join(FAKE_COMPOSE, "docker-compose.yml"), "services:\n  a:\n    image: nginx\n")
+    try:
+        pm14 = S14.restore_apply(jpkg, "ProbePass_2026", ["compose:p1"])
+    finally:
+        S14.os.path.isdir = real_isdir
+    ck("G14:变异（不判『已存在非空』）⇒ J 段『非空不覆盖』判据判红",
+       "compose:p1" not in [x.get("key") for x in (pm14.get("skipped") or [])],
+       "变异后仍然 skip，说明判据没抓住覆盖行为")
+
+    # G16：退回「把 manifest 的文件 src 当 compose 目录」的旧 bug ⇒ J 段判据判红
+    S16 = load_module(os.path.join(JR, "g16data"))
+    # 拿真实 manifest 复现旧逻辑
+    g16dir = os.path.join(JR, "g16tar")
+    os.makedirs(g16dir, exist_ok=True)
+    _tp, _te = S16._decrypt_to_tar(jpkg, "ProbePass_2026", g16dir)
+    _mf = None
+    if _tp:
+        with tarfile.open(_tp, "r:gz") as _t:
+            for _m in _t.getmembers():
+                if _m.name == "manifest.json":
+                    _f = _t.extractfile(_m)
+                    if _f:
+                        _mf = json.loads(_f.read().decode("utf-8", "replace"))
+                    break
+
+    def buggy_target(pn, mf):
+        for it in ((mf or {}).get("files") or []):
+            s2 = it.get("src") or ""
+            if s2 and ("/" + pn + "/") in (s2 + "/"):
+                return s2                      # ← 旧 bug：返回文件路径当目录
+        return ""
+
+    good_t = S16._compose_target("p1", _mf)
+    bad_t = buggy_target("p1", _mf)
+    judge16 = lambda t: bool(t) and not t.endswith((".yml", ".yaml", ".env", ".json"))
+    ck("G16:真实实现算出的 compose 目标是目录（对照）", judge16(good_t) is True, good_t)
+    ck("G16:退回旧逻辑算出的目标是文件路径（前提校验）", judge16(bad_t) is False, bad_t)
+    ck("G16:变异（旧 bug）⇒ J 段『目标必须是目录』判据判红",
+       judge16(bad_t) is False and judge16(good_t) is True,
+       "判据抓不住『把文件当目录』这种错")
+
+    # G15：源码插一个 systemctl 调用 ⇒ J 段『不含 systemctl』判据必须判红
+    #   ★ 这里必须拿**同一个判据**去判**变异后的真实源码**，
+    #     而不是断言"我的字符串替换生效了" —— 后者是自证式断言的变种
+    #     （测的是我自己的 replace，跟判据无关，恒绿）。本轮已犯过三次。
+    S15 = load_module(os.path.join(JR, "g15data"))
+    import inspect as _insp
+    src15 = _insp.getsource(S15.restore_apply)
+    j15 = lambda src: "systemctl" not in src          # ← 与 J 段完全同一个判据
+    ck("G15:真实实现 ⇒ 判据为真（对照）", j15(src15) is True, "真实源码里就有 systemctl？")
+    mut_src = src15.replace("    if not passphrase:",
+                            "    os.system('systemctl daemon-reload')\n    if not passphrase:", 1)
+    ck("G15:变异确实改到了源码（前提校验）", mut_src != src15, "替换没命中")
+    ck("G15:变异（apply 里 enable/start 服务）⇒ 同一判据判红",
+       j15(mut_src) is False, "判据抓不住 systemctl ⇒ J 段这条是假绿")
+
+    jset()   # 复原沙箱内的白名单，避免影响后续
 
 
 if __name__ == "__main__":

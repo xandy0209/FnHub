@@ -3421,11 +3421,10 @@ PY
         ;;
 
     # -----------------------------------------------------------------------
-    # 重装系统备份（v1.2.61，只做备份侧）
+    # 重装系统备份（v1.2.61）
     #   全部交给 sysbackup.py 处理 —— bash 里拼 JSON 太容易出错，
     #   且采集逻辑需要遍历目录/调 docker，用 Python 更可靠。
-    #   ★ 恢复向导是 v1.2.62（要写 daemon.json 等系统关键文件，
-    #     必须在真实环境验证过才敢发）。
+    #   ★ 恢复侧见下面的 restore-preview / restore-apply（v1.2.63）。
     # -----------------------------------------------------------------------
     /api/sysbackup/scan)
         python3 "${UI_DIR}/sysbackup.py" --api scan 2>/dev/null || \
@@ -3491,6 +3490,34 @@ PY
         printf '%s' "$SB_RAW" > "$SB_TMP"
         python3 "${UI_DIR}/sysbackup.py" --api verify --file "$SB_TMP" \
             2>/dev/null || { rm -f "$SB_TMP"; fail "校验失败"; }
+        rm -f "$SB_TMP"
+        exit 0
+        ;;
+
+    # -----------------------------------------------------------------------
+    # 重装系统恢复（v1.2.63）
+    #   ★ preview 只读：解密 + 校验 + 生成计划，**绝不写任何系统文件**
+    #   ★ apply 才写，且只写白名单目标（daemon.json / compose / systemd），
+    #     fstab 等一律只做差异提示 —— 这些约束在 sysbackup.py 里做，
+    #     CGI 只负责把请求体递进去、把 JSON 原样吐出来。
+    # -----------------------------------------------------------------------
+    /api/sysbackup/restore-preview)
+        # ★ 口令在请求体里 → 必须走 stdin/文件，不能拼到命令行（ps 可见）
+        SB_RAW=$(cat 2>/dev/null)
+        SB_TMP=$(mktemp /tmp/fnhub_sb_req.XXXXXX)
+        printf '%s' "$SB_RAW" > "$SB_TMP"
+        python3 "${UI_DIR}/sysbackup.py" --api restore-preview --file "$SB_TMP" \
+            2>/dev/null || { rm -f "$SB_TMP"; fail "恢复预览失败（sysbackup.py 不可用）"; }
+        rm -f "$SB_TMP"
+        exit 0
+        ;;
+
+    /api/sysbackup/restore-apply)
+        SB_RAW=$(cat 2>/dev/null)
+        SB_TMP=$(mktemp /tmp/fnhub_sb_req.XXXXXX)
+        printf '%s' "$SB_RAW" > "$SB_TMP"
+        python3 "${UI_DIR}/sysbackup.py" --api restore-apply --file "$SB_TMP" \
+            2>/dev/null || { rm -f "$SB_TMP"; fail "恢复执行失败（sysbackup.py 不可用）"; }
         rm -f "$SB_TMP"
         exit 0
         ;;
