@@ -190,9 +190,3 @@ bash build.sh              # 产出 ./fnhub_<manifest 版本号>_all.fpk（仓�
 > 全部补传为 GitHub Release asset（字节数逐个核对一致），归档职责由 Release 承担，
 > 仓库内的 `dist/` 已移除并加入 `.gitignore`。
 > ⇒ **发布新版本时直接把 `build.sh` 产出的 fpk 上传到对应 Release 即可，不要再 `cp` 到 `dist/`。**
-
----
-
-## 说明
-
-本项目通过改写 fnOS 系统 Web 资源实现个性化，属于系统级定制。首次使用建议先备份 `/usr/trim/share/.restore/` 下的原生副本；本软件安装时也会在系统级 guard 目录留一份基线。
