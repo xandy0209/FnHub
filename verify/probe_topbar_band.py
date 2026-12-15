@@ -182,6 +182,9 @@ def main():
                         bandDirectChildren: band ? Array.from(band.children).map(e => e.className) : [],
                         bodyKids: bodyKids,
                         wrapCount: document.querySelectorAll('.wrap').length,
+                        /* ⚠️ v1.2.66：逐个点名四个限宽容器（不再只数个数） */
+                        wrapClasses: Array.from(document.querySelectorAll('.wrap'))
+                            .map(e => e.className),
                         /* ⚠️ v1.1.108：新增 —— 标签栏横带与内容区滚动容器的归属 */
                         tabbarBandExists: !!document.querySelector('.tabbar-band'),
                         tabsInTabbarBand: (() => {
@@ -205,7 +208,14 @@ def main():
             # ⚠️ v1.1.108：.tabs 被移进独立的 .tabbar-band（固定在顶部），
             #   内容区变成 .content-scroll > .wrap
             #   ⇒ 全站 .wrap 从 2 个变成 3 个：标题栏 / 标签栏 / 内容区
-            check("A7 页面有三个 .wrap（标题栏 + 标签栏 + 内容区）", a["wrapCount"] == 3, str(a))
+            # ⚠️ v1.2.66：更新横幅搬到标题栏与标签栏之间，它自带一个限宽 .wrap.ubwrap
+            #   ⇒ 变成 4 个。**不再数个数**（数个数只会逼着后人每加一条横带就改一次探针，
+            #   而且数对了也证明不了谁是谁），改成逐个点名核对四个容器都在。
+            check("A7 四个限宽 .wrap 都在（标题栏/横幅/标签栏/内容区）",
+                  a["wrapCount"] == 4
+                  and all(k in a["wrapClasses"] for k in ("wrap topbar", "wrap ubwrap",
+                                                          "wrap tabbar", "wrap")),
+                  str(a.get("wrapClasses")))
             check("A8 标签栏在独立的 .tabbar-band 里（不在内容区）",
                   a["tabbarBandExists"] and a["tabsInTabbarBand"], str(a))
             check("A9 .content-scroll 是 body 的直接子级（独立滚动容器）",
@@ -491,6 +501,12 @@ def main():
                         tabsInBand: tabs ? !!tabs.closest('.topbar-band') : false,
                         bannerInWrap: banner ? !!banner.closest('.content-scroll > .wrap') : false,
                         bannerInBand: banner ? !!banner.closest('.topbar-band') : false,
+                        /* ⚠️ v1.2.66：横幅搬到「标题栏与标签栏之间」的独立横带
+                           ⇒ 它既不在内容区 .wrap 里，也不在 .topbar-band 内，
+                             而是 body 的直接子元素（block 级横带）。 */
+                        bannerInUpdateBand: banner
+                            ? banner.classList.contains('update-band')
+                              && banner.parentElement === document.body : false,
                         wrapExists: !!wrap,
                     };
                 }"""
@@ -518,8 +534,14 @@ def main():
             check("E5 顶栏右侧容器还在", e["hasTopbarRight"], str(e))
             check("E6 标签页在标签栏横带内（不在内容区 .wrap）",
                   e["tabsInTabbarWrap"] and not e["tabsInContentWrap"] and not e["tabsInBand"], str(e))
-            check("E7 更新横幅仍在内容区 .wrap 里",
-                  e["bannerInWrap"] and not e["bannerInBand"], str(e))
+            # ⚠️ v1.2.66：E7 的语义已翻转。
+            #   【旧断言】「更新横幅仍在内容区 .wrap 里」（v1.1.108 把它当内容级提示）。
+            #   【新要求】老板 2026-12-15：「更新消息不应该在个性化设置标签页顶部显示，
+            #     应该放到顶部标题栏下方显示」⇒ 横幅现在是自己一条固定横带，
+            #     不在内容区、也不塞进标题栏横带（否则头部会多一层白底）。
+            check("E7 更新横幅是独立横带（不在内容区 .wrap、也不在标题栏横带内）",
+                  e["bannerInUpdateBand"] and not e["bannerInWrap"] and not e["bannerInBand"],
+                  str(e))
 
             # ⚠️ v1.1.108：E8 的语义已变。
             #   【旧断言】「标签页与分隔线之间有留白 >= 12px」——

@@ -300,8 +300,12 @@ body {
    ⚠️ v1.1.108：标签栏横带里的 .wrap.tabbar **也必须排除** ——
      否则它会继承这 12px，在标签栏上方凭空多出一段空白
      （实测横带 49.3px = 12 + 标签栏 36.3 + 1px 边框），
-     而它自己的 padding-bottom 又是 0 ⇒ 上下不对称，很难看。 */
-.wrap:not(.topbar):not(.tabbar) {
+     而它自己的 padding-bottom 又是 0 ⇒ 上下不对称，很难看。
+
+   ⚠️ v1.2.66：更新横幅横带里的 .wrap.ubwrap 同样要排除 ——
+     它的上下内边距由 .wrap.ubwrap 自己定（.8rem），
+     若继承这 12px 的 padding-top，横幅内容会偏下、横带变高。 */
+.wrap:not(.topbar):not(.tabbar):not(.ubwrap) {
   padding-top: 12px;
 }
 
@@ -975,25 +979,77 @@ input[type="range"] {
 .toast.err  { border-left-color: var(--danger);  background: var(--danger-soft); }
 .toast.warn { border-left-color: var(--warning); background: var(--warning-soft); }
 
-/* --------------------------- 更新提醒横幅 --------------------------- */
-.update-banner {
+/* --------------------------- 更新提醒横幅 ---------------------------
+   ⚠️ v1.2.66（老板 2026-12-15 要求）：从「内容区顶部的一张卡片」改为
+   「**顶部标题栏下方、标签栏上方**的固定横带」（不随内容滚动）。
+   【老板原话】「更新消息不应该在个性化设置标签页顶部显示，
+              应该放到顶部标题栏下方显示，请调整。」
+
+   【为什么把卡片外观整个撤掉】
+     原来是 .content-scroll > .wrap 里的一张圆角卡片
+     （margin-bottom:1.1rem + border-radius + box-shadow），那是**内容级**样式，
+     看起来就像标签页内容的一部分 —— 正是老板要否掉的效果。
+     现在它挂在标题栏与标签栏之间 ⇒ 去圆角、去左右缩进、去 margin-bottom，
+     读起来是一条横带而不是一张卡。
+
+   【底色】沿用原卡片的渐变（--accent-soft → 紫），但铺满整窗：
+     上面 .topbar-band = --bg-elevated（白）
+     中间 .update-band = 渐变彩带
+     下面 .tabbar-band = --bg（浅灰）
+     ⇒ 三段各有色差（与 v1.1.108 那条「两条 band 都用 --bg-elevated 会融成一片白」
+       是同一个坑的反面用法：这里靠渐变天然区分，不需要额外加线）。
+
+   【⚠️ 这里故意不写 display】显隐靠 hidden 属性 + 下面那条 [hidden] 规则；
+     一旦给 .update-band 加了 display:flex（很容易顺手加），
+     就必须保留 [hidden]{display:none}，否则 hidden 属性会被覆盖 ⇒ 横幅永远显示。
+     flex 横排放在内层 .wrap.ubwrap 上，就是为了不碰这条规则。
+     （verify/probe_update_banner_position.py 的 M2 变异专门测这个坑。） */
+.update-band {
+  /* body 是 flex 列容器（height:100dvh）⇒ 必须显式不参与伸缩，
+     否则内容一多它会被压扁（与 .topbar-band / .tabbar-band 同理）。 */
+  flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--accent-soft), rgba(168, 85, 247, .10));
+  /* 底边一条浅色分隔：下面是标签栏的浅灰底，靠底色已能分开，
+     这条线只是让「通知条 ↔ 标签栏」更利落。⚠️ 不要写成 --border-strong +
+     投影 —— 那是 .tabbar-band 的「头部↔内容区」分界线，两条会打架。 */
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.update-band[hidden] { display: none; }
+
+/* 横带内的限宽容器。
+   ⚠️ 用 .wrap 类（配合 :not(.ubwrap) 排除，见下方 .wrap 规则），
+     左右内边距必须与内容区 .wrap 完全一致（宽屏 1.4rem / 窄屏 .8rem），
+     否则横幅里的文字会比下方卡片的左边缘偏出去或缩进来（实测对不齐很显眼）。
+     探针 probe_update_banner_position 的 E 段用真实几何断言这个对齐。 */
+.wrap.ubwrap {
   display: flex;
   align-items: center;
+  /* ⚠️ flex-wrap:wrap 必须开着：窄屏（≤640px）靠它让按钮换到第二行
+     （见文末 @media 里的 .update-band .ub-actions）。
+     ⚠️ 踩过的坑：只给 .ub-actions 写 flex-basis:100% 而不开 wrap，
+        按钮根本换不了行，只能把 .ub-main 压扁 ⇒ 标题「发现新版本」变成
+        一字一行竖排、第三个按钮溢出到横带外（截图可见）。
+     宽屏下总宽够，实测不会发生换行 ⇒ 开着不影响宽屏布局。 */
+  flex-wrap: wrap;
   gap: .9rem;
-  padding: .8rem 1.1rem;
-  margin-bottom: 1.1rem;
-  background: linear-gradient(135deg, var(--accent-soft), rgba(168, 85, 247, .10));
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  /* 上下 .8rem：与原卡片的 .8rem 一致，横带高度 ≈ 54px */
+  padding: .8rem 1.4rem;
+  max-width: 1180px;
 }
-.update-banner[hidden] { display: none; }
-.update-banner .ub-icon {
+.update-band .ub-icon {
   font-size: 1.5rem;
   line-height: 1;
   flex-shrink: 0;
 }
-.ub-main { flex: 1 1 auto; min-width: 0; }
+/* ⚠️ flex-basis 必须是 0，不能是 auto。
+   【为什么】开了 flex-wrap 后，换行是按项目**假设主尺寸**算的：
+     basis:auto ⇒ 取 max-content（changelog 最长一行极宽，实测 >1500px）
+     ⇒ 连宽屏 1600px 都会「放不下」而把按钮换到第二行（截图踩过：
+       按钮跑到左侧第二行，横带凭空高了一截）。
+     basis:0 ⇒ 假设尺寸 0，宽屏永远单行（grow 再撑满剩余空间，视觉与原来一致），
+       窄屏才有机会按需换行。
+   min-width:0 是为了让长 changelog 能在盒内换行而不是撑破容器。 */
+.ub-main { flex: 1 1 0; min-width: 0; }
 .ub-title {
   font-size: .92rem;
   font-weight: 600;
@@ -1014,6 +1070,15 @@ input[type="range"] {
   max-height: 4.8em;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* ⚠️ v1.2.66：固定横带里的 changelog 必须比「内容区卡片时代」更矮。
+   【为什么】v1.1.108 ~ v1.2.65 它在内容区里随内容滚，4.8em（≈3 行）只是多占内容高度；
+     现在它在**固定区**，changelog 每多一行，标签栏和内容区就整体往下少一行 ——
+     v1.2.65 的 changelog 是 9 段长文，按 4.8em 算横带会到 ~115px，
+     等于把老板一直要求「省出来的可视高度」又吃回去。
+   ⇒ 固定横带里限 3em = 2 行（line-height 1.5）。想看全文按「立即更新」进更新页。 */
+.update-band .ub-changelog {
+  max-height: 3em;
 }
 .ub-actions {
   display: flex;
@@ -1078,8 +1143,9 @@ input[type="range"] {
      与宽屏保持同一量级（宽屏 :not(.topbar) 规则特异性更高，本已生效，
      但窄屏这里显式写一条更清晰，也不依赖特异性计算）。
      ⚠️ v1.1.108：同样要排除 .tabbar（标签栏横带那个），
-        否则窄屏下标签栏上方又会多出 12px 空白。 */
-  .wrap:not(.topbar):not(.tabbar) { padding-top: 12px; }
+        否则窄屏下标签栏上方又会多出 12px 空白。
+     ⚠️ v1.2.66：也要排除 .ubwrap（更新横幅横带），同上。 */
+  .wrap:not(.topbar):not(.tabbar):not(.ubwrap) { padding-top: 12px; }
   /* ⚠️ v1.1.105：标题栏内的 .wrap.topbar 要单独覆盖 ——
      否则会继承上面的 3rem 底部内边距，在标题栏下方留出一大块空洞。
      ⚠️ v1.1.105b：窄屏也要跟着压缩 —— 原值 1rem/.9rem（16/14.4px）
@@ -1091,6 +1157,39 @@ input[type="range"] {
         padding-top 覆盖回 1rem（16px）—— 正好就是老板要的值，
         但为不依赖「简写恰好给对值」，这里显式写死 16px。 */
   .wrap.tabbar { padding: 16px .8rem 0; }
+  /* ⚠️ v1.2.66：更新横幅横带在窄屏也要跟着左内边距收窄到 .8rem，
+     与内容区 .wrap（`padding: 1rem .8rem 3rem`）的左边缘对齐。
+     ⚠️ 必须在这里显式写：`.wrap.ubwrap`（0,2,0）比窄屏那条 `.wrap`（0,1,0）
+        特异性高 ⇒ 不写这条，窄屏下横幅会一直用宽屏的 1.4rem，左右各缩进 1.4rem。
+     上下用 .7rem（比宽屏 .8rem 略窄）：窄屏横带本来就高（按钮会换行），
+     能省一点是一点。 */
+  .wrap.ubwrap { padding: .7rem .8rem; }
+  /* ⚠️ v1.2.66：窄屏让三个按钮**换到第二行**。
+     【为什么】560px 下实测：图标 24 + 三个按钮 226 + 间距 ≈ 280px，
+       留给文案只剩 ~270px ⇒ changelog 每行只放得下十来个字，
+       实测被压成「2026-12-15 · 修复：更新提醒从标签页内容 / 区移到标题栏下方；
+       壳重装闸门改为内容指」这种在词中间断开的碎行，很难读。
+     【做法】让 .ub-actions 占满一整行（flex-basis:100%）并右对齐 ⇒
+       文案拿到整行宽度（560px 下约 500px），按钮仍在同一行、只是排到下面。
+     【代价】横带高度 113px → 约 122px（+9px）。窄屏本来就窄，
+       这点高度换「文案能读」是值的，而且横幅是可关闭的。 */
+  .update-band .ub-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    /* 换行后与上一行的行间距（基础 gap 是 .9rem，横带里收窄一点更紧凑） */
+    margin-top: .1rem;
+  }
+  /* ⚠️ 窄屏必须把 .ub-main 的 flex-basis 从 auto 改成 0。
+     【为什么】开了 flex-wrap 之后，容器换行是按每个项目的**假设主尺寸**算的：
+       basis:auto ⇒ 取 max-content（changelog 一整行极宽）⇒ 它永远放不进第一行，
+       只能换到第二行 ⇒ 图标（🆕）被单独留在一行，白吃 ~30px 高度（截图踩过）。
+       basis:0 ⇒ 假设尺寸 0，与图标同处第一行，再靠 flex-grow 撑满剩余宽度。
+     ★ v1.2.66 已把 basis:0 提到基础规则（.ub-main）里 —— 因为宽屏同样会踩这个坑。
+       这里保留显式声明只是防止日后有人把基础规则改回 auto 时窄屏跟着坏。 */
+  .update-band .ub-main {
+    flex: 1 1 0;
+    min-width: 0;
+  }
 }
 
 /* ------------------------- 标签栏右侧动作区 ------------------------- */

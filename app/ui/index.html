@@ -45,7 +45,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.65</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.66</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -56,11 +56,51 @@
   </div>
 </header>
 
+<!-- ====================== 更新提醒横幅（默认隐藏） ======================
+     ⚠️ v1.2.66（老板 2026-12-15 要求）：「更新消息不应该在个性化设置标签页顶部显示，
+        应该放到顶部标题栏下方显示」⇒ 从「内容区顶部的一张卡片」改为
+        **标题栏下方、标签栏上方的固定横带**（不随内容滚动）。
+
+     【推翻了 v1.1.108 的决定，别再改回去】
+       v1.1.108 当初把它放在 .content-scroll > .wrap 里，注释写的是
+       「随内容一起滚（不吸顶）—— 它是内容级提示，吸顶会跟标签栏抢固定区」。
+       老板实机看到后否掉了这个判断：它是**页面级**提示（与「当前在哪个标签页」无关，
+       切到系统监控也要看得见），不该占据任何标签页的内容顶部。
+
+     【位置为什么在这】「顶部标题栏下方」的直译位置 = </header> 之后、.tabbar-band 之前。
+       · 上面 .topbar-band 是 --bg-elevated（白），下面 .tabbar-band 是 --bg（浅灰），
+         这条彩带夹在中间，天然有区分度。
+       · 它仍是 body 的直接子元素 + flex:0 0 auto ⇒ 与标题栏/标签栏同属固定区，
+         只有 .content-scroll 滚。显示时标签栏会被往下推一点（横幅可关闭，可接受）。
+
+     【⚠️ 显隐只靠 hidden 属性，别给 .update-band 加 display】
+       app.js 的 showUpdateBanner / hideUpdateBanner 只做 b.hidden = false/true。
+       hidden 靠 .update-band[hidden]{display:none} 生效；
+       一旦给 .update-band 显式写了 display（比如 flex），那条 [hidden] 规则必须留着，
+       否则 hidden 属性被覆盖 ⇒ 横幅永远显示（探针 probe_update_banner_position 的
+       M2 变异专测这一点）。
+       ★ 布局（flex 横排）放在内层 .wrap.ubwrap 上，正是为了不碰 .update-band 的 display。 -->
+<div class="update-band" id="updateBanner" hidden>
+  <div class="wrap ubwrap">
+    <div class="ub-icon">🆕</div>
+    <div class="ub-main">
+      <div class="ub-title">发现新版本 <b id="ubLatest"></b><span class="ub-current">（当前 <span id="ubCurrent"></span>）</span></div>
+      <div class="ub-changelog" id="ubChangelog"></div>
+    </div>
+    <div class="ub-actions">
+      <button class="btn primary sm" id="ubUpdate" type="button">立即更新</button>
+      <button class="btn sm" id="ubIgnore">忽略此版本</button>
+      <button class="btn sm" id="ubLater">稍后</button>
+    </div>
+  </div>
+</div>
+
 <!-- ⚠️ v1.1.108：老板要求「软件中的滚动条调整到标签页内」。
      【原结构】body 整页滚动 ⇒ 滚动条在最右侧贯穿全窗，
                 且**标签栏会跟着内容一起滚走**（实测滚 400px ⇒ 标签栏上移 400px）。
      【新结构】头部固定 + 内容区独立滚动：
        <header class="topbar-band">   ← 标题栏，固定
+       <div class="update-band">      ← 更新横幅，固定（v1.2.66 从内容区搬上来）
        <div class="tabbar-band">      ← 标签栏，固定（v1.1.108 新增）
        <div class="content-scroll">   ← 独立滚动容器（滚动条在这里）
          <div class="wrap">           ← 内容限宽居中
@@ -92,22 +132,10 @@
 <div class="content-scroll">
 <div class="wrap">
 
-  <!-- ====================== 更新提醒横幅（默认隐藏） ====================== -->
-  <!-- 检测到新版本时由 JS 显示：顶部固定提示 + 下载链接 + 忽略/稍后
-       ⚠️ v1.1.108：横幅随内容一起滚（不吸顶）—— 它是「内容级」提示，
-          吸顶会跟标签栏抢固定区，视觉上多一层。 -->
-  <div class="update-banner" id="updateBanner" hidden>
-    <div class="ub-icon">🆕</div>
-    <div class="ub-main">
-      <div class="ub-title">发现新版本 <b id="ubLatest"></b><span class="ub-current">（当前 <span id="ubCurrent"></span>）</span></div>
-      <div class="ub-changelog" id="ubChangelog"></div>
-    </div>
-    <div class="ub-actions">
-      <button class="btn primary sm" id="ubUpdate" type="button">立即更新</button>
-      <button class="btn sm" id="ubIgnore">忽略此版本</button>
-      <button class="btn sm" id="ubLater">稍后</button>
-    </div>
-  </div>
+  <!-- ⚠️ v1.2.66：更新提醒横幅已从这里搬走 —— 现在固定在**标题栏下方**
+       （见文件顶部 .update-band）。⚠️ 别再把横幅放回内容区：
+       老板 2026-12-15 明确要求「不应该在个性化设置标签页顶部显示」，
+       它是页面级提示，不属于任何标签页的内容。 -->
 
   <!-- ====================== 面板一：个性化设置 ====================== -->
   <!-- ⚠️ v1.2.46（老板需求）：「将 Fnhub 个性化设置的内容放到一个卡片中显示，

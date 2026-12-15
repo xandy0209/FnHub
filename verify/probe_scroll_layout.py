@@ -18,10 +18,10 @@
 【新结构（v1.1.108）】
   body = height:100dvh; flex 列; overflow:hidden（整页不滚动）
     ├─ header.topbar-band     标题栏（固定）
+    ├─ div.update-band        更新提醒横幅（固定，v1.2.66 从内容区搬上来，默认 hidden）
     ├─ div.tabbar-band        标签栏（固定，v1.1.108 新增横带）
     └─ div.content-scroll     独立滚动容器（滚动条在这里）
        └─ div.wrap
-          ├─ .update-banner
           └─ .panel.active
 
 【本探针断言的全是「真实几何 / 计算样式」，不是源码字符串】
@@ -31,7 +31,8 @@
   D. 标签栏横带自身几何（不得凭空多出空白横带）
   E. 标签栏 .wrap 不得继承 .wrap 的 padding（否则上下不对称）
   F. 无横向滚动、无 JS 错误
-  G. 窄屏同样成立
+  G. 更新提醒横幅归属：**不在**内容区里，且在标题栏与标签栏之间（v1.2.66）
+  H. 窄屏同样成立
 """
 import os
 import sys
@@ -92,6 +93,28 @@ def serve():
     httpd.allow_reuse_address = True
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return port, httpd
+
+
+# ★ v1.2.66：让内容区**真的能滚**。
+#   【为什么必须加】A「内容区确实可滚」和 B「内容区确实滚动了」这两条断言，
+#     在 v1.2.46 把卡片改成「默认收起」之后就一直是红的 —— 实测（git HEAD v1.2.65）：
+#     scrollHeight 779 == clientHeight 779，两张收起卡片撑不满内容区 ⇒ scrollTop 恒 0。
+#     ⇒ B 段「滚动时标题栏/标签栏不动」其实一直在拿「没滚动」量「没动」，是假绿。
+#     （本地无后端，卡片不会自动展开；真机上配置拉到后才会展开，所以这个红只在
+#      探针环境出现，属于夹具问题而不是产品缺陷。）
+#   【做法】往内容区尾部塞一段高占位（测试夹具，不是产品代码）。
+#     ⚠️ 追加在最后 ⇒ 不影响 .panel 是首个子元素、也不影响 padding-top 等 C 段断言。
+SPACER_JS = """() => {
+    const w = document.querySelector('.content-scroll > .wrap');
+    if (!w) return false;
+    const d = document.createElement('div');
+    d.id = '__probe_tall_spacer';
+    d.style.height = '1600px';
+    d.style.pointerEvents = 'none';
+    w.appendChild(d);
+    const c = document.querySelector('.content-scroll');
+    return c ? c.scrollHeight > c.clientHeight : false;
+}"""
 
 
 MEASURE_JS = """() => {
@@ -338,6 +361,57 @@ def run(page, label, width):
           % (label, m["cscOverflowX"]),
           m["cscOverflowX"] == "hidden", str(m))
 
+    # ---------------- G. 更新提醒横幅归属（v1.2.66） ----------------
+    # 老板 2026-12-15：「更新消息不应该在个性化设置标签页顶部显示，
+    #                   应该放到顶部标题栏下方显示」
+    # ⇒ 横幅从 .content-scroll > .wrap 里搬到了标题栏与标签栏之间的固定横带。
+    # ⚠️ 横幅默认 hidden（rect 全 0）⇒ 必须**先显示**再量几何，否则这条断言等于没测。
+    print("--- G. 更新提醒横幅归属：不在内容区，在标题栏下方 ---")
+    page.evaluate("""() => { const b = document.querySelector('#updateBanner');
+        if (b) b.hidden = false; }""")
+    page.wait_for_timeout(200)
+    g = page.evaluate(
+        """() => {
+            const q = s => document.querySelector(s);
+            const rt = e => e ? e.getBoundingClientRect() : null;
+            const bn = q('#updateBanner');
+            const band = q('.topbar-band');
+            const tbar = q('.tabbar-band');
+            const br = rt(bn), tr = rt(band), tbr = rt(tbar);
+            return {
+                exists: !!bn,
+                h: br ? +br.height.toFixed(1) : null,
+                top: br ? +br.top.toFixed(2) : null,
+                bottom: br ? +br.bottom.toFixed(2) : null,
+                inContentScroll: bn ? !!bn.closest('.content-scroll') : null,
+                inPanel: bn ? !!bn.closest('.panel') : null,
+                inTopbarBand: bn ? !!bn.closest('.topbar-band') : null,
+                topbarBottom: tr ? +tr.bottom.toFixed(2) : null,
+                tabbarTop: tbr ? +tbr.top.toFixed(2) : null,
+            };
+        }"""
+    )
+    check("[G] %s 更新横幅不在内容区滚动容器内（实测 %s）" % (label, g["inContentScroll"]),
+          g["inContentScroll"] is False, str(g))
+    check("[G] %s 更新横幅不属于任何标签页面板（实测 %s）" % (label, g["inPanel"]),
+          g["inPanel"] is False, str(g))
+    check("[G] %s 更新横幅不是塞进标题栏横带里（实测 %s）" % (label, g["inTopbarBand"]),
+          g["inTopbarBand"] is False, str(g))
+    check("[G] %s 显示后有高度（实测 %s）" % (label, g["h"]),
+          g["h"] is not None and g["h"] > 30, str(g))
+    check("[G] %s 横幅在标题栏下方（顶边 %.2f vs 标题栏底边 %.2f）"
+          % (label, g["top"] or -1, g["topbarBottom"] or -1),
+          g["top"] is not None and g["topbarBottom"] is not None
+          and abs(g["top"] - g["topbarBottom"]) <= 0.6, str(g))
+    check("[G] %s 横幅在标签栏上方（底边 %.2f <= 标签栏顶边 %.2f）"
+          % (label, g["bottom"] or -1, g["tabbarTop"] or -1),
+          g["bottom"] is not None and g["tabbarTop"] is not None
+          and g["bottom"] <= g["tabbarTop"] + 0.6, str(g))
+    # 复原：后续/重复运行不受影响（横幅默认是隐藏的）
+    page.evaluate("""() => { const b = document.querySelector('#updateBanner');
+        if (b) b.hidden = true; }""")
+    page.wait_for_timeout(150)
+
     return m
 
 
@@ -367,6 +441,9 @@ def main():
                 }"""
             )
             page.wait_for_timeout(200)
+            # ★ v1.2.66：造出「内容区能滚」的前提（见 SPACER_JS 注释）
+            page.evaluate(SPACER_JS)
+            page.wait_for_timeout(100)
 
             m_wide = run(page, "宽屏", 1600)
 
@@ -374,9 +451,10 @@ def main():
             page.wait_for_timeout(600)
             m_narrow = run(page, "窄屏", 560)
 
-            print("\n=== G. 更新提醒横幅归属 ===")
-            check("[G] 更新提醒横幅在内容区滚动容器内（随内容滚，不吸顶）",
-                  m_wide["bannerInContentScroll"] is True, str(m_wide))
+            # ⚠️ v1.2.66：原来这里有一条 [G]「横幅在内容区滚动容器内（随内容滚，不吸顶）」。
+            #   老板 2026-12-15 明确推翻了那个决定 ⇒ 该断言已**翻转**，
+            #   并且需要「先显示横幅再量几何」，所以搬进 run() 里按宽/窄屏各跑一次。
+            #   深度验证（不随内容滚、对齐、变异测试）见 verify/probe_update_banner_position.py。
 
             print("\n=== H. 无 JS 错误 ===")
             check("[H] 页面无 JS 错误", not errs, errs[:3])
