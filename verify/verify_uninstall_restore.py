@@ -76,6 +76,42 @@ NATIVE_HTML = (
     '<script src="/assets/index-abc.js"></script></head>'
     '<body><div id="root"></div></body></html>'
 ).encode('utf-8')
+
+# ★ v1.2.57：还原后的 index.html = **原生 + 内联自愈探针**
+#   （老板 2026-12-14 实机反馈：「更新后个性化设置没有自动下发」——
+#     服务端下发成功，但已打开的桌面标签页唤不醒，必须内联探针自愈。）
+#
+# ⇒ 「恢复原生」的判据必须改为：**剥掉探针后**字节等于原生，
+#   而不是整体字节相等。
+#   同时额外断言：产物里**恰好一个**探针。
+WATCHDOG_MARK = b'data-fnrestore="watchdog"'
+
+
+def strip_watchdog(html):
+    """剥掉内联自愈探针（探针是 insert_watchdog 注入的完整块）。"""
+    if not html or WATCHDOG_MARK not in html:
+        return html, 0
+    n = 0
+    out = html
+    while True:
+        i = out.find(b'<script data-fnrestore="watchdog">')
+        if i < 0:
+            break
+        j = out.find(b'</script>', i)
+        if j < 0:
+            break
+        out = out[:i] + out[j + len(b'</script>'):]
+        n += 1
+    return out, n
+
+
+def is_native_html(html, expect_native=True):
+    """剥掉探针后是否等于原生首页。返回 (是否通过, 探针个数)。"""
+    stripped, n = strip_watchdog(html)
+    if expect_native:
+        return stripped == NATIVE_HTML, n
+    return b'fnhub-' not in stripped, n
+
 APPLIED_HTML = (
     '<!doctype html><html><head><title>XandyNs - 飞牛fnOS</title>'
     '<meta name="description" content="我的 NAS">'
@@ -240,8 +276,9 @@ def check_round(name, expect_native_html):
     rec(name, 'zip 注入脚本已中和为 stub',
         is_stub(z_login) and is_stub(z_runtime))
     rec(name, 'zip fnhub.json 已中和为空配置', is_neutral(z_cfg))
-    rec(name, 'zip index.html 恢复原生', z_html == NATIVE_HTML if expect_native_html
-        else b'fnhub-' not in z_html)
+    _z_ok, _z_wd = is_native_html(z_html, expect_native_html)
+    rec(name, 'zip index.html 恢复原生（剥掉自愈探针后）', _z_ok)
+    rec(name, 'zip index.html 自愈探针恰好 1 个', _z_wd == 1, 'n=%d' % _z_wd)
     rec(name, 'zip assets 主包 R3 恢复原生逻辑',
         OLD_R3 in z_bundle and b'deskdata/fnhub.json?v=' not in z_bundle)
     rec(name, 'zip fndesk.js 恢复原生双标题', OLD_FD in z_fndesk and NEW_FD not in z_fndesk)
@@ -251,8 +288,10 @@ def check_round(name, expect_native_html):
         html = (base / 'index.html').read_bytes()
         bundle = (base / 'assets/index-abc.js').read_bytes()
         fd = (base / 'fndesk.js').read_bytes()
-        rec(name, '%s/index.html 恢复原生' % base_name,
-            html == NATIVE_HTML if expect_native_html else b'fnhub-' not in html)
+        _b_ok, _b_wd = is_native_html(html, expect_native_html)
+        rec(name, '%s/index.html 恢复原生（剥掉自愈探针后）' % base_name, _b_ok)
+        rec(name, '%s/index.html 自愈探针恰好 1 个' % base_name, _b_wd == 1,
+            'n=%d' % _b_wd)
         rec(name, '%s 注入 script 标签已剥离' % base_name, b'fnhub-' not in html)
         rec(name, '%s/assets 主包 R3 恢复' % base_name,
             OLD_R3 in bundle and b'deskdata/fnhub.json?v=' not in bundle)

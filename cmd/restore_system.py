@@ -75,6 +75,131 @@ INJECT_MARKS = (
     b'fnstyle-login.js',
     b'fnstyle-runtime.js',
 )
+
+# ★★ v1.2.57 自愈探针（老板 2026-12-14 实机反馈：「更新后个性化设置没有自动下发」）
+# ---------------------------------------------------------------------------
+# 现象：升级后服务端**确实**自动下发了（生效 11 项，实机取证确认），但
+#   **已打开的 fnOS 桌面标签页**仍显示原生样式，必须手动刷新才对。
+#
+# 根因链（实机取证）：
+#   ① 卸载/还原把配置文件换成禁用态 ⇒ 已打开标签页里的运行时脚本读到标记 ⇒
+#      purge 注入 + location.reload()；
+#   ② 刷新后 index.html 已被还原成**原生副本**（无任何注入标签）
+#      ⇒ 运行时脚本**不再被加载** ⇒ 标签页里没有任何 FnHub 代码在跑；
+#   ③ 之后 post_upgrade.sh 的自动下发把服务端全部恢复正确
+#      ⇒ 但那个标签页**唤不醒**（它没有脚本可执行）。
+#   ⇒ 「自动下发」对已打开的桌面页面形同虚设。
+#
+# ★ 解法：还原时在原生 index.html 里**内联**一段探针（不引外部文件），
+#   定期检查配置是否已恢复正常；一旦恢复就自动 location.reload()，
+#   刷新后加载到真正的运行时脚本 ⇒ 页面自己恢复，**用户零操作**。
+#
+# ★ 为什么必须内联（而不是靠 zip 里的 stub）：
+#   还原后的 index.html 指向**原生副本**，里面没有任何 script 标签，
+#   ⇒ zip 里的 stub 条目**永远不会被加载** ⇒ 靠 stub 探活根本不会跑。
+#
+# ★ 三条硬约束（否则会破坏「还原 = 回到原生」的语义）：
+#   ① 探针**不注入任何样式、不改任何 DOM** —— 只 fetch + 条件 reload；
+#   ② 探针文本**不含 INJECT_MARKS 里的任何字面量**
+#      （否则下一轮还原时，原生副本会被 is_patched() 误判为"已污染"而被跳过）
+#      ⇒ 因此：配置文件路径**不带 ?v=**（改用 cache:'no-store' 破缓存），
+#        且**不提任何注入脚本的文件名**；
+#   ③ 真卸载时配置永远是禁用态 ⇒ 探活**永远不会**触发 reload。
+#
+# ★★ v1.2.57 追加三条**防误触发护栏**（写进代码前先想清楚，否则会出事）：
+#
+#   ④ 无限刷新护栏（两层）：
+#      a) 状态判据：window.__fnstyleDisabled === false 只在运行时
+#         markEnabled() 成功后置位 ⇒ 说明运行时已生效 ⇒ 探针自杀退场。
+#         ★ 注意 false / true / undefined 三态要分清：
+#           undefined = 运行时没加载（原生页）  → 唤醒
+#           true     = 运行时在但已禁用（它会 clearInterval 停掉自己的
+#                      轮询 ⇒ 永远醒不过来）        → 唤醒
+#           false    = 运行时在且已生效            → 退场
+#      b) 次数上限：同一标签页最多 reload 3 次（存 sessionStorage），
+#         超过就停手 —— 防止「运行时文件缺失 ⇒ 每次刷新都醒 ⇒ 无限刷新」。
+#         运行时一旦生效（false）就清零，所以以后重新安装仍能唤醒。
+#
+#   ⑤ 探针**只读配置**，绝不写任何文件。
+WATCHDOG_JS = b"""<script data-fnrestore="watchdog">/*! __FNSTYLE_RESTORED_NOOP__ */
+(function () {
+  'use strict';
+  try {
+    if (window.__FNHUB_WATCHDOG__) return;
+    window.__FNHUB_WATCHDOG__ = true;
+
+    var INTERVAL = 10000;    // poll interval (ms)
+    var FIRST_DELAY = 5000;  // first probe delay: right after a restore the
+                             // config is not restored yet
+    var TIMEOUT = 10;        // per-probe timeout (seconds)
+    var KEY = 'fnhub_wd';    // reload counter key in sessionStorage
+    var MAX = 3;             // at most 3 reloads per tab
+
+    function sg() { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } }
+    function ss(v) { try { sessionStorage.setItem(KEY, String(v)); } catch (e) {} }
+    function sd() { try { sessionStorage.removeItem(KEY); } catch (e) {} }
+    function disabledFlag() {
+      try { return window.__fnstyleDisabled; } catch (e) { return undefined; }
+    }
+    // runtime markEnabled() sets __fnstyleDisabled = false
+    function runtimeAlive() { return disabledFlag() === false; }
+
+    function probe() {
+      if (runtimeAlive()) { sd(); return; }
+
+      var ctl = null, timer = null, done = false;
+      function finish(fn) {
+        if (done) return;
+        done = true;
+        try { if (ctl) ctl.abort(); } catch (e) {}
+        try { if (timer) clearTimeout(timer); } catch (e) {}
+        fn();
+      }
+      try {
+        if (typeof AbortController !== 'undefined') {
+          ctl = new AbortController();
+          timer = setTimeout(function () { finish(function () {}); }, TIMEOUT * 1000);
+        }
+      } catch (e) {}
+
+      fetch('deskdata/fnhub.json',
+            ctl ? { signal: ctl.signal, cache: 'no-store' }
+                : { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (cfg) {
+          finish(function () {
+            if (runtimeAlive()) return;
+            if (!cfg || typeof cfg !== 'object') return;
+            // still disabled => keep waiting
+            if (cfg.__fnstyleDisabled === true || cfg.fnhubDisabled === true) return;
+            // need at least one real personalization field
+            var hasReal = false;
+            for (var k in cfg) {
+              if (Object.prototype.hasOwnProperty.call(cfg, k) &&
+                  k !== '__fnstyleDisabled' && k !== 'fnhubDisabled') {
+                hasReal = true;
+                break;
+              }
+            }
+            if (!hasReal) return;
+            var n = parseInt(sg() || '0', 10);
+            if (!(n >= 0)) n = 0;
+            if (n >= MAX) return;
+            ss(n + 1);
+            try { location.reload(); }
+            catch (e) { location.href = location.href; }
+          });
+        })
+        .catch(function () { finish(function () {}); });
+    }
+
+    setTimeout(function () {
+      probe();
+      setInterval(probe, INTERVAL);
+    }, FIRST_DELAY);
+  } catch (e) {}
+})();
+</script>"""
 CSS_MARK = b'fnstyle-login-style'
 NATIVE_TITLE = '飞牛 fnOS'
 
@@ -97,6 +222,18 @@ STUB_JS = b'''/*! __FNSTYLE_RESTORED_NOOP__
  * Kept as a no-op instead of deleting the entry: fnOS rebuilds www/ from
  * www.zip, so an empty placeholder is the only way to guarantee the real
  * runtime can never come back through a stale script tag or a zip rebuild.
+ *
+ * v1.2.57: deliberately NO self-healing watchdog here (tried, reverted).
+ *   (1) Zero benefit: after restore, index.html points to the NATIVE copy
+ *       which contains no <script> tag at all, so this stub inside the zip /
+ *       the www tree is NEVER loaded by the browser => it never runs.
+ *   (2) Regression risk: if the watchdog text contained the cache-busting
+ *       config query string, it would match INJECT_MARKS
+ *       => has_injected_state() would always report "injected state present"
+ *       => every install would run a full restore pass (writing www/
+ *          => triggers an nginx stop/rebuild cycle).
+ *   => The watchdog belongs INLINED into the native index.html instead
+ *      (see inject_watchdog).
  */
 (function () {
   'use strict';
@@ -220,6 +357,32 @@ def sanitize_html(data):
     return t.encode('utf-8')
 
 
+WATCHDOG_MARK = b'data-fnrestore="watchdog"'
+
+
+def inject_watchdog(data):
+    """把自愈探针内联进首页 HTML（幂等）。
+
+    ★ 为什么必须内联（而不是靠 zip 里的 stub）：
+      还原后的 index.html 指向**原生副本**，里面没有任何 script 标签
+      ⇒ zip / 目录里的 stub 条目**永远不会被浏览器加载**
+      ⇒ 靠 stub 探活根本不会跑。
+
+    ★ 幂等：已含探针则原样返回（避免两轮还原叠加两个探针）。
+
+    ★ 探针插入位置：</head> 之前；没有 </head> 就追加到末尾。
+    """
+    if not data:
+        return data
+    if WATCHDOG_MARK in data:
+        return data
+    head = b'</head>'
+    idx = data.lower().find(head)
+    if idx >= 0:
+        return data[:idx] + WATCHDOG_JS + data[idx:]
+    return data + WATCHDOG_JS
+
+
 def strip_css(data):
     pat = re.compile(
         br'/\*\s*fnstyle-login-style-start\s*\*/.*?/\*\s*fnstyle-login-style-end\s*\*/',
@@ -327,9 +490,21 @@ class Restore:
         if rel == 'index.html':
             native = self.native_bytes(rel)
             if native is not None:
-                return (native, None) if native == data else (native, '原生首页')
+                # ★ v1.2.57：原生副本**一律**内联自愈探针。
+                #   （哪怕 native == 当前内容也要注入 —— 探针是还原流程的新契约，
+                #    少了它，已打开的桌面标签页在升级后唤不醒。）
+                out = inject_watchdog(native)
+                if native == data:
+                    return out, ('原生首页+自愈探针' if out != native else None)
+                return out, ('原生首页' + ('+自愈探针' if out != native else ''))
+            # ★ 无原生副本：走通用清理，但**探针必须补上** ——
+            #   还原流程的新契约与「有没有原生副本」无关。
             out = sanitize_html(data)
-            return (out, '通用清理（无原生首页）') if out != data else (data, None)
+            had = out != data
+            out2 = inject_watchdog(out)
+            if had:
+                return out2, '通用清理（无原生首页）+自愈探针'
+            return out2, ('原样保留+自愈探针' if out2 != data else None)
         if rel == 'fndesk.js' or rel.startswith('assets/'):
             return self.native_for(rel, data)
         return data, None

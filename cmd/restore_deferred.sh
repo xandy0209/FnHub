@@ -101,6 +101,36 @@ def norm(n):
         n = n[2:]
     return n
 
+# ★★ v1.2.57 自愈探针：还原后的首页必须内联它，否则已打开的桌面标签页
+#   在升级后**永远唤不醒**（老板 2026-12-14 实机反馈）。
+#   探针正文不在这里重复维护 —— 从**同目录的 restore_system.py** 里读，
+#   读不到就降级（不注入探针，仍完成中和，绝不因此失败）。
+#   ⚠️ 这段代码是被写成 restore_inline.py 后再执行的 ⇒ __file__ 不可靠
+#      ⇒ 用 FNHUB_GUARD_DIR 环境变量定位（由下面的调用处传入）。
+WATCHDOG = None
+try:
+    import importlib.util
+    _guard_dir = os.environ.get('FNHUB_GUARD_DIR', '') or os.path.dirname(
+        os.path.abspath(sys.argv[0]) if getattr(sys, 'argv', None) else '.')
+    _rs = os.path.join(_guard_dir, 'restore_system.py')
+    if os.path.isfile(_rs):
+        _spec = importlib.util.spec_from_file_location('rs_wd', _rs)
+        _mod = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_mod)
+        WATCHDOG = _mod.WATCHDOG_JS
+except Exception:
+    WATCHDOG = None
+
+def inject_watchdog(d):
+    if not WATCHDOG or not d:
+        return d
+    if b'data-fnrestore="watchdog"' in d:
+        return d
+    i = d.lower().find(b'</head>')
+    if i >= 0:
+        return d[:i] + WATCHDOG + d[i:]
+    return d + WATCHDOG
+
 def neutral_bytes(n, d):
     k = norm(n)
     if k in SCRIPTS:
@@ -117,11 +147,19 @@ def neutral_bytes(n, d):
             if (b'fnhub-' not in rd and b'fnstyle-' not in rd
                     and b'deskdata/fnhub.json?v=' not in rd
                     and b'deskdata/fnstyle.json?v=' not in rd):
+                # ★ v1.2.57: 原生首页也要内联自愈探针
+                if k == 'index.html':
+                    rd = inject_watchdog(rd)
                 return rd
     if k == 'index.html' and (b'fnhub-' in d or b'fnstyle-' in d):
         import re
         # ★ v1.2.53: strip both prefixes (injected script names keep the old one)
-        return re.sub(rb'<script[^>]*fn(?:hub|style)-[^>]*>\s*</script>', b'', d)
+        return inject_watchdog(
+            re.sub(rb'<script[^>]*fn(?:hub|style)-[^>]*>\s*</script>', b'', d))
+    # ★ v1.2.57: 首页即使「干净且没有 raw 副本」，也必须内联探针 ——
+    #   还原流程的新契约与「有没有原生副本」无关。
+    if k == 'index.html':
+        return inject_watchdog(d)
     return d
 
 if os.path.isfile(zip_path):
@@ -221,23 +259,46 @@ for base in (os.path.join(restore, 'tow'), www):
     for rel in ('index.html', 'fndesk.js'):
         p = os.path.join(base, rel)
         if os.path.isfile(p):
-            try: open(p, 'wb').write(neutral_bytes(rel, open(p, 'rb').read()))
+            # ★ v1.2.57 修复：**先读后写**（open(p,'wb') 会先截断文件，
+            #   后面的 open(p,'rb') 读到的将是空内容 ⇒ 写回 0 字节）
+            try:
+                with open(p, 'rb') as _f:
+                    _cur = _f.read()
+                with open(p, 'wb') as _f:
+                    _f.write(neutral_bytes(rel, _cur))
             except OSError: pass
     ad = os.path.join(base, 'assets')
     if os.path.isdir(ad):
         for n in os.listdir(ad):
             p = os.path.join(ad, n)
             if os.path.isfile(p) and (n.endswith('.js') or n.endswith('.css')):
-                try: open(p, 'wb').write(neutral_bytes('assets/' + n, open(p, 'rb').read()))
+                # ★ v1.2.57 修复：同样是「先读后写」
+                try:
+                    with open(p, 'rb') as _f:
+                        _cur = _f.read()
+                    with open(p, 'wb') as _f:
+                        _f.write(neutral_bytes('assets/' + n, _cur))
                 except OSError: pass
     print('inline: 已中和', base)
+# ★ v1.2.57 修复：**先读后写**。
+#   原实现 `open(p,'wb').write(open(p,'rb').read())` 是**自毁**的：
+#   open(p,'wb') 会**先把文件截断成 0 字节**，随后 open(p,'rb') 读到的
+#   已是空内容 ⇒ 写回去一个 0 字节的 index.html
+#   ⇒ fnOS 桌面页直接白屏。
+#   （只在「guard 脚本被删」的兜底路径触发，主路径用 restore_system.py 不受影响。）
 try:
     p = os.path.join(www, 'index.html')
-    open(p, 'wb').write(open(p, 'rb').read())
-except OSError: pass
+    if os.path.isfile(p):
+        with open(p, 'rb') as _f:
+            _content = _f.read()
+        with open(p, 'wb') as _f:
+            _f.write(_content)
+except OSError:
+    pass
 print('inline: 完成')
 PYCODE
-    python3 "${GUARD}/restore_inline.py" "$WWW" "$RESTORE" >> "$LOG" 2>&1
+    FNHUB_GUARD_DIR="$GUARD" python3 "${GUARD}/restore_inline.py" \
+        "$WWW" "$RESTORE" >> "$LOG" 2>&1
     dlog "内嵌兜底退出码 $?"
 else
     # 连 python3 都没有：写空配置 + 无操作脚本（绝不删，防 zip 重建复活）

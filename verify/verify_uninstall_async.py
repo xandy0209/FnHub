@@ -210,7 +210,13 @@ def async_phase_a():
     rec('A', '还原源 www.zip 注入脚本已中和',
         V.is_stub(z_after['login']) and V.is_stub(z_after['runtime']))
     rec('A', '还原源 www.zip 配置已中和', V.is_neutral(z_after['cfg']))
-    rec('A', '还原源 www.zip 首页恢复原生', z_after['html'] == V.NATIVE_HTML)
+    # ★ v1.2.57：还原后的首页 = **原生 + 内联自愈探针**
+    #   （老板实机反馈：升级后个性化没自动下发 —— 服务端下发成功，
+    #    但已打开的桌面标签页唤不醒 ⇒ 还原时必须内联探针）
+    _z_html, _z_wd = V.is_native_html(z_after['html'], True)
+    rec('A', '还原源 www.zip 首页恢复原生（剥掉自愈探针后）', _z_html)
+    rec('A', '还原源 www.zip 首页自愈探针恰好 1 个', _z_wd == 1,
+        'n=%d' % _z_wd)
     rec('A', 'tow/ 注入脚本已中和',
         V.is_stub((TOW / 'fnhub-login.js').read_bytes()) and
         V.is_stub((TOW / 'fnstyle-login.js').read_bytes()))
@@ -231,7 +237,7 @@ def async_phase_b(before):
             (GUARD / 'restore_now.log').read_text(errors='replace')[-160:]
             if (GUARD / 'restore_now.log').is_file() else 'MISSING'))
     rec('B', '★ 后台阶段才写 www/（首页恢复原生）',
-        (WWW / 'index.html').read_bytes() == V.NATIVE_HTML)
+        V.is_native_html((WWW / 'index.html').read_bytes(), True)[0])
     rec('B', '后台阶段 assets 主包恢复原生 R3',
         V.OLD_R3 in (WWW / 'assets/index-abc.js').read_bytes())
     rec('B', '后台阶段注入脚本变为 no-op stub',
@@ -275,7 +281,7 @@ def sync_hook():
     rec('D', '同步验证钩子回调返回 0', r.returncode == 0,
         (r.stdout + r.stderr)[-160:])
     rec('D', '同步钩子下 www/ 在回调返回时已还原',
-        (WWW / 'index.html').read_bytes() == V.NATIVE_HTML and
+        V.is_native_html((WWW / 'index.html').read_bytes(), True)[0] and
         V.is_neutral((WWW / 'deskdata/fnhub.json').read_bytes()))
     rec('D', '同步钩子不排程后台任务',
         not (GUARD / 'restore_pending').exists())

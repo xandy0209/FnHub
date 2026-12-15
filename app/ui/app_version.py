@@ -54,7 +54,7 @@ __APP_VERSION__ = "unset"
 
 # 兜底常量（万一 A/B/C 全失败，也不要返回 "0.0.0"）
 # "0.0.0" 是**灾难值**：它会让版本闸门恒判「需刷新」⇒ 无限重装循环。
-_FALLBACK = "1.2.56"
+_FALLBACK = "1.2.57"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
