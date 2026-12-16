@@ -107,3 +107,7 @@ curl -sL "https://github.com/xandy0209/FnHub/releases/tag/v1.2.67" \
 6. NAS 上「我产生的一切，收尾必须全清」；只删自己造的。
 7. **发 Release 必须带 `--notes $'\u200b'`**，发完抓页面核 `pre` 回填块 = 0
    （见本文第一节；`--notes ""` 会导致 commit 信息被回填到页面顶部）。
+   **直接用 `python3 verify/_make_release.py <版本号>`** —— 它写死零宽占位，
+   并自带「正文闸门」（回查 `body` 不等于 `U+200B` 就 `exit 1`）。
+   ⚠️ 这个脚本 2026-12-16 之前写的是 `f.write(vj["changelog"])`，
+   **每次发版都在往 Release 正文里塞整段中文更新说明** —— 这才是老板两次质问的根源，已修。
