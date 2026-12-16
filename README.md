@@ -109,12 +109,18 @@ FnHub 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
 
 从 [Releases 页面](https://github.com/xandy0209/FnHub/releases/latest) 下载最新版本的 `fnhub_<版本号>_all.fpk`。
 
-校验值（下载后可用 `sha256sum` 比对）：
+### 校验值
 
-```
-sha256  6e59170313d50388f34f387ed5d2191b1e6bb94cdf1a9d54d6b97e29ab2fb46d
-md5     c9c7b2afc50c55f440b2d8777c85dd1c
-大小    1780248 字节
+**以 [`version.json`](https://github.com/xandy0209/FnHub/blob/main/version.json) 为准** —— 里面的
+`sha256` / `md5` / `size` 三个字段随每次发版自动更新。本页**不写死**具体数值：写死的值必然过期，
+而且没人会发现它过期了。
+
+下载后在本机比对：
+
+```bash
+V=$(ls fnhub_*_all.fpk | head -1)    # 取当前目录下的安装包
+sha256sum "$V"
+# 输出与 version.json 的 sha256 一致即可
 ```
 
 ### 安装步骤
@@ -124,8 +130,9 @@ md5     c9c7b2afc50c55f440b2d8777c85dd1c
 **方式 B · 命令行**（宿主上以 root 执行）：
 
 ```bash
-trim-cli app install-fpk fnhub_1.2.53_all.fpk --dry-run --yes
-trim-cli app install-fpk fnhub_1.2.53_all.fpk --yes
+FPK=$(ls fnhub_*_all.fpk | head -1)  # 例如 fnhub_1.2.67_all.fpk
+trim-cli app install-fpk "$FPK" --dry-run --yes
+trim-cli app install-fpk "$FPK" --yes
 ```
 
 > ⚠️ **不支持覆盖安装**，升级需先卸载再装。卸载不会删除数据目录里的配置、主题与上传图片。
