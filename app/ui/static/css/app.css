@@ -6766,6 +6766,15 @@ input.di-ext-url::placeholder {
 }
 .sb-step-b { padding: 12px 13px; }
 
+/* v1.2.67：「重新扫描」并入第 2 步标题行右端（老板 2026-12-16）。
+   ★ auto 左外边距是唯一的「推到最右」手段 —— .sb-step-h 是 flex + gap:8px，
+     gap 只管固定间距，推不出去；也别加 .spacer 元素（标题行没有 flex:1 通道）。
+   ★ flex:0 0 auto 防窄屏被压扁成一字一行（.sb-step-h 没有 flex-wrap）。 */
+.sb-step-h > .btn {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
 .sb-ol { margin: 0 0 10px 0; padding-left: 20px; line-height: 1.75; font-size: 13px; }
 .sb-note {
   font-size: 12.5px;

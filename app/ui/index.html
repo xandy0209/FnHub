@@ -45,7 +45,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.66</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.67</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -432,8 +432,10 @@
     <div class="card">
       <header>
         <h2><span class="tools-ico" aria-hidden="true">💾</span> 系统重装备份</h2>
-        <span class="spacer"></span>
-        <button class="btn sm" id="btnSbScan" type="button">重新扫描</button>
+        <!-- ⚠️ v1.2.67：「重新扫描」按钮已从这里搬走 →
+             现在挂在第 2 步「备份内容预览」自己的标题行右端（见 #sbStep2）。
+             老板 2026-12-16 定：它只刷新第 2 步的预览清单，
+             放在整卡标题栏上语义过宽，容易让人以为它会「重扫整台机器」。 -->
       </header>
       <div class="body">
 
@@ -489,7 +491,11 @@
 
         <!-- 第 2 步：扫描预览 -->
         <div class="sb-step" id="sbStep2">
-          <div class="sb-step-h"><span class="sb-num">2</span> 备份内容预览</div>
+          <!-- 「重新扫描」的归属：本步骤自己的标题行右端（v1.2.67 从卡片 header 搬下来）。
+               ⚠️ id 必须仍是 #btnSbScan —— app.js 里按 id 绑定，搬 DOM 不用改 JS 一行。 -->
+          <div class="sb-step-h"><span class="sb-num">2</span> 备份内容预览
+            <button class="btn sm" id="btnSbScan" type="button">重新扫描</button>
+          </div>
           <div class="sb-step-b">
             <div class="sb-summary" id="sbSummary">正在扫描…</div>
             <div class="sb-list" id="sbItems"></div>
