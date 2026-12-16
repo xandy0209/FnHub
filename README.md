@@ -109,20 +109,6 @@ FnHub 自身在 fnOS **原生窗口标题栏**上提供两枚按钮：
 
 从 [Releases 页面](https://github.com/xandy0209/FnHub/releases/latest) 下载最新版本的 `fnhub_<版本号>_all.fpk`。
 
-### 校验值
-
-**以 [`version.json`](https://github.com/xandy0209/FnHub/blob/main/version.json) 为准** —— 里面的
-`sha256` / `md5` / `size` 三个字段随每次发版自动更新。本页**不写死**具体数值：写死的值必然过期，
-而且没人会发现它过期了。
-
-下载后在本机比对：
-
-```bash
-V=$(ls fnhub_*_all.fpk | head -1)    # 取当前目录下的安装包
-sha256sum "$V"
-# 输出与 version.json 的 sha256 一致即可
-```
-
 ### 安装步骤
 
 **方式 A · 应用中心**：fnOS「应用中心」→「手动安装」→ 选择 fpk 文件。
