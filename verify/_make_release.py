@@ -81,10 +81,19 @@ def main():
         sys.exit(1)
 
     with open(os.path.join(ROOT, "version.json"), encoding="utf-8") as f:
-        vj = json.load(f)
+        vj = json.load(f)      # noqa: F841 —— 仅保留是为了以后回验 version.json 与 release 一致
     notes_file = "/tmp/fnhub_release_notes_%s.md" % ver
     with open(notes_file, "w", encoding="utf-8") as f:
-        f.write(vj["changelog"])
+        # ★★★ 严禁把 changelog 写进 Release 正文（老板 2026-12-15 定稿：
+        #     「GitHub 发行版页面以后每个版本都不显示更新内容详情」）。
+        #     ⚠️ 这个脚本**原来就是把 vj["changelog"] 写进去的** ⇒ 正是老板两次质问
+        #        「为什么还有更新说明」的根源之一，已于 2026-12-16（v1.2.67）修掉。
+        # ⚠️ 也**不能留空**：body 为空时 GitHub 会**自动回填该 tag 的 commit 信息**
+        #    到页面顶部（v1.2.58 / 63 / 65 / 66 全部踩过）。
+        # ⚠️ HTML 注释占位同样不行：会被当原文转义，页面上看得见 `&lt;!-- --&gt;`。
+        # ⇒ 唯一有效：零宽空格 U+200B —— 页面那块彻底空白、肉眼无字符、不回填。
+        #   细则见 RELEASE_RULES.md 第一节。
+        f.write("\u200b")
     try:
         gh("release", "create", tag, "--repo", REPO,
            "--title", "v%s" % ver,
@@ -107,6 +116,17 @@ def main():
     for a in d.get("assets", []):
         same = "✅" if a.get("size") == local_size else "⚠️"
         print("     asset : %s  size=%s %s" % (a.get("name"), a.get("size"), same))
+
+    # ---- 4. 正文闸门：必须恰好是零宽空格（否则页面会显形）----
+    body = gh("release", "view", tag, "--repo", REPO, "--json", "body").stdout
+    body = (json.loads(body).get("body") or "")
+    if body == "\u200b":
+        print("     body  : U+200B（页面不显示任何说明）✅")
+    else:
+        print("     body  : %r ❌ 不是零宽空格 ⇒ 页面可能出现更新说明或 commit 回填！"
+              % body[:60])
+        print("             修法：gh release edit %s --notes $'\\u200b'" % tag)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
