@@ -1773,6 +1773,23 @@ def _http_fetch(url, timeout=_ICON_FETCH_TIMEOUT):
         return resp.read(), resp.headers.get("Content-Type") or ""
 
 
+def _svg_icon_to_png(data, size=256):
+    """SVG 字节 → RGBA PNG 字节；解析不了返回 None。
+
+    🔴 为什么自己写光栅化（v1.2.68）：NAS 上没有 rsvg-convert / cairo / PIL，
+       而现代 SPA 常常只提供 SVG favicon（MusicHub 的 /favicon.svg 就是：
+       没有 .ico、没有任何 PNG，未知路径全回退 index.html）。
+       老逻辑见 SVG 一律跳过 ⇒ 最后只剩纯蓝占位图。实现见 svg_icon.py。
+    """
+    if not data:
+        return None
+    try:
+        import svg_icon as _svg_icon
+        return _svg_icon.svg_to_png(data, size=size)
+    except Exception:
+        return None
+
+
 def fetch_container_icon(port, candidates=None, container=None):
     """从容器暴露的端口抓取真实图标。
 
@@ -1789,9 +1806,10 @@ def fetch_container_icon(port, candidates=None, container=None):
        ③ /favicon.png、/logo.png 等常见 PNG 路径
        ④ /apple-touch-icon.png（iOS 风格的 PNG，一般 180×180）
 
-    ⚠️ SVG 不做光栅化 —— NAS 上没有任何 SVG 渲染器（实测无 rsvg/cairo/Chrome），
-       纯 Python 光栅化 SVG 不可靠 ⇒ 命中 SVG 时**继续找下一个 PNG 候选**，
-       实在没有才降级为占位图。
+    v1.2.68：SVG 也可以了 —— NAS 上没有任何外部 SVG 渲染器（无 rsvg/cairo/Chrome），
+       改由 `svg_icon.py` 纯标准库光栅化（支持 rect/circle/path/渐变/描边/变换等）。
+       命中 SVG 时先尝试光栅化；解析不了（无 viewBox/无尺寸/不支持的语法）
+       才像以前一样**继续找下一个候选**，实在没有才降级为占位图。
     """
     if not port:
         return None, "容器没有暴露端口"
@@ -1837,8 +1855,11 @@ def fetch_container_icon(port, candidates=None, container=None):
                 return png, "ICO→PNG %s" % path
             tried.append("%s(ICO解码失败)" % path)
             continue
-        # SVG —— 无法光栅化，跳过继续找
+        # SVG —— 纯标准库光栅化成 PNG（v1.2.68）；解析不了再跳过继续找
         if "svg" in ctype or data[:5].lower() == b"<?xml" or b"<svg" in data[:400].lower():
+            png = _svg_icon_to_png(data)
+            if png:
+                return png, "SVG→PNG %s" % path
             tried.append("%s(SVG无法光栅化)" % path)
             continue
         tried.append("%s(未知类型 %s)" % (path, ctype or "?"))
@@ -1870,6 +1891,12 @@ def fetch_container_icon(port, candidates=None, container=None):
             png = ico_to_png(data)
             if png:
                 return png, "ICO→PNG(HTML解析) %s" % href
+        # SVG（<link rel="icon" href="/favicon.svg">）→ 纯标准库光栅化
+        if ("svg" in (ctype or "").lower() or data[:5].lower() == b"<?xml"
+                or b"<svg" in data[:4000].lower()):
+            png = _svg_icon_to_png(data)
+            if png:
+                return png, "SVG→PNG(HTML解析) %s" % href
 
     # ---- 兜底③：应用自带的官方 PNG 图标（外网）—— **按容器名绑定** ----
     # 🔴 OpenList 的 favicon 指向外网 SVG（res.oplist.org/logo/logo.svg），
@@ -3939,6 +3966,85 @@ def installed_shell_content_same(appname, fpk, bases=None):
     return True, "%d 个文件与缓存安装包完全一致" % len(members)
 
 
+def shell_icon_is_placeholder(fpk_path):
+    """壳 fpk 里的图标是不是**纯色占位图**（make_placeholder_icon）。
+
+    🔴 v1.2.68 新增。背景（老板 2026-12-18 反馈「musichub 桌面图标是空白蓝色图片」）：
+      musichub 是只给 SVG favicon 的 SPA ⇒ 老逻辑抓不到图标 ⇒ build_shell_fpk
+      降级用 make_placeholder_icon()（16×16 纯色 (120,160,240) 放大到 256/64）。
+      v1.2.68 让 SVG 能光栅化 ⇒ **新发布**的壳没问题了；但**已经发布过的壳**：
+      缓存 fpk 里装的仍是那张占位图 ⇒ 刷新闸门「内容一致 ⇒ 只改版本标记」
+      会把它原样留着 ⇒ 老板升级完 FnHub 桌面上还是蓝色方块。
+      ⇒ 刷新时先用本函数认出来：图标纯色 ⇒ 不许走「只改标记」，要重新抓图重生成。
+
+    判定：解 fpk 的 ICON_256.PNG（所有像素 RGBA 完全相同 ⇒ 占位图）。
+    读不出 / 解码失败 ⇒ False（保守，按普通壳处理，不折腾）。
+    """
+    try:
+        import tarfile as _tarfile
+        data = b""
+        with _tarfile.open(fpk_path, "r:gz") as tf:
+            for name in ("ICON_256.PNG", "./ICON_256.PNG"):
+                try:
+                    member = tf.getmember(name)
+                except Exception:
+                    continue
+                raw = tf.extractfile(member)
+                if raw is not None:
+                    data = raw.read()
+                    break
+        if not data:
+            return False
+        parsed = decode_png_rgba(data)
+        if not parsed:
+            return False
+        _w, _h, rows = parsed
+        first = rows[0][:4]
+        for row in rows:
+            for i in range(0, len(row), 4):
+                if row[i:i + 4] != first:
+                    return False
+        return True
+    except Exception:
+        return False
+
+
+def shell_placeholder_icon_recheck(cached_fpk, container):
+    """缓存壳图标是纯色占位图时，问一次容器「现在有没有真图标」。
+
+    🔴 v1.2.68 新增（供 refresh_published_shells 的「内容一致只改标记」分支调用）。
+      只在「缓存壳图标是纯色占位图」时才探测（正常壳零额外开销）。
+      探测走的是只读 HTTP（build_icon_pair），抓不到就照旧只改标记 ——
+      绝不为了换图白重装一轮（容器真没图标时重装也没用）。
+
+    返回 (need_regen: bool, note: str)：
+      (True,  "…") —— 图标是占位图，且容器现在能取到真实图标 ⇒ 重新生成+重装
+      (False, "…") —— 不需要走重新生成（图标本来就不是占位图 / 仍是占位图）
+    """
+    try:
+        is_ph = shell_icon_is_placeholder(cached_fpk)
+    except Exception:
+        is_ph = False
+    if not is_ph:
+        return False, ""
+    try:
+        port = _fpk_service_port(cached_fpk) or 0
+    except Exception:
+        port = 0
+    if port <= 0:
+        return False, "图标是纯色占位图，但壳里读不到端口 ⇒ 仅更新版本标记"
+    try:
+        icon_big, _icon_small, note = build_icon_pair(port, container=container)
+    except Exception as e:
+        return False, ("图标是纯色占位图，探测容器图标异常（%r）⇒ 仅更新版本标记"
+                       % (e,))
+    if icon_big:
+        return True, ("图标是纯色占位图，容器现在能取到真实图标（%s）"
+                      % note)
+    return False, ("图标是纯色占位图，容器仍未取到真实图标（%s）⇒ 仅更新版本标记"
+                   % note)
+
+
 def mark_shell_version(appname, version, bases=None):
     """只把壳的 `ui/shell_version` 标记改写成 version（不卸载、不重装）。
 
@@ -4335,6 +4441,8 @@ def _refresh_published_shells_locked(dry_run=False, only=None):
         #   ⇒ 现在：缓存里有副本 ⇒ 直接卸载旧壳 + 装副本（参数原样保留）；
         #      没有副本（老版本发布时没留）⇒ 退回重新生成的路径。
         _cached = _cached_shell_fpk(pkg)
+        # 🔴 v1.2.68：缓存壳图标是纯色占位图（且容器现在能取到真图标）⇒ 走重新生成
+        _regen_for_icon = False
         if _cached:
             # ------------------------------------------------------------------
             # ★★★ v1.2.64 提速关键：**先比内容，一致就只改标记**
@@ -4352,30 +4460,52 @@ def _refresh_published_shells_locked(dry_run=False, only=None):
             #   ⇒ 一律走下面的完整重装，绝不因为想快就跳过真需要的更新。
             # ------------------------------------------------------------------
             _same, _why_same = installed_shell_content_same(pkg, _cached)
+            _icon_note = ""
             if _same:
-                _ok_m, _msg_m = mark_shell_version(pkg, cur_app)
-                if _ok_m:
-                    item["action"] = "marked"
-                    item["message"] = ("内容与缓存安装包完全一致（%s）"
-                                       "⇒ 只更新版本标记，免重装" % _why_same)
-                    report["marked"].append(pkg)
+                # 🔴🔴🔴 v1.2.68：**缓存壳的图标是纯色占位图 ⇒ 不许只改标记**
+                #   （musichub：SVG-only 图标老逻辑抓不到 ⇒ 占位图被打进壳；
+                #     「内容一致」分支会把它永久留着 ⇒ 升级后桌面还是蓝色方块）
+                #   ⇒ 先只读探一次容器现在有没有真图标：
+                #       · 有 ⇒ 跳过「只改标记 / 缓存原样重装」，走下面重新生成
+                #              （publish_to_desktop 会抓新图标并覆盖缓存副本）
+                #       · 没有 ⇒ 照旧只改版本标记（容器真没图标，重装也没用）
+                try:
+                    _regen_for_icon, _icon_note = shell_placeholder_icon_recheck(
+                        _cached, container)
+                except Exception as _e:
+                    _regen_for_icon = False
+                    _icon_note = "占位图复查异常（%r）" % (_e,)
+                if not _regen_for_icon:
+                    _ok_m, _msg_m = mark_shell_version(pkg, cur_app)
+                    if _ok_m:
+                        item["action"] = "marked"
+                        item["message"] = ("内容与缓存安装包完全一致（%s）"
+                                           "⇒ 只更新版本标记，免重装" % _why_same)
+                        if _icon_note:
+                            item["message"] = "%s；%s" % (_icon_note,
+                                                         item["message"])
+                        report["marked"].append(pkg)
+                        report["items"].append(item)
+                        continue
+                    # 标记写不进去（目录只读/权限）⇒ 退回完整重装，别把壳留在「判需刷新」状态
+                    item["message"] = "标记改写失败（%s），改用完整重装" % _msg_m
+            if _regen_for_icon:
+                # 图标本就要换 ⇒ 缓存 fpk 里的占位图不能原样装回去
+                item["message"] = "%s，改用重新生成" % _icon_note
+            else:
+                try:
+                    _ok, _msg = reinstall_shell_from_cache(
+                        pkg, title=sh.get("title"), container_name=container)
+                except Exception as e:
+                    _ok, _msg = False, "缓存重装异常：%r" % (e,)
+                if _ok:
+                    item["action"] = "updated"
+                    item["message"] = "已用缓存安装包原样重装：%s" % _msg
+                    report["updated"].append(pkg)
                     report["items"].append(item)
                     continue
-                # 标记写不进去（目录只读/权限）⇒ 退回完整重装，别把壳留在「判需刷新」状态
-                item["message"] = "标记改写失败（%s），改用完整重装" % _msg_m
-            try:
-                _ok, _msg = reinstall_shell_from_cache(
-                    pkg, title=sh.get("title"), container_name=container)
-            except Exception as e:
-                _ok, _msg = False, "缓存重装异常：%r" % (e,)
-            if _ok:
-                item["action"] = "updated"
-                item["message"] = "已用缓存安装包原样重装：%s" % _msg
-                report["updated"].append(pkg)
-                report["items"].append(item)
-                continue
-            # 缓存重装失败 ⇒ 退回重新生成（记录原因，不静默吞掉）
-            item["message"] = "缓存重装失败（%s），改用重新生成" % _msg
+                # 缓存重装失败 ⇒ 退回重新生成（记录原因，不静默吞掉）
+                item["message"] = "缓存重装失败（%s），改用重新生成" % _msg
         try:
             res = publish_to_desktop(container, title=sh.get("title"),
                                      bypass_version_gate=True,
@@ -4387,7 +4517,11 @@ def _refresh_published_shells_locked(dry_run=False, only=None):
             res = {"success": False, "error": "重发异常：%r" % (e,)}
         if res.get("success"):
             item["action"] = "updated"
-            item["message"] = res.get("message") or "已更新"
+            if _regen_for_icon:
+                item["message"] = ("已因占位图重新抓取图标并生成桌面入口：%s"
+                                   % (res.get("message") or "已更新"))
+            else:
+                item["message"] = res.get("message") or "已更新"
             report["updated"].append(pkg)
         else:
             item["action"] = "failed"
