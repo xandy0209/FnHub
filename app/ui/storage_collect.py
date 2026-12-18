@@ -343,14 +343,25 @@ def collect_volumes():
         if ds:
             d = ds[0]
             candidates = [d["mount"]]
+    states = disk_power_states()
     for vol in candidates:
         try:
             if vol in seen or not os.path.isdir(vol):
                 continue
             seen.add(vol)
-            usage = disk_usage(vol)
-            if not usage or not usage["total"]:
-                continue
+            # 休眠保护（v1.2.69，与 collect_disks 同口径）：statvfs 可能唤醒
+            # STANDBY 的硬盘。盘休眠时沿用上次缓存；服务刚启动且盘就休眠
+            # （尚无缓存）时跳过该池，绝不主动唤醒。
+            sleeping = mount_on_standby(vol, states)
+            if sleeping:
+                usage = _DISK_USAGE_CACHE.get(vol)
+                if not usage or not usage.get("total"):
+                    continue
+            else:
+                usage = disk_usage(vol)
+                if not usage or not usage["total"]:
+                    continue
+                _DISK_USAGE_CACHE[vol] = dict(usage)
             volumes.append({
                 "name": os.path.basename(vol),
                 "path": vol,
@@ -359,6 +370,7 @@ def collect_volumes():
                 "totalText": _dsize(usage["total"]),
                 "usedText": _dsize(usage["used"]),
                 "freeText": _dsize(usage["free"]),
+                "standby": bool(sleeping),
             })
         except Exception:
             continue
