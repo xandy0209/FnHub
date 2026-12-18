@@ -412,6 +412,26 @@
       /* 任务栏浮在桌面之上（fnOS 原本给的是 z-[1]，横置后要盖住底部图标） */
       '[data-' + K + '="root"]{z-index:10 !important;}',
 
+      /* ================================================================
+       * 右键菜单（Semi Dropdown trigger=contextMenu）浮在任务栏之上
+       *
+       * 根因（从 fnOS 主包 index-*.js 的共享组件 RH 逆向）：
+       *   trigger=contextMenu 时，菜单 portal 到 body 下的定位锚点
+       *   <div class="mt-[2px] absolute" style="left/top=光标坐标">；
+       *   共享组件只给「非右键」浮层加了 z-[10000]，右键菜单分支**没加**，
+       *   文件管理器也**没传** popperContainerClassName（桌面图标菜单手动传了
+       *   z-[10022]，所以只有桌面右键正常）。
+       *   菜单本体 .semi-dropdown-wrapper 虽自带 z-index:1050，但它的父级
+       *   Popper 带 transform ⇒ 形成**匿名层叠上下文**（z-index:auto），
+       *   1050 被困在里面；整个锚点相对任务栏（z-index:10）更低 ⇒
+       *   任务栏沉底后，右键菜单底部垂进 60px 任务栏带的部分被盖住。
+       *
+       * 解法：给 body 直接子级的右键菜单锚点提层到 10001（> 任务栏 10），
+       *   不改菜单定位、不改 fnOS 的组件代码，位置仍由 Popper 自己算。
+       *   只命中「absolute + mt-[2px]」这一右键菜单专属锚点，不影响其他浮层。
+       * ================================================================ */
+      'body > div.absolute.mt-\\[2px\\]{z-index:10001 !important;}',
+
       /* 桌面图标区：底部留白 + 避免最后一排被任务栏遮住 */
       '[data-' + K + '="desk-inner"] .box-border.flex.size-full.flex-col.flex-wrap{',
       'padding-bottom:60px !important;',

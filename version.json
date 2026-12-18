@@ -1,11 +1,11 @@
 {
-  "version": "1.2.69",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.69/fnhub_1.2.69_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.69/fnhub_1.2.69_all.fpk",
-  "changelog": "1.2.69：★ 存储池 /volN 容量采集补上休眠保护（与 collect_disks 同口径，休眠盘不再被 statvfs 碰）。① 【来源】老板 2026-12-18 问「软件中的硬盘巡检会不会影响硬盘的休盘？」，核查时发现 collect_volumes() 对 /volN 每轮直接 os.statvfs()，没有像 collect_disks() 那样先 mount_on_standby 跳过；老板拍板「按 collect_disks 的口径给 volN 补上 mount_on_standby」。② 【改动 app/ui/storage_collect.py collect_volumes()】循环前取一次 states = disk_power_states()；每池 sleeping = mount_on_standby(vol, states)；休眠池只读 _DISK_USAGE_CACHE，无缓存则跳过该池（绝不 statvfs）；非休眠池 disk_usage(vol) 成功后写入 _DISK_USAGE_CACHE 供之后休眠时沿用；volume 条目新增 standby: bool(sleeping)（与 collect_disks entry 对齐，其余字段与顺序不变）。③ 【探针】新增 verify/probe_volumes_standby.py 14/14（V1a 休眠池沿用缓存不调 disk_usage / V1b 非休眠池写缓存 / V1c standby 字段与缓存值 / V2a 休眠无缓存跳过且不 statvfs / V3a 全休眠无缓存返回 [] 零调用 / V4 disk_power_states 每轮只调 1 次；4 变异全命中：M1 if sleeping 恒不成立→红 V1a,V1c,V2a,V3a / M2 不传 states→红 V4 / M3 不写缓存→红 V1b / M4 standby 字段恒 False→红 V1c）；回归 verify_storage_collect.py 120/120、verify_storage_scan_flow.py 32/32。④ 【诚实边界】只在开发机用桩验证，NAS 未安装/未升级/未启停（老板手动更新）；非休眠池输出与旧版一致仅多 standby 字段；休眠盘无缓存时该池暂不出现在 volumes 中（与 collect_disks 行为一致），盘醒后下一轮自动恢复。",
-  "sha256": "392fee24ac5d52c9c5a0d2abba95425f6c3f837739db0dc83289c73e75a91fde",
-  "md5": "6faf0f899d80f52b75ac6f435e47b9c7",
-  "size": 1853638,
-  "releaseDate": "2026-12-18T06:26:36Z",
-  "publishedAt": "2026-12-18T06:26:36Z"
+  "version": "1.2.70",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.70/fnhub_1.2.70_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.70/fnhub_1.2.70_all.fpk",
+  "changelog": "1.2.70：★ 任务栏沉底后右键菜单底部不再被任务栏挡住（文件管理器「详细信息」等最下方菜单项可见可点）。① 【来源】老板 2026-12-18 截图反馈：任务栏下沉后文件右键菜单最下方被任务栏遮挡。② 【根因】fnOS 共享 Dropdown 组件 trigger=contextMenu 时，portal 到 body 的右键菜单锚点（div.absolute.mt-[2px]）缺 z-index；菜单本体 .semi-dropdown-wrapper 的 z-index:1050 被 Popper 的 transform 匿名层叠上下文困住，整体低于任务栏 z-index:10；桌面图标右键因调用方传了 popperContainerClassName z-[10022] 所以正常。③ 【改动 app/ui/static/js/fnhub-runtime.js（applyTaskbar 注入样式表）】新增规则 body > div.absolute.mt-[2px]{z-index:10001 !important;}，不改菜单定位，只命中右键菜单专属锚点。④ 【探针】新增 verify/probe_taskbar_context_menu.py 9/9（elementFromPoint 真实命中测试：C1 菜单底部命中菜单自身 / C2 上部仍命中菜单 / C3 任务栏带内菜单外仍命中任务栏 / C4 锚点 z-index=10001 / C5 普通 popover 未被误提层 / M1 变异删规则后复现原 bug 底部退回命中 taskbar）；回归 verify_popover_single_shot.py 25/25。⑤ 【边界】开发机同构 DOM 验证；NAS 未安装/未升级/未启停（老板手动更新）。",
+  "sha256": "27f5af646681a78f88be25cf8bbe0db6fb32c7109b796f1b73faf5f47419d4e6",
+  "md5": "1bd3ad16344a30ade3b844367b908728",
+  "size": 1853993,
+  "releaseDate": "2026-12-18T14:34:02Z",
+  "publishedAt": "2026-12-18T14:34:02Z"
 }
