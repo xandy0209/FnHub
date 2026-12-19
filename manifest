@@ -1,5 +1,5 @@
 appname             = fnhub
-version              = 1.2.74
+version              = 1.2.75
 display_name        = FnHub
 desc                = 飞牛 fnOS 个性化与效率增强工具箱：集中管理系统标题栏、登录页、壁纸、毛玻璃、任务栏等个性化项，内置多源主题库一键应用；提供系统监控与常用系统工具；可将 Docker 应用发布为桌面入口并自动跟随更新；卸载后自动还原系统默认样式。
 platform            = all
@@ -15,5 +15,5 @@ desktop_applaunchname= fnhub.main
 service_port        = 9910
 checkport           = false
 ctl_stop            = true
-changelog= 1.2.74：★ 重装备份页两张卡片支持收起/展开：「💾 系统重装备份」与「♻️ 从备份包恢复」与全站卡片一致——标题栏整体可点、折叠钮在标题栏最右、默认收起（不记忆手动展开，刷新回到收起）；展开后的内容、按钮与流程与之前完全一致，卡片内按钮点击不会误触发折叠。
-checksum              = e206331415dd7ad2af04894ac68b499f
+changelog= 1.2.75：★ 「☁ 资料云备份」顶部标题栏新增「使用要求」标识（ⓘ）：悬停或点击在标题下方浮动显示前置条件说明（云端存储 OpenList、rclone.conf 配置、首次配置目录映射、环境自检、本地目录权限与只增不删），点击可固定、移出/点外部/Esc 收起；文案移植自原独立应用安装向导的 5 点说明并适配 FnHub 内使用。
+checksum              = 9e3fc49ff665a52f47cea14654e53e80

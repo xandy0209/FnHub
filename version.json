@@ -1,11 +1,11 @@
 {
-  "version": "1.2.74",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.74/fnhub_1.2.74_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.74/fnhub_1.2.74_all.fpk",
-  "changelog": "1.2.74：★ 重装备份页两张卡片支持收起/展开：「💾 系统重装备份」与「♻️ 从备份包恢复」与全站卡片一致——标题栏整体可点、折叠钮在标题栏最右、默认收起（不记忆手动展开，刷新回到收起）；展开后的内容、按钮与流程与之前完全一致，卡片内按钮点击不会误触发折叠。",
-  "sha256": "10c2f8eec5bfccf9877170b8fd1253070c614b348477a6f34f7aa42b3c006135",
-  "md5": "20c54456423dd2020365add908ed81ef",
-  "size": 1903773,
-  "releaseDate": "2026-12-19T13:51:54Z",
-  "publishedAt": "2026-12-19T13:51:54Z"
+  "version": "1.2.75",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.75/fnhub_1.2.75_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.75/fnhub_1.2.75_all.fpk",
+  "changelog": "1.2.75：★ 「☁ 资料云备份」顶部标题栏新增「使用要求」标识（ⓘ）：悬停或点击在标题下方浮动显示前置条件说明（云端存储 OpenList、rclone.conf 配置、首次配置目录映射、环境自检、本地目录权限与只增不删），点击可固定、移出/点外部/Esc 收起；文案移植自原独立应用安装向导的 5 点说明并适配 FnHub 内使用。",
+  "sha256": "633df0a8b7ad95c34f807089d584e13b5412ec33314e94175433d06618a422f2",
+  "md5": "75ab6ea41c7293f76fa374b978f1e080",
+  "size": 1905155,
+  "releaseDate": "2026-12-19T13:58:53Z",
+  "publishedAt": "2026-12-19T13:58:53Z"
 }

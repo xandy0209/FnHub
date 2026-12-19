@@ -988,6 +988,45 @@
       });
 
       $("btnConfig").addEventListener("click", openConfig);
+
+      // 顶部「使用要求」标识（v1.2.75）：悬停展开、点击固定、移出/Esc/点外面收起
+      (function () {
+        var req = $("cbReq"), btn = $("cbReqBtn"), pop = $("cbReqPop");
+        if (!req || !btn || !pop) return;
+        var hideTimer = null, pinned = false;
+        function show(on) {
+          if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          if (on) {
+            pop.hidden = false;
+            req.classList.add("open");
+            btn.setAttribute("aria-expanded", "true");
+          } else {
+            req.classList.remove("open");
+            btn.setAttribute("aria-expanded", "false");
+            pop.hidden = true;
+            pinned = false;
+          }
+        }
+        req.addEventListener("mouseenter", function () { show(true); });
+        req.addEventListener("mouseleave", function () {
+          if (pinned) return;
+          hideTimer = setTimeout(function () { show(false); }, 180);
+        });
+        btn.addEventListener("focus", function () { show(true); });
+        btn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          if (pinned && req.classList.contains("open")) { show(false); return; }
+          pinned = true;
+          show(true);
+        });
+        document.addEventListener("click", function (ev) {
+          if (!req.contains(ev.target)) show(false);
+        });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape" && req.classList.contains("open")) show(false);
+        });
+      })();
+
       $("banner").addEventListener("click", function (ev) {
         var b = ev.target.closest("[data-act=\"open-config\"]");
         if (b) openConfig();

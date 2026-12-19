@@ -46,7 +46,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.74</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.75</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -640,7 +640,25 @@
       <div class="cb-brand">
         <div class="cb-logo" aria-hidden="true">☁</div>
         <div style="min-width:0">
-          <h2 class="cb-title">资料云备份</h2>
+          <div class="cb-title-row">
+            <h2 class="cb-title">资料云备份</h2>
+            <!-- 前置条件入口：悬停/点击浮动显示使用要求（移植自独立应用安装向导的几点说明） -->
+            <span class="cb-req" id="cbReq">
+              <button class="cb-req-btn" id="cbReqBtn" type="button"
+                      aria-haspopup="true" aria-expanded="false"
+                      aria-controls="cbReqPop" aria-describedby="cbReqPop">使用要求</button>
+              <div class="cb-req-pop" id="cbReqPop" role="tooltip" hidden>
+                <div class="cb-req-head">使用前请确认以下要求</div>
+                <ol class="cb-req-list">
+                  <li><b>云端存储</b>：需要先在 NAS 上安装并运行 OpenList（Docker 容器或应用中心安装），并在 OpenList 中添加至少一个存储（如天翼云盘、WebDAV 等）；也可使用其它 rclone 支持的存储（S3、WebDAV 等），但需要自行准备 rclone remote 配置。</li>
+                  <li><b>rclone 配置</b>：在资料云备份的数据目录下的 rclone.conf 中配置好对应存储的 remote（OpenList 场景默认 remote 名为 openlist，类型为 WebDAV，指向 OpenList 服务）；数据目录首次启动自动创建。</li>
+                  <li><b>首次配置</b>：默认不预置任何备份目录映射，未配置映射前不会执行备份。请点击右上角「配置」，添加「本地目录 → 云端目录」映射并保存。</li>
+                  <li><b>环境自检</b>：本页会自动检测 OpenList 是否安装、是否运行以及是否已配置存储，未满足要求时在页面顶部给出提示。</li>
+                  <li><b>本地目录</b>：请确保要备份的本地目录存在且 NAS 对其有读取权限；备份采用增量上传（只增不删），不会删除云端已有文件。</li>
+                </ol>
+              </div>
+            </span>
+          </div>
           <p class="cb-sub" id="subTitle">本地目录 → 云端目录 · OpenList WebDAV</p>
         </div>
       </div>

@@ -38,6 +38,69 @@
   margin: 2px 0 0; color: var(--text-muted); font-size: .78rem;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* 前置条件入口（v1.2.75）：「使用要求」标识 + 浮动说明浮层（移植自独立应用安装向导） */
+#panel-cloudbackup .cb-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+#panel-cloudbackup .cb-req { position: relative; display: inline-flex; }
+#panel-cloudbackup .cb-req-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 9px 0 6px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  background: var(--accent-soft); color: var(--accent);
+  font-family: inherit; font-size: .72rem; font-weight: 600; line-height: 1; white-space: nowrap;
+  cursor: help;
+  transition: background .15s, border-color .15s;
+}
+#panel-cloudbackup .cb-req-btn::before {
+  content: "i"; width: 13px; height: 13px; border-radius: 50%;
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  border: 1px solid currentColor;
+  font-size: .6rem; font-weight: 700; line-height: 1; font-style: normal;
+  font-family: Georgia, "Times New Roman", serif;
+}
+#panel-cloudbackup .cb-req-btn:hover,
+#panel-cloudbackup .cb-req-btn:focus-visible,
+#panel-cloudbackup .cb-req.open .cb-req-btn {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: none;
+}
+#panel-cloudbackup .cb-req-pop {
+  position: absolute; top: calc(100% + 9px); left: -8px; z-index: 80;
+  width: min(460px, calc(100vw - 40px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .08);
+  text-align: left; white-space: normal;
+}
+#panel-cloudbackup .cb-req-pop[hidden] { display: none !important; }
+#panel-cloudbackup .cb-req-pop::before {
+  content: ""; position: absolute; top: -5px; left: 16px; width: 9px; height: 9px;
+  background: var(--bg-card);
+  border-left: 1px solid var(--border-strong); border-top: 1px solid var(--border-strong);
+  transform: rotate(45deg);
+}
+#panel-cloudbackup .cb-req.open .cb-req-pop { animation: cb-req-in .16s ease-out; }
+@keyframes cb-req-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+#panel-cloudbackup .cb-req-head {
+  margin: 0 0 8px; font-size: .82rem; font-weight: 650; color: var(--text-primary);
+}
+#panel-cloudbackup .cb-req-list {
+  margin: 0; padding: 0 0 0 1.35em;
+  display: flex; flex-direction: column; gap: 6px;
+  font-size: .78rem; line-height: 1.62; color: var(--text-secondary);
+}
+#panel-cloudbackup .cb-req-list li::marker { color: var(--accent); font-weight: 600; }
+#panel-cloudbackup .cb-req-list b { color: var(--text-primary); font-weight: 650; }
+@media (prefers-reduced-motion: reduce) {
+  #panel-cloudbackup .cb-req.open .cb-req-pop { animation: none; }
+}
 #panel-cloudbackup .cb-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #panel-cloudbackup .btn.cb-btn-warn {
   color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, transparent);
