@@ -1,11 +1,11 @@
 {
-  "version": "1.2.72",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.72/fnhub_1.2.72_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.72/fnhub_1.2.72_all.fpk",
-  "changelog": "1.2.72：★ 两项界面整合：① 【☁ 资料云备份】原 FnCloudBackup（rclone 本地↔云端增量备份）整体融合进 FnHub（方案 B）——不再需要独立应用与独立端口/HTTP 服务；标签栏新增「☁ 资料云备份」位于「💾 重装备份」之后；配置由居中弹窗改为右侧滑出抽屉；保留多组目录映射、定时/手动备份、实时进度/速率/ETA/趋势图/运行日志、企微 webhook、目录浏览；剥离自带软件更新与 fnOS 应用中心 RPC（统一由 FnHub 更新）、去掉 /vol1 路径硬编码；自动继承存量数据目录 /volN/1000/dockers/rclone-photo-backup（rclone.conf/pb.db/rclone），可用 FNHUB_CLOUD_BACKUP_DIR 覆盖。② 【🎬 Fn在线影视插件】从「🧰 系统工具」中拆出，单独成标签位于「☁ 资料云备份」之后；单卡片标签页默认展开（仍保留折叠按钮）；切到该标签时才懒加载插件状态，不再拖慢系统工具页；安装/升级/版本监测能力不变。",
-  "sha256": "81455a45e3f00e38f2f04e916a410800223b3e04c4703f0f00caf1857f159441",
-  "md5": "b7167985bb34fa4a88493dce7946396e",
-  "size": 1903976,
-  "releaseDate": "2026-12-19T13:32:55Z",
-  "publishedAt": "2026-12-19T13:32:55Z"
+  "version": "1.2.73",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.73/fnhub_1.2.73_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.73/fnhub_1.2.73_all.fpk",
+  "changelog": "1.2.73：★ 两项界面整合：① 【☁ 资料云备份】原 FnCloudBackup（rclone 本地↔云端增量备份）整体融合进 FnHub（方案 B）——不再需要独立应用与独立端口/HTTP 服务；标签栏新增「☁ 资料云备份」位于「💾 重装备份」之后；配置由居中弹窗改为右侧滑出抽屉；保留多组目录映射、定时/手动备份、实时进度/速率/ETA/趋势图/运行日志、企微 webhook、目录浏览；剥离自带软件更新与 fnOS 应用中心 RPC（统一由 FnHub 更新）、去掉 /vol1 路径硬编码；自动继承存量数据目录 /volN/1000/dockers/rclone-photo-backup（rclone.conf/pb.db/rclone），可用 FNHUB_CLOUD_BACKUP_DIR 覆盖。② 【🎬 Fn在线影视插件】从「🧰 系统工具」中拆出，单独成标签位于「☁ 资料云备份」之后；单卡片标签页默认展开（仍保留折叠按钮）；切到该标签时才懒加载插件状态，不再拖慢系统工具页；安装/升级/版本监测能力不变。",
+  "sha256": "1c35f55f0d5f080e398416491cf1c1c2db1c6c573ef0a6122701099f542e3507",
+  "md5": "890997d51b3e747a6146325a0c08992a",
+  "size": 1903969,
+  "releaseDate": "2026-12-19T13:39:01Z",
+  "publishedAt": "2026-12-19T13:39:01Z"
 }
