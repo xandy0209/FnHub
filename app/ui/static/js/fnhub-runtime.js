@@ -413,24 +413,24 @@
       '[data-' + K + '="root"]{z-index:10 !important;}',
 
       /* ================================================================
-       * 右键菜单（Semi Dropdown trigger=contextMenu）浮在任务栏之上
+       * 右键菜单（共享 Dropdown trigger=contextMenu）浮在任务栏之上
        *
-       * 根因（从 fnOS 主包 index-*.js 的共享组件 RH 逆向）：
-       *   trigger=contextMenu 时，菜单 portal 到 body 下的定位锚点
-       *   <div class="mt-[2px] absolute" style="left/top=光标坐标">；
-       *   共享组件只给「非右键」浮层加了 z-[10000]，右键菜单分支**没加**，
-       *   文件管理器也**没传** popperContainerClassName（桌面图标菜单手动传了
-       *   z-[10022]，所以只有桌面右键正常）。
-       *   菜单本体 .semi-dropdown-wrapper 虽自带 z-index:1050，但它的父级
-       *   Popper 带 transform ⇒ 形成**匿名层叠上下文**（z-index:auto），
-       *   1050 被困在里面；整个锚点相对任务栏（z-index:10）更低 ⇒
-       *   任务栏沉底后，右键菜单底部垂进 60px 任务栏带的部分被盖住。
+       * v1.2.70 打错了元素：`body > div.absolute.mt-[2px]` 只是**空的定位锚点**
+       * （style left/top = 光标坐标）。真正渲染菜单的 Popper 走
+       * XFe.Popper → Portal(container=document.body) ⇒ 菜单根节点是
+       * **另一个** body 直接子级：
+       *   <div role="tooltip" style="position:fixed;top:0;left:0;transform:translate(...)">
+       * 而 popperContainerClassName 只给了「非右键」分支 z-[10000]，
+       * 文件管理器也没传 popperContainerClassName（桌面图标菜单传了
+       * z-[10022]，所以只有桌面右键正常）⇒ 这个 Popper 根 z-index:auto，
+       * 输给任务栏（z-index:10）⇒ 底部垂进 60px 任务栏带的部分被盖住。
        *
-       * 解法：给 body 直接子级的右键菜单锚点提层到 10001（> 任务栏 10），
-       *   不改菜单定位、不改 fnOS 的组件代码，位置仍由 Popper 自己算。
-       *   只命中「absolute + mt-[2px]」这一右键菜单专属锚点，不影响其他浮层。
+       * 解法：给「没有自带 z-[…] 的 body 级 Popper 根」提层到 10001。
+       *   带 z-[10000] / z-[10022] 的浮层（普通下拉、桌面右键菜单）已被
+       *   :not([class*="z-["]) 排除，不改变它们原有层级。
+       *   菜单内部仍是 fnOS 自己的结构，位置由 Popper 自己算。
        * ================================================================ */
-      'body > div.absolute.mt-\\[2px\\]{z-index:10001 !important;}',
+      'body > div[role="tooltip"]:not([class*="z-["]){z-index:10001 !important;}',
 
       /* 桌面图标区：底部留白 + 避免最后一排被任务栏遮住 */
       '[data-' + K + '="desk-inner"] .box-border.flex.size-full.flex-col.flex-wrap{',
