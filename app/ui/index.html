@@ -46,7 +46,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.73</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.74</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -438,13 +438,27 @@
        ⇒ 「系统工具」的卡片宽度/排版与其它标签页对不上。 -->
   <!-- ====================== 重装备份（v1.2.61，备份侧） ====================== -->
   <div class="panel" id="panel-backup">
-    <div class="card">
+    <!-- 重装备份页两张卡片（系统重装备份 / 从备份包恢复）：
+         ★ 2026-12-19 老板需求：提供收起/展开能力（与全站卡片一致）——
+           data-card-id 走 card-fold.js 的全局委托；折叠钮放标题行最后；
+           标题栏整体可点（card-fold 自动打 data-card-head-clickable）；
+           按全站约定默认收起（data-card-default-folded="1"，不记忆手动展开）。 -->
+    <div class="card" id="sbBackupCard" data-card-id="sb-backup" data-card-default-folded="1">
       <header>
         <h2><span class="tools-ico" aria-hidden="true">💾</span> 系统重装备份</h2>
+        <span class="spacer"></span>
         <!-- ⚠️ v1.2.67：「重新扫描」按钮已从这里搬走 →
              现在挂在第 2 步「备份内容预览」自己的标题行右端（见 #sbStep2）。
              老板 2026-12-16 定：它只刷新第 2 步的预览清单，
              放在整卡标题栏上语义过宽，容易让人以为它会「重扫整台机器」。 -->
+        <button class="btn sm icon-btn card-fold" type="button"
+                data-card-fold="sb-backup" title="展开" aria-label="展开"
+                aria-expanded="false">
+          <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
       </header>
       <div class="body">
 
@@ -557,11 +571,19 @@
     </div>
 
     <!-- ====================== 从备份包恢复（v1.2.63） ====================== -->
-    <div class="card" id="sbRestoreCard">
+    <div class="card" id="sbRestoreCard" data-card-id="sb-restore" data-card-default-folded="1">
       <header>
         <h2><span class="tools-ico" aria-hidden="true">♻️</span> 从备份包恢复</h2>
         <span class="spacer"></span>
         <button class="btn sm" id="btnSbPreview" type="button">预览恢复计划</button>
+        <button class="btn sm icon-btn card-fold" type="button"
+                data-card-fold="sb-restore" title="展开" aria-label="展开"
+                aria-expanded="false">
+          <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
       </header>
       <div class="body">
 

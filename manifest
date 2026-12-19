@@ -1,5 +1,5 @@
 appname             = fnhub
-version              = 1.2.73
+version              = 1.2.74
 display_name        = FnHub
 desc                = 飞牛 fnOS 个性化与效率增强工具箱：集中管理系统标题栏、登录页、壁纸、毛玻璃、任务栏等个性化项，内置多源主题库一键应用；提供系统监控与常用系统工具；可将 Docker 应用发布为桌面入口并自动跟随更新；卸载后自动还原系统默认样式。
 platform            = all
@@ -15,5 +15,5 @@ desktop_applaunchname= fnhub.main
 service_port        = 9910
 checkport           = false
 ctl_stop            = true
-changelog= 1.2.73：★ 两项界面整合：① 【☁ 资料云备份】原 FnCloudBackup（rclone 本地↔云端增量备份）整体融合进 FnHub（方案 B）——不再需要独立应用与独立端口/HTTP 服务；标签栏新增「☁ 资料云备份」位于「💾 重装备份」之后；配置由居中弹窗改为右侧滑出抽屉；保留多组目录映射、定时/手动备份、实时进度/速率/ETA/趋势图/运行日志、企微 webhook、目录浏览；剥离自带软件更新与 fnOS 应用中心 RPC（统一由 FnHub 更新）、去掉 /vol1 路径硬编码；自动继承存量数据目录 /volN/1000/dockers/rclone-photo-backup（rclone.conf/pb.db/rclone），可用 FNHUB_CLOUD_BACKUP_DIR 覆盖。② 【🎬 Fn在线影视插件】从「🧰 系统工具」中拆出，单独成标签位于「☁ 资料云备份」之后；单卡片标签页默认展开（仍保留折叠按钮）；切到该标签时才懒加载插件状态，不再拖慢系统工具页；安装/升级/版本监测能力不变。
-checksum              = 3519a6917561f194738533aefb21df74
+changelog= 1.2.74：★ 重装备份页两张卡片支持收起/展开：「💾 系统重装备份」与「♻️ 从备份包恢复」与全站卡片一致——标题栏整体可点、折叠钮在标题栏最右、默认收起（不记忆手动展开，刷新回到收起）；展开后的内容、按钮与流程与之前完全一致，卡片内按钮点击不会误触发折叠。
+checksum              = e206331415dd7ad2af04894ac68b499f

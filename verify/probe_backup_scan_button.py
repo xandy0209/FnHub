@@ -223,6 +223,12 @@ MEASURE_JS = """() => {
 
         /* —— 卡片标题栏 —— */
         cardHeadButtons: cardHead ? cardHead.querySelectorAll('button').length : null,
+        /* 2026-12-19：卡片标题栏新增折叠钮（data-card-fold）⇒ 区分「非折叠钮」 */
+        cardHeadNonFoldButtons: cardHead
+            ? [...cardHead.querySelectorAll('button')]
+                .filter(function (b) { return !b.hasAttribute('data-card-fold'); }).length
+            : null,
+        cardHeadFoldBtn: cardHead ? cardHead.querySelectorAll('[data-card-fold]').length : null,
         cardHeadH: chr ? +chr.height.toFixed(2) : null,
         cardHeadText: cardHead ? (cardHead.textContent || '').replace(/\\s+/g, ' ').trim() : null,
 
@@ -277,6 +283,11 @@ def run_case(url, label):
 
         # 切到「重装备份」面板 —— 面板不激活时 rect 全 0，等于什么都没测
         page.click('[data-tab="backup"]')
+        page.wait_for_timeout(400)
+        # ★ 2026-12-19：重装备份页两张卡片现在支持收起/展开且**默认收起**
+        #   ⇒ 必须先把「系统重装备份」卡片展开，否则 #btnSbScan 在 display:none
+        #     的 body 里（几何全 0 ⇒ 断言假绿 / click 超时）。
+        page.click('#sbBackupCard [data-card-fold]')
         page.wait_for_timeout(400)
 
         m = page.evaluate(MEASURE_JS)
@@ -370,8 +381,12 @@ def assertions(r):
                                                     m.get("btnW"), m.get("btnH")))
 
     # ---- D 卡片标题栏 ----
-    add("D1", "卡片标题栏里已没有 button（只剩标题）",
-        m.get("cardHeadButtons") == 0, "buttons=%s" % m.get("cardHeadButtons"))
+    # 2026-12-19：老板要求重装备份卡片支持收起/展开 ⇒ 卡片标题栏**允许**折叠钮
+    # （data-card-fold）；但「重新扫描」仍不得回到卡片标题栏。
+    add("D1", "卡片标题栏里没有「重新扫描」按钮（只剩标题 + 折叠钮）",
+        m.get("cardHeadNonFoldButtons") == 0 and m.get("cardHeadFoldBtn") == 1,
+        "buttons=%s nonFold=%s fold=%s" % (
+            m.get("cardHeadButtons"), m.get("cardHeadNonFoldButtons"), m.get("cardHeadFoldBtn")))
     add("D2", "卡片标题栏高度回落到「只有标题」的水平（≤%.0fpx）" % CARD_HEAD_MAX_H,
         m.get("cardHeadH") is not None and m["cardHeadH"] <= CARD_HEAD_MAX_H,
         "headH=%s" % m.get("cardHeadH"))
