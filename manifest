@@ -1,5 +1,5 @@
 appname             = fnhub
-version              = 1.2.71
+version              = 1.2.72
 display_name        = FnHub
 desc                = 飞牛 fnOS 个性化与效率增强工具箱：集中管理系统标题栏、登录页、壁纸、毛玻璃、任务栏等个性化项，内置多源主题库一键应用；提供系统监控与常用系统工具；可将 Docker 应用发布为桌面入口并自动跟随更新；卸载后自动还原系统默认样式。
 platform            = all
@@ -15,5 +15,5 @@ desktop_applaunchname= fnhub.main
 service_port        = 9910
 checkport           = false
 ctl_stop            = true
-changelog= 1.2.71：★ 修复 v1.2.70 未生效：任务栏沉底后右键菜单底部仍被遮挡。① 【反馈】老板装 1.2.70 后实测仍被挡。② 【根因】v1.2.70 的规则 body > div.absolute.mt-[2px] 打在空锚点上——共享 Dropdown trigger=contextMenu 时锚点只带 left/top，真正菜单由 XFe.Popper 走 Portal 到 body 的另一个直接子级 <div role="tooltip" style="position:fixed;top:0;left:0;transform:translate(...)">；该 Popper 根在右键分支没拿到 z-[10000]（文件管理器也没传 popperContainerClassName），z-index:auto 输给任务栏 z-index:10。③ 【改动 app/ui/static/js/fnhub-runtime.js（applyTaskbar 注入样式表）】把规则换成 body > div[role="tooltip"]:not([class*="z-["]){z-index:10001 !important;}，只提层没有自带 z-[…] 的 body 级 Popper 根；带 z-[10000]（普通下拉）/ z-[10022]（桌面右键）的不受影响。④ 【探针】verify/probe_taskbar_context_menu.py 按真实 DOM 重写（空锚点 + 独立 Popper 根）10/10：C1 菜单底部命中菜单自身 / C2 上部命中 / C3 任务栏别处仍命中任务栏 / C4 Popper 根 z=10001 且空锚点仍 auto / C5 z-[10000] 未改 / C6 z-[10022] 未改 / M1 变异删规则后底部退回 taskbar 且 rootZ=auto；回归 verify_popover_single_shot.py 25/25。⑤ 【边界】开发机同构 DOM 验证；NAS 未安装/未升级/未启停（老板手动更新）。
-checksum              = 4837f905efa2ffe7f9e07f5684f00955
+changelog= 1.2.72：★ 两项界面整合：① 【☁ 资料云备份】原 FnCloudBackup（rclone 本地↔云端增量备份）整体融合进 FnHub（方案 B）——不再需要独立应用与独立端口/HTTP 服务；标签栏新增「☁ 资料云备份」位于「💾 重装备份」之后；配置由居中弹窗改为右侧滑出抽屉；保留多组目录映射、定时/手动备份、实时进度/速率/ETA/趋势图/运行日志、企微 webhook、目录浏览；剥离自带软件更新与 fnOS 应用中心 RPC（统一由 FnHub 更新）、去掉 /vol1 路径硬编码；自动继承存量数据目录 /volN/1000/dockers/rclone-photo-backup（rclone.conf/pb.db/rclone），可用 FNHUB_CLOUD_BACKUP_DIR 覆盖。② 【🎬 Fn在线影视插件】从「🧰 系统工具」中拆出，单独成标签位于「☁ 资料云备份」之后；单卡片标签页默认展开（仍保留折叠按钮）；切到该标签时才懒加载插件状态，不再拖慢系统工具页；安装/升级/版本监测能力不变。
+checksum              = 48ebc94462694cd659dc42be3a420b82

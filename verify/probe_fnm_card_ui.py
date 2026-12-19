@@ -142,15 +142,42 @@ def main():
                 body=json.dumps({"success": True, "message": "已开始升级"})))
             page.goto(base, wait_until="domcontentloaded")
             page.wait_for_timeout(700)
-            # 切到系统工具标签
+            # ★ v1.2.72：Fn在线影视插件已从「系统工具」拆出，单独成标签
+            #   （data-tab="fnm"，位于「☁ 资料云备份」之后）⇒ 点它。
             page.evaluate("""() => {
-                const b = document.querySelector('.tab[data-tab="tools"]');
+                const b = document.querySelector('.tab[data-tab="fnm"]');
                 if (b) b.click();
             }""")
             page.wait_for_timeout(900)
-            # ⚠️ v1.2.44：系统工具卡片改为**默认收起** ⇒ 卡片体内元素
-            #    offsetWidth/offsetHeight 全为 0 ⇒ 可见性断言会假阴性。
-            #    ⇒ 测试前先把该卡片展开（模拟用户点开），断言才有意义。
+            # ★ v1.2.72 结构断言：fnm 是独立标签、位于 cloudbackup 之后、
+            #   面板已激活、单卡片默认展开（不点折叠按钮内容就可见）。
+            tab_info = page.evaluate("""() => {
+                const tabs = [...document.querySelectorAll('.tab')];
+                const i = tabs.findIndex(t => t.getAttribute('data-tab') === 'fnm');
+                const tab = tabs[i] || null;
+                const prev = tabs[i - 1] || null;
+                const card = document.querySelector('#fnmCard');
+                return {
+                    exists: !!tab,
+                    prev: prev ? prev.getAttribute('data-tab') : '',
+                    label: tab ? tab.textContent.trim() : '',
+                    active: !!document.querySelector('#panel-fnm.active'),
+                    folded: !!(card && card.classList.contains('folded')),
+                    cardInFnmPanel: !!(card && card.closest('#panel-fnm')),
+                    cardInTools: !!(card && card.closest('#panel-tools'))
+                };
+            }""")
+            print("\n== 标签结构 ==")
+            check("fnm 是独立标签且在 cloudbackup 之后",
+                  tab_info["exists"] and tab_info["prev"] == "cloudbackup"
+                  and tab_info["label"].endswith("Fn在线影视插件"), tab_info)
+            check("切到 fnm 后 #panel-fnm 激活，卡片在 panel-fnm 内、不在 panel-tools 内",
+                  tab_info["active"] and tab_info["cardInFnmPanel"]
+                  and not tab_info["cardInTools"], tab_info)
+            check("单卡片标签页默认展开（未折叠）", not tab_info["folded"], tab_info)
+            # ★ v1.2.72：独立标签页里只有这一张卡片 ⇒ 默认展开（已不是
+            #   data-card-default-folded）⇒ 这里展开是 no-op；保留调用兼容
+            #   「用户手动收起过」的场景。
             expand_tools_cards(page, ["#fnmCard"])
 
             print("\n【%s】" % key)

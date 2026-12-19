@@ -84,6 +84,20 @@ except Exception as _e:  # pragma: no cover
     _FNM_IMPORT_ERROR = str(_e)
     print("[fnm-plugin] 能力模块加载失败：%s" % _e, flush=True)
 
+# 资料云备份模块（☁ 资料云备份标签页）。
+# 由 FnCloudBackup v1.3.2 融合而来（方案 B）：BackupManager 在本进程内常驻运行，
+# 不再有独立进程/自带 HTTP 服务；数据目录自动继承存量 FnCloudBackup 目录。
+# ⚠️ import 失败必须降级为「该能力不可用」，绝不能让整个应用起不来。
+_CLOUD_BACKUP = None
+_CLOUD_BACKUP_IMPORT_ERROR = ""
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import cloud_backup as _cloud_backup
+    _CLOUD_BACKUP = _cloud_backup
+except Exception as _e:  # pragma: no cover
+    _CLOUD_BACKUP_IMPORT_ERROR = str(_e)
+    print("[cloud-backup] 资料云备份模块加载失败：%s" % _e, flush=True)
+
 # ----------------------------- 路径配置 -----------------------------
 UI_DIR = os.environ.get("FNHUB_UI_DIR", "/var/apps/fnhub/target/ui")
 CGI_SCRIPT = os.path.join(UI_DIR, "index.cgi")
@@ -1161,7 +1175,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self._handle_fnm_upgrade()
             self._send_json(405, {"success": False, "error": "该接口需要 POST"})
             return True
+        # ---------- 资料云备份（☁ 资料云备份标签页）----------
+        # 统一入口：/api/cloudbackup/<sub> 交给 cloud_backup.CloudBackupService.handle
+        #   GET/HEAD：query 透传（trend?minutes=…&run_id=…、log?lines=…、browse/*?path=…）
+        #   POST：原始请求体字节透传（settings/start/pause/stop/scan），由模块自己解析校验
+        if p == "/api/cloudbackup" or p.startswith("/api/cloudbackup/"):
+            return self._handle_cloud_backup(p)
         return False
+
+    def _handle_cloud_backup(self, p):
+        if _CLOUD_BACKUP is None:
+            self._send_json(503, {"ok": False, "error": "资料云备份模块不可用：%s"
+                                  % (_CLOUD_BACKUP_IMPORT_ERROR or "未知原因")})
+            return True
+        sub = p[len("/api/cloudbackup"):] or "/"
+        raw_path = self.path or "/"
+        query = raw_path.split("?", 1)[1] if "?" in raw_path else ""
+        body = b""
+        if self.command == "POST":
+            try:
+                body = self._read_body()
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": "读取请求体失败: %s" % e})
+                return True
+        if self.command not in ("GET", "HEAD", "POST"):
+            self._send_json(405, {"ok": False, "error": "不支持的方法"})
+            return True
+        try:
+            code, obj = _CLOUD_BACKUP.api_handle(self.command, sub, query, body)
+        except Exception as e:  # pragma: no cover
+            code, obj = 500, {"ok": False, "error": "服务端错误: %s" % e}
+        self._send_json(code, obj)
+        return True
 
     def _handle_storage_scan(self):
         """手动触发一次硬盘巡检（POST）。
@@ -2551,6 +2596,21 @@ def main():
     else:
         log("  ⚠️ 系统监控 : 采集模块不可用（%s）" % (_MONITOR_IMPORT_ERROR or "未知原因"))
 
+    # ---- 资料云备份（方案 B：进程内常驻，调度线程由模块自己拉起）----
+    if _CLOUD_BACKUP is not None:
+        try:
+            _cb_svc = _CLOUD_BACKUP.init_service()
+            if _cb_svc is not None:
+                log("  资料云备份 : 已启动（数据目录 %s）" % _cb_svc.data_dir)
+            else:
+                log("  ⚠️ 资料云备份 : 初始化失败（%s）"
+                    % (_CLOUD_BACKUP.service_error() or "未知原因"))
+        except Exception as e:
+            log("  ⚠️ 资料云备份 : 初始化异常 %s" % e)
+    else:
+        log("  ⚠️ 资料云备份 : 模块不可用（%s）"
+            % (_CLOUD_BACKUP_IMPORT_ERROR or "未知原因"))
+
     # ---- 网关 socket（可选；默认关闭，见 SOCK_FILE 说明）----
     unix_srv = None
     if not SOCK_FILE:
@@ -2597,6 +2657,13 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        # 资料云备份先优雅收尾：中止运行中的 rclone（SIGINT，允许断点续传）并落盘状态。
+        # ⚠️ 必须放在「服务已停止」日志之前，且异常不能阻断其余清理。
+        if _CLOUD_BACKUP is not None:
+            try:
+                _CLOUD_BACKUP.shutdown()
+            except Exception as e:
+                log("  ⚠️ 资料云备份收尾异常: %s" % e)
         log("服务已停止")
         for s in (srv, unix_srv):
             if s is not None:

@@ -113,8 +113,11 @@ def main():
         print("\n[A] 结构")
         tabs = page.evaluate("""() => Array.from(
             document.querySelectorAll('.tab')).map(e => e.getAttribute('data-tab'))""")
-        check("顶栏标签为 personalize/monitor/tools 三个",
-              tabs == ["personalize", "monitor", "tools"], tabs)
+        # v1.2.72：标签栏先后加入 backup（v1.2.61）、cloudbackup（v1.2.72 融合）、
+        # fnm（v1.2.72 从系统工具拆出独立标签）⇒ 断言对齐当前 6 个标签。
+        check("顶栏标签为 personalize/monitor/tools/backup/cloudbackup/fnm 六个",
+              tabs == ["personalize", "monitor", "tools", "backup",
+                       "cloudbackup", "fnm"], tabs)
         check("旧的独立「主题库」标签已移除", "themes" not in tabs, tabs)
 
         for sel, cid in (("#personalizeCard", "personalize-settings"),

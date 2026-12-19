@@ -6,6 +6,7 @@
 <title>FnHub</title>
 <link rel="icon" href="images/icon_64.png">
 <link rel="stylesheet" href="static/css/app.css">
+<link rel="stylesheet" href="static/css/cloud-backup.css">
 </head>
 <body>
 <!-- ⚠️ v1.1.105：标题栏提升为**整幅横带**（铺满视口宽度）——
@@ -45,7 +46,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.71</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.72</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -123,6 +124,14 @@
              （写 daemon.json 等系统关键文件，所以恢复只走白名单 +
               写前备份 + 原子替换，fstab 一律只提示不写）。 -->
       <button class="tab" data-tab="backup">💾 重装备份</button>
+      <!-- ☁ 资料云备份（v1.2.72 融合 FnCloudBackup v1.3.2 · 方案 B）：
+           备份引擎（BackupManager）跑在 fnhub_server 进程内（app/ui/cloud_backup.py），
+           原独立应用的 panel 界面移植为「☁ 资料云备份」标签页，配置改为右侧抽屉。
+           ⚠️ 按老板要求：标签名「☁ 资料云备份」，位置在「💾 重装备份」之后。 -->
+      <button class="tab" data-tab="cloudbackup">☁ 资料云备份</button>
+      <!-- 🎬 Fn在线影视插件（v1.2.72 老板需求）：从「系统工具」卡片独立出来，
+           单独成一个标签，位置在「☁ 资料云备份」之后。 -->
+      <button class="tab" data-tab="fnm">🎬 Fn在线影视插件</button>
       <div class="spacer"></div>
       <span class="tab-action" id="tabAction"></span>
     </div>
@@ -597,6 +606,189 @@
     </div>
   </div>
 
+  <!-- ====================== 面板：☁ 资料云备份 ====================== -->
+  <!-- 由 FnCloudBackup v1.3.2 的 panel.html 移植（方案 B 真融合）：
+       · 后端 = app/ui/cloud_backup.py（在 fnhub_server 进程内常驻）
+       · API  = api/cloudbackup/*（index.cgi → 9910）
+       · 不做「软件更新」区块（FnHub 更新由顶栏统一负责）
+       · 「备份配置」为右侧抽屉（#cfgMask / .cb-drawer-overlay），
+         目录选择器保留居中弹窗（#pickerMask / .cb-modal-mask）。 -->
+  <div class="panel" id="panel-cloudbackup">
+    <div class="cb-card cb-top">
+      <div class="cb-brand">
+        <div class="cb-logo" aria-hidden="true">☁</div>
+        <div style="min-width:0">
+          <h2 class="cb-title">资料云备份</h2>
+          <p class="cb-sub" id="subTitle">本地目录 → 云端目录 · OpenList WebDAV</p>
+        </div>
+      </div>
+      <div class="cb-actions">
+        <span id="statePill" class="cb-pill idle"><span class="dot"></span><span id="stateText">连接中…</span></span>
+        <button id="btnStart" class="btn primary" hidden>立即备份</button>
+        <button id="btnPause" class="btn cb-btn-warn" hidden>暂停</button>
+        <button id="btnStop" class="btn" hidden>停止</button>
+        <button id="btnConfig" class="btn" type="button" title="备份目录映射与定时设置">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          配置
+        </button>
+      </div>
+    </div>
+
+    <div id="banner" class="cb-banner" hidden></div>
+    <div id="envBanner" class="cb-banner warn" hidden></div>
+
+    <section class="cb-card cb-overview">
+      <div class="cb-ov-head">
+        <h2>传输概览</h2>
+        <span class="cb-ov-sub" id="ovSub">—</span>
+      </div>
+      <div class="cb-stats">
+        <div class="cb-stat">
+          <div class="k">本次进度</div>
+          <div class="v" id="vPct">—</div>
+          <div class="note" id="vPctNote">—</div>
+        </div>
+        <div class="cb-stat">
+          <div class="k">剩余文件</div>
+          <div class="v" id="vRemFiles">—</div>
+          <div class="note" id="vRemFilesNote">—</div>
+        </div>
+        <div class="cb-stat">
+          <div class="k">剩余大小</div>
+          <div class="v" id="vRemBytes">—</div>
+          <div class="note" id="vRemBytesNote">—</div>
+        </div>
+        <div class="cb-stat">
+          <div class="k">实时速率</div>
+          <div class="v accent" id="vSpeed">—</div>
+          <div class="note" id="vEta">—</div>
+        </div>
+      </div>
+      <div class="cb-bar"><div id="barFill" class="cb-bar-fill"></div></div>
+      <div class="cb-foot">
+        <span id="footSource">源目录 —</span>
+        <span id="footRight">—</span>
+      </div>
+    </section>
+
+    <div class="cb-grid">
+      <div class="cb-col-main">
+        <section class="cb-card">
+          <div class="cb-card-head">
+            <h2>上传速度趋势</h2>
+            <div class="cb-range" id="rangeTabs">
+              <button data-min="30" class="on">30 分钟</button>
+              <button data-min="360">6 小时</button>
+              <button data-min="1440">24 小时</button>
+            </div>
+          </div>
+          <div class="cb-chart-box">
+            <canvas id="chart"></canvas>
+            <div id="chartEmpty" class="cb-empty">暂无速率数据</div>
+            <div id="chartTip" class="cb-tip"></div>
+          </div>
+        </section>
+
+        <section class="cb-card">
+          <div class="cb-card-head"><h2>最近备份记录</h2></div>
+          <div class="cb-runs" id="runs"><div class="cb-empty">暂无记录</div></div>
+        </section>
+      </div>
+
+      <div class="cb-col-side">
+        <section class="cb-card">
+          <div class="cb-card-head"><h2>正在传输</h2><span id="activeCount" class="cb-badge">0</span></div>
+          <div id="activeList" class="cb-active-list"><div class="cb-empty">当前没有传输中的文件</div></div>
+        </section>
+
+        <section class="cb-card">
+          <div class="cb-card-head">
+            <h2>运行日志</h2>
+            <button id="btnLog" class="cb-linkbtn">展开</button>
+          </div>
+          <pre id="logBox" class="cb-logbox" hidden></pre>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== 面板：🎬 Fn在线影视插件 ====================== -->
+  <!-- v1.2.72（老板需求）：从「系统工具」里拆出来单独成标签页，位置在
+       「☁ 资料云备份」之后（tab 按钮 data-tab="fnm" 见标签栏）。
+       · 能力（v1.2.40 起不变）：把 fnm-lite（飞牛影视轻量在线源插件）的
+         一键安装 / 一键升级 / 版本监测收进 FnHub，不必自己去应用中心装包。
+       · ⚠️ 本页只有这一张卡片 ⇒ 去掉 data-card-default-folded，默认展开
+         （否则单卡片标签页一进来是收起的空壳）；仍保留折叠按钮，与全站卡片一致。
+       · ⚠️ 依赖：官方「飞牛影视（trim.media）」必须已装且在运行，否则装不了。 -->
+  <div class="panel" id="panel-fnm">
+    <div class="card tools-card" id="fnmCard" data-card-id="tools-fnm">
+      <header>
+        <h2><span class="tools-ico" aria-hidden="true">🎬</span> Fn在线影视插件</h2>
+        <span class="spacer"></span>
+        <button class="btn sm" id="btnFnmRefresh" type="button">刷新状态</button>
+        <button class="btn sm primary" id="btnFnmInstall" type="button" hidden>一键安装</button>
+        <button class="btn sm primary" id="btnFnmUpgrade" type="button" hidden>一键升级</button>
+        <button class="btn sm icon-btn card-fold" type="button"
+                data-card-fold="tools-fnm" title="展开" aria-label="展开"
+                aria-expanded="false">
+          <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </header>
+      <div class="body">
+        <div class="tools-sub">
+          给飞牛影视加在线片源：左侧栏按分类聚合订阅源，可直接浏览海报墙；
+          全局搜索也能找到在线资源，点开用自带播放器播放。插件通过可逆接管
+          <code>/var/run/trim_media.sock</code> 工作，不改官方二进制/配置/数据库，
+          卸载后自动还原。插件本身不含任何影视内容，片源由你自己填写。
+        </div>
+
+        <div class="tools-status" id="fnmStatusLine">正在读取插件状态…</div>
+
+        <!-- 版本信息 -->
+        <div class="fnm-meta">
+          <div class="fnm-meta-item">
+            <span class="fnm-meta-label">已装版本</span>
+            <span class="fnm-meta-value" id="fnmInstalledVer">—</span>
+          </div>
+          <div class="fnm-meta-item">
+            <span class="fnm-meta-label">最新版本</span>
+            <span class="fnm-meta-value" id="fnmLatestVer">—</span>
+          </div>
+          <div class="fnm-meta-item">
+            <span class="fnm-meta-label">运行状态</span>
+            <span class="fnm-meta-value" id="fnmRunState">—</span>
+          </div>
+        </div>
+
+        <!-- 依赖提示 -->
+        <div class="fnm-notice" id="fnmDepNotice" hidden></div>
+
+        <!-- 操作进度 -->
+        <div class="fnm-progress" id="fnmProgress" hidden>
+          <div class="fnm-progress-bar"><i id="fnmProgressBar"></i></div>
+          <div class="fnm-progress-text" id="fnmProgressText"></div>
+        </div>
+
+        <!-- 版本更新说明 -->
+        <details class="fnm-notes" id="fnmNotesBox" hidden>
+          <summary>本次更新说明</summary>
+          <pre id="fnmNotes"></pre>
+        </details>
+
+        <div class="tools-foot">
+          说明：安装包来自
+          <a id="fnmRepoLink" href="https://github.com/xandy0209/fnm-lite"
+             target="_blank" rel="noopener">GitHub · xandy0209/fnm-lite</a>
+          的 Release（自动下载并校验 SHA256）。本插件是第三方扩展，与飞牛官方无关；
+          请只接入你有权访问的内容。安装需要官方「影视」应用处于运行状态。
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="panel" id="panel-tools">
     <div class="card tools-card" id="toolsDockerCard" data-card-id="tools-docker" data-card-default-folded="1">
       <header>
@@ -691,77 +883,6 @@
           说明：默认只勾选「安全」项，「需确认」项需手动勾选；
           正在运行的应用与本应用自身的数据永远不会被清理。
           删除操作不可撤销，请确认后再执行。
-        </div>
-      </div>
-    </div>
-    <!-- ============ Fn在线影视插件 ============ -->
-    <!-- v1.2.40：新增「Fn在线影视插件」卡片。
-         能力：把 fnm-lite（飞牛影视轻量在线源插件）的一键安装 / 一键升级 /
-               版本监测都收进 FnHub 里，用户不必自己去应用中心手动装包。
-         ⚠️ 依赖：官方「飞牛影视（trim.media）」必须已装且在运行，否则装不了。 -->
-    <div class="card tools-card" id="fnmCard" data-card-id="tools-fnm" data-card-default-folded="1">
-      <header>
-        <h2><span class="tools-ico" aria-hidden="true">🎬</span> Fn在线影视插件</h2>
-        <span class="spacer"></span>
-        <button class="btn sm" id="btnFnmRefresh" type="button">刷新状态</button>
-        <button class="btn sm primary" id="btnFnmInstall" type="button" hidden>一键安装</button>
-        <button class="btn sm primary" id="btnFnmUpgrade" type="button" hidden>一键升级</button>
-        <button class="btn sm icon-btn card-fold" type="button"
-                data-card-fold="tools-fnm" title="展开" aria-label="展开"
-                aria-expanded="false">
-          <svg class="fold-ico" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-      </header>
-      <div class="body">
-        <div class="tools-sub">
-          给飞牛影视加在线片源：左侧栏按分类聚合订阅源，可直接浏览海报墙；
-          全局搜索也能找到在线资源，点开用自带播放器播放。插件通过可逆接管
-          <code>/var/run/trim_media.sock</code> 工作，不改官方二进制/配置/数据库，
-          卸载后自动还原。插件本身不含任何影视内容，片源由你自己填写。
-        </div>
-
-        <div class="tools-status" id="fnmStatusLine">正在读取插件状态…</div>
-
-        <!-- 版本信息 -->
-        <div class="fnm-meta">
-          <div class="fnm-meta-item">
-            <span class="fnm-meta-label">已装版本</span>
-            <span class="fnm-meta-value" id="fnmInstalledVer">—</span>
-          </div>
-          <div class="fnm-meta-item">
-            <span class="fnm-meta-label">最新版本</span>
-            <span class="fnm-meta-value" id="fnmLatestVer">—</span>
-          </div>
-          <div class="fnm-meta-item">
-            <span class="fnm-meta-label">运行状态</span>
-            <span class="fnm-meta-value" id="fnmRunState">—</span>
-          </div>
-        </div>
-
-        <!-- 依赖提示 -->
-        <div class="fnm-notice" id="fnmDepNotice" hidden></div>
-
-        <!-- 操作进度 -->
-        <div class="fnm-progress" id="fnmProgress" hidden>
-          <div class="fnm-progress-bar"><i id="fnmProgressBar"></i></div>
-          <div class="fnm-progress-text" id="fnmProgressText"></div>
-        </div>
-
-        <!-- 版本更新说明 -->
-        <details class="fnm-notes" id="fnmNotesBox" hidden>
-          <summary>本次更新说明</summary>
-          <pre id="fnmNotes"></pre>
-        </details>
-
-        <div class="tools-foot">
-          说明：安装包来自
-          <a id="fnmRepoLink" href="https://github.com/xandy0209/fnm-lite"
-             target="_blank" rel="noopener">GitHub · xandy0209/fnm-lite</a>
-          的 Release（自动下载并校验 SHA256）。本插件是第三方扩展，与飞牛官方无关；
-          请只接入你有权访问的内容。安装需要官方「影视」应用处于运行状态。
         </div>
       </div>
     </div>
@@ -971,6 +1092,100 @@
      ⚠️ 不依赖 app.js，独立运行；放在脚本区**最前面**，
         保证「重试找标题栏」的计时器第一时间启动
         （fnOS 窗口 chrome 可能晚于本页渲染）。 -->
+<!-- ====================== ☁ 资料云备份：配置抽屉 ====================== -->
+<!-- 原 FnCloudBackup 的「备份配置」居中模态弹窗 → 右侧滑出抽屉（老板 2026-12-19 定）。
+     交互对齐 FnHub 的 mon-drawer：遮罩点击/Esc 关闭、锁内容区滚动、关闭即丢弃草稿。
+     结构固定在 .wrap 之外（position:fixed，挂在 body 层级不受面板 display:none 影响）。 -->
+<div id="cfgMask" class="cb-drawer-overlay" hidden>
+  <div class="cb-drawer" role="dialog" aria-modal="true" aria-labelledby="cfgTitle">
+    <div class="cb-drawer-head">
+      <div class="cb-drawer-head-main">
+        <h3 id="cfgTitle"><span class="cb-drawer-ico" aria-hidden="true">⚙️</span><span>备份配置</span></h3>
+        <p class="cb-drawer-sub">备份目录映射 · 定时与并发 · 失败通知 Webhook</p>
+      </div>
+      <button id="cfgClose" class="cb-drawer-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="cb-drawer-body" id="cfgBody">
+      <section class="cb-cfg-sec" id="cfgMaps">
+        <div class="cb-card-head">
+          <div class="cb-maps-head-left">
+            <h2>备份目录映射</h2>
+            <span class="cb-sd" id="mapsHint">本地目录 → 云端目录，可添加多条；备份时按顺序逐条执行</span>
+          </div>
+          <div class="cb-maps-head-actions">
+            <button id="btnAddMap" class="btn sm" type="button">＋ 添加映射</button>
+          </div>
+        </div>
+        <div id="envHint" class="cb-banner warn env-hint" hidden></div>
+        <div id="mapList" class="cb-map-list"></div>
+      </section>
+      <section class="cb-cfg-sec" id="cfgSchedule">
+        <div class="cb-card-head"><h2>定时与设置</h2></div>
+        <div class="cb-setting-row">
+          <div>
+            <div class="cb-sk">每日定时备份</div>
+            <div class="cb-sd" id="nextRunText">—</div>
+          </div>
+          <label class="cb-switch"><input type="checkbox" id="setEnabled"><span class="cb-slider"></span></label>
+        </div>
+        <div class="cb-setting-row">
+          <div class="cb-sk">备份时间（北京时间）</div>
+          <input type="time" id="setTime" class="cb-input">
+        </div>
+        <div class="cb-setting-row">
+          <div>
+            <div class="cb-sk">并发传输数</div>
+            <div class="cb-sd">rclone --transfers</div>
+          </div>
+          <select id="setTransfers" class="cb-input">
+            <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+            <option>7</option><option>8</option><option>9</option><option>10</option><option>12</option><option>16</option>
+          </select>
+        </div>
+        <div class="cb-setting-row col">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <div class="cb-sk">失败通知 Webhook（企微机器人）</div>
+            <button id="btnClearHook" class="cb-linkbtn tiny" hidden>清除</button>
+          </div>
+          <input type="password" id="setWebhook" class="cb-input" placeholder="未设置（留空不修改）" autocomplete="off">
+          <div class="cb-sd" id="webhookHint">任务失败时发送提醒；留空表示不修改已保存的值</div>
+        </div>
+      </section>
+    </div>
+    <div class="cb-drawer-foot">
+      <div class="cb-save-msg" id="saveMsg"></div>
+      <div class="btns">
+        <button id="btnSave" class="btn primary sm" type="button" disabled>保存</button>
+        <button id="cfgDone" class="btn sm" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================== ☁ 资料云备份：目录选择弹窗 ====================== -->
+<div id="pickerMask" class="cb-modal-mask" hidden>
+  <div class="cb-modal" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+    <div class="cb-modal-head">
+      <h3 id="pickerTitle">选择目录</h3>
+      <button id="pickerClose" class="cb-modal-x" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="cb-modal-nav">
+      <button id="pickerUp" class="btn sm" type="button">上一级</button>
+      <div id="pickerPath" class="cb-modal-path"></div>
+      <button id="pickerReload" class="btn sm" type="button">刷新</button>
+    </div>
+    <div id="pickerRoots" class="cb-modal-roots" hidden></div>
+    <div id="pickerBody" class="cb-modal-body"></div>
+    <div class="cb-modal-foot">
+      <div id="pickerCur" class="cb-modal-cur"></div>
+      <div class="btns">
+        <button id="pickerCancel" class="btn sm" type="button">取消</button>
+        <button id="pickerPick" class="btn primary sm" type="button">选择当前目录</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="static/js/titlebar-actions.js"></script>
 <script src="static/js/app.js"></script>
 <!-- 🧰 卡片折叠 / 展开（v1.1.95）——
@@ -1002,10 +1217,14 @@
      ⚠️ 同样必须在 app.js 之后加载（要用 window.FnHubToast）。
      依赖 cleanup.js 自身的 api() 封装（带 AbortController 超时）。 -->
 <script src="static/js/cleanup.js"></script>
-<!-- 🎬 系统工具：Fn在线影视插件（fnm-lite）。
+<!-- 🎬 Fn在线影视插件标签（v1.2.72 从系统工具拆出独立成标签）：Fn在线影视插件（fnm-lite）。
      ⚠️ 必须在 app.js 之后加载（要用 window.FnHubToast 统一提示样式）。
      依赖自身的 api() 封装（带 AbortController 超时）。 -->
 <script src="static/js/fnm-plugin.js"></script>
+<!-- ☁ 资料云备份（v1.2.72 融合 FnCloudBackup）：
+     ⚠️ 必须在 app.js 之后加载（用 window.FnHubToast 统一提示）；
+     自身带 api() 封装（AbortController 超时），切到本标签时由 switchTab 调 ensure()。 -->
+<script src="static/js/cloud-backup.js"></script>
 <!-- 🧭 fnOS 原生窗口标题栏注入：「刷新」+「新标签页」（v1.1.104）
      与私人手册（PrivateBook v1.2.7）同款做法 ——
      往 fnOS 窗口标题栏的右上角控制按钮组里插两枚按钮。

@@ -3861,6 +3861,47 @@ PY
         exit 0
         ;;
 
+    /api/cloudbackup|/api/cloudbackup/*)
+        # ☁ 资料云备份（☁ 资料云备份标签页）—— 转发给本机 9910 的 Python 服务。
+        #   备份引擎（BackupManager）跑在 fnhub_server 进程内（方案 B），
+        #   CGI 只做薄转发：GET 保留 query 直转；写接口必须 POST 并透传 body。
+        CB_PATH="${REL#/api/cloudbackup}"
+        CB_URL="http://127.0.0.1:9910/api/cloudbackup${CB_PATH}"
+        CB_FILE="${TMPDIR:-/tmp}/fnhub_cloudbackup.$$"
+
+        case "$CB_PATH" in
+            /start|/pause|/stop|/settings|/scan)
+                if [ "$REQ_METHOD" != "POST" ]; then
+                    http_json "405 Method Not Allowed" '{"ok":false,"error":"该接口仅支持 POST"}'
+                    rm -f "$CB_FILE"
+                    exit 0
+                fi
+                CB_BODY=$(read_body)
+                if curl -s --max-time 180 -X POST \
+                     -H "Content-Type: application/json" \
+                     --data-binary "$CB_BODY" \
+                     -o "$CB_FILE" "$CB_URL" 2>/dev/null && [ -s "$CB_FILE" ]; then
+                    http_json_file_nobom "200 OK" "$CB_FILE"
+                else
+                    http_json "503 Service Unavailable" '{"ok":false,"error":"资料云备份服务未就绪，请确认应用服务已启动"}'
+                fi
+                ;;
+            *)
+                # 只读接口：ping / status / trend / log / browse/*
+                if [ -n "$QUERY" ]; then
+                    CB_URL="${CB_URL}?${QUERY}"
+                fi
+                if curl -s --max-time 180 -o "$CB_FILE" "$CB_URL" 2>/dev/null && [ -s "$CB_FILE" ]; then
+                    http_json_file_nobom "200 OK" "$CB_FILE"
+                else
+                    http_json "503 Service Unavailable" '{"ok":false,"error":"资料云备份服务未就绪，请确认应用服务已启动"}'
+                fi
+                ;;
+        esac
+        rm -f "$CB_FILE"
+        exit 0
+        ;;
+
     /)
         # 静态首页
         if [ -f "${UI_DIR}/index.html" ]; then

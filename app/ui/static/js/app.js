@@ -1629,7 +1629,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.71';
+  var APP_VERSION = '1.2.72';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -1997,7 +1997,11 @@
             window.FnHubDockerDesktop.ensure();
           }
         } catch (e) { /* ignore */ }
-        /* 🎬 Fn在线影视插件：同样懒加载（要拉 GitHub 清单 + 查应用中心） */
+      }
+
+      /* 🎬 Fn在线影视插件（v1.2.72 独立标签）：懒加载（要拉 GitHub 清单 +
+         查应用中心）；ensure() 幂等，只在首次切到本标签时真正请求。 */
+      if (name === 'fnm') {
         try {
           if (window.FnHubFnmPlugin && window.FnHubFnmPlugin.ensure) {
             window.FnHubFnmPlugin.ensure();
@@ -2014,6 +2018,17 @@
           if (!window.__sbInited) {
             window.__sbInited = true;
             sbInit();
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      /* ☁ 资料云备份（v1.2.72 融合 FnCloudBackup）：懒加载 + 只初始化一次。
+         ensure() 幂等：首次切到本标签时绑定事件、拉状态并启动轮询；
+         面板失活期间其轮询会自动跳过请求（见 cloud-backup.js）。 */
+      if (name === 'cloudbackup') {
+        try {
+          if (window.FnHubCloudBackup && window.FnHubCloudBackup.ensure) {
+            window.FnHubCloudBackup.ensure();
           }
         } catch (e) { /* ignore */ }
       }
