@@ -1,5 +1,5 @@
 appname             = fnhub
-version              = 1.2.76
+version              = 1.2.77
 display_name        = FnHub
 desc                = 飞牛 fnOS 个性化与效率增强工具箱：集中管理系统标题栏、登录页、壁纸、毛玻璃、任务栏等个性化项，内置多源主题库一键应用；提供系统监控与常用系统工具；可将 Docker 应用发布为桌面入口并自动跟随更新；卸载后自动还原系统默认样式。
 platform            = all
@@ -15,5 +15,5 @@ desktop_applaunchname= fnhub.main
 service_port        = 9910
 checkport           = false
 ctl_stop            = true
-changelog= 1.2.76：★ 硬盘 SMART 判级调整：UDMA CRC 错误（ATA 199，固件历史累计值）改为「只有较上次巡检增长才提示留意」——无基线/持平/回落不再判留意，增长时判留意并写明「UDMA CRC 错误 N 个（较上次 +M）」；同步落库巡检基线与增量（disk_health / 历史表自动补列迁移）、告警推送只在增长时发出、概览存储卡与详情/SMART 表（未增长标「历史累计」）口径同步；重映射扇区/待处理扇区/不可纠正错误判级不变。
-checksum              = 3e593e3c1544fe5cd66ef091aca9c849
+changelog= 1.2.77：★ 概览存储卡容量着色改为「门限分段」：未到预警门限（默认 85%）时大数字、环形图、单盘盘位条统一保持品牌蓝，达到预警门限转橙、达到严重门限（默认 95%）转红——修复单盘未到门限却提前出现橙色提示的问题；CPU / 内存 / 温度 / 功耗着色不变。
+checksum              = 523c879a6793fcec3e034627b54f11c9

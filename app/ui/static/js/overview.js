@@ -140,8 +140,23 @@
     return Array.isArray(k) ? k : RAMP[k]();
   }
 
+  /* v1.2.77：容量改用**门限分段色**（老板反馈：单盘容量还没到预警门限，
+     却已经出现颜色提示）。原来走 RAMP.cap 连续色阶 —— 42.5% 起就向
+     --ramp-mid 混色、68% 起带橙、76.5% 大数字变深橙 ⇒ 未到 capWarn 就已变色。
+     现在只看门限：< capWarn → 品牌蓝；≥ capWarn → 橙；≥ capCrit → 红。
+     大数字 / 仪表弧 / 盘位条统一走 capTone；rampAt / rampInk 的 'cap'
+     也转发到这里，保证全卡口径唯一。CPU / 内存 / 温度 / 功耗色阶不变。 */
+  function capTone(v) {
+    v = Number(v);
+    if (!isFinite(v)) return 'var(--accent)';
+    if (v >= TH.capCrit) return 'var(--danger)';
+    if (v >= TH.capWarn) return 'var(--warning)';
+    return 'var(--accent)';
+  }
+
   /* 连续取色：用于仪表弧 / 盘位条填充 */
   function rampAt(v, k) {
+    if (k === 'cap') return capTone(v);
     var st = rampStops(k);
     if (v <= st[0][0]) return st[0][1];
     for (var i = 1; i < st.length; i++) {
@@ -159,6 +174,7 @@
   /* 分级取色：用于大数字（文字只能是实色，不能渐变）
      与 fnmonitor rampInk 同构 —— 4 档：正常 / 接近告警 / 告警 / 严重 */
   function rampInk(v, k) {
+    if (k === 'cap') return capTone(v);
     var st = rampStops(k);
     if (v >= st[4][0]) return 'var(--danger)';
     if (v >= st[3][0]) return 'var(--warning)';
@@ -777,7 +793,8 @@
     var dv = host.querySelector('[data-ov-val="diskV"]');
     if (dv) {
       dv.textContent = okNum(dk.pct) ? fmtInt(dk.pct) : '--';
-      inkTo(dv, okNum(dk.pct) ? rampInk(dk.pct, 'cap') : '');
+      /* v1.2.77：容量着色按门限分段（未到 capWarn 保持品牌蓝） */
+      inkTo(dv, okNum(dk.pct) ? capTone(dk.pct) : '');
     }
     /* ⚠️ v1.1.73 老板反馈「存储卡片右上角需对存在的问题进行表示，
        例如"一块需留意"等」——
@@ -895,7 +912,7 @@
     var dg = findGauge(host, 'disk');
     if (dg) {
       dg.set(okNum(dk.pct) ? dk.pct / 100 : 0,
-        okNum(dk.pct) ? rampAt(dk.pct, 'cap') : '');
+        okNum(dk.pct) ? capTone(dk.pct) : '');
     }
     /* 盘位指示条（对齐 fnmonitor 的 drive-pips） */
     renderPips(host, dk.disks);
@@ -1051,9 +1068,9 @@
       var pct = Number((x && (x.percent != null ? x.percent : x.usage)) || 0);
       if (!isFinite(pct)) pct = 0;
       var h = clamp(pct, 0, 100).toFixed(1);
-      /* 填充色按占用率分级（对齐 fnmonitor 的 rampAt(+d.percent, 'cap')）：
-         占用高的盘转橙/红，其余保持品牌蓝。 */
-      var col = rampAt(pct, 'cap');
+      /* v1.2.77：填充色按门限分段（capTone）—— 未到 capWarn 保持品牌蓝，
+         ≥ capWarn 转橙，≥ capCrit 转红；不再用连续色阶做「提前变色」。 */
+      var col = capTone(pct);
       html += '<div><div class="ov-pip"><i style="height:' + h + '%;background:' +
         col + '"></i></div>' +
         '<span>' + esc(nm) + '</span></div>';
@@ -1082,7 +1099,7 @@
       lvCPU: lvCPU, lvMem: lvMem, lvCap: lvCap, lvTemp: lvTemp,
       tempOf: tempOf, diskOf: diskOf, monoPath: monoPath,
       okNum: okNum, CARDS: CARDS, SHEET_KINDS: SHEET_KINDS,
-      rampAt: rampAt, rampInk: rampInk, inkTo: inkTo,
+      rampAt: rampAt, rampInk: rampInk, capTone: capTone, inkTo: inkTo,
       rampStops: rampStops, TH: TH, ICONS: ICONS, ARROWS: ARROWS,
       pwrPct: pwrPct, live: live, pushLive: pushLive
     }

@@ -220,6 +220,11 @@ def run_tests(page):
       r.atHigh = I.rampAt(95, 'cpu');
       r.atWarn = I.rampAt(85, 'cpu');
       r.atCrit = I.rampAt(99, 'cpu');
+      // ⚠️ v1.2.77：容量改用门限分段色（未到 capWarn 保持品牌蓝）
+      r.capMidInk = I.rampInk(82, 'cap');
+      r.capMidAt = I.rampAt(82, 'cap');
+      r.capTones = [10, 42.5, 70, 82, 84.9, 85, 90, 94.9, 95, 100]
+        .map(function (v) { return I.capTone(v); });
       // 阈值表
       r.th = I.TH;
       // inkTo 脏检查
@@ -268,6 +273,17 @@ def run_tests(page):
     eq('着色', '内存正常档 = 品牌蓝', res['memOk'], 'var(--accent)')
     eq('着色', '容量告警档 = 橙', res['capWarn'], 'var(--warning)')
     eq('着色', '容量严重档 = 红', res['capCrit'], 'var(--danger)')
+    # ⚠️ v1.2.77：容量 82% 未到预警门限（85）→ 必须保持品牌蓝，
+    #    不能像旧版连续色阶那样在 42.5% 起就混色、76.5% 变深橙
+    eq('着色', '容量 82% 大数字未到门限 = 品牌蓝', res['capMidInk'],
+       'var(--accent)')
+    eq('着色', '容量 82% 盘位条/仪表未到门限 = 品牌蓝', res['capMidAt'],
+       'var(--accent)')
+    eq('着色', '容量门限分段色（<85 蓝 / ≥85 橙 / ≥95 红）',
+       res['capTones'],
+       ['var(--accent)', 'var(--accent)', 'var(--accent)', 'var(--accent)',
+        'var(--accent)', 'var(--warning)', 'var(--warning)', 'var(--warning)',
+        'var(--danger)', 'var(--danger)'])
     eq('着色', '温度正常档 = 品牌蓝', res['tempOk'], 'var(--accent)')
     eq('着色', '温度告警档 = 橙', res['tempWarn'], 'var(--warning)')
     eq('着色', '温度严重档 = 红', res['tempCrit'], 'var(--danger)')
@@ -680,6 +696,11 @@ def run_tests(page):
           if (!pips) return [];
           return [...pips.querySelectorAll('.ov-pip > i')].map(i => i.style.background);
         })(),
+        /* 存储大数字文字色（v1.2.77 门限分段） */
+        diskInk: (() => {
+          const e = host.querySelector('[data-ov-val="diskV"]');
+          return e ? e.style.color : null;
+        })(),
         /* 存储副标题（十进制容量） */
         diskSubText: (() => {
           const e = host.querySelector('[data-ov-sub="disk"]');
@@ -1062,10 +1083,14 @@ def run_tests(page):
     truthy('真实渲染', '网络上行用次要文字色（分级）',
            res['netTxColor'] not in (None, ''), res['netTxColor'])
     eq('真实渲染', '网络上下行箭头图标 = 2', res['netArrows'], 2)
-    # 盘位条填充色按占用率分级（sda 70% → 蓝，sdb 68% → 蓝）
+    # 盘位条填充色按门限分段（v1.2.77）：sda 70% / sdb 68% 都未到 85 → 品牌蓝
     truthy('真实渲染', '盘位填充色按占用率分级',
            res['pipColors'] and all(c for c in res['pipColors']),
            json.dumps(res['pipColors']))
+    eq('真实渲染', '盘位填充色未到门限 = 品牌蓝（70% / 68%）',
+       res['pipColors'], ['var(--accent)', 'var(--accent)'])
+    eq('真实渲染', '存储 69% 大数字未到门限 = 品牌蓝',
+       res['diskInk'], 'var(--accent)')
     # 趋势线配色：深色主线 + 浅灰面积
     truthy('真实渲染', '趋势线主线取到颜色',
            res['sparkLineStroke'] not in (None, ''), res['sparkLineStroke'])
@@ -1431,9 +1456,15 @@ def run_tests(page):
         return page.evaluate("""() => {
           const host = document.getElementById('monOverview');
           const c = host.querySelector('[data-ov="disk"]');
+          const num = host.querySelector('[data-ov-val="diskV"]');
+          const arc = host.querySelector('[data-ov-gauge-el="disk"] .ov-gauge-val');
+          const pips = [...host.querySelectorAll('[data-ov-foot="disk"] .ov-pip > i')];
           return { state: host.querySelector('[data-ov-state="disk"]').textContent.trim(),
                    warn: c.classList.contains('is-warn'),
-                   crit: c.classList.contains('is-crit') };
+                   crit: c.classList.contains('is-crit'),
+                   numCol: num ? num.style.color : null,
+                   arcCol: arc ? arc.style.stroke : null,
+                   pipCols: pips.map(i => i.style.background) };
         }""")
 
     # ① v1.2.76：UDMA CRC 只有「较上次增长」才算需留意；
@@ -1504,6 +1535,48 @@ def run_tests(page):
                          "udma_crc_delta": 1}], pct=69)
     eq('存储问题', 'SMART 问题优先于单盘容量问题',
        r['state'], '1 块需留意')
+
+    # ----------------------------------------------------------
+    section('J4 v1.2.77：容量着色只在门限处变色（未到门限 = 品牌蓝）')
+    # ----------------------------------------------------------
+    # 老板截图：sda 82% 未到预警门限（85%），但大数字 / 环形图 / 盘位条
+    # 已经变成橙色（旧版连续色阶 42.5% 起混色、76.5% 深橙）。
+    # 现在：< 85 品牌蓝；≥ 85 橙；≥ 95 红 —— 三处（数字 / 弧 / 盘位条）同步。
+    # ① 82%（截图同款）：全部品牌蓝，状态仍「充足」
+    r = _disk_render2([{"name": "sda", "percent": 82, "grade": "ok",
+                         "health": "PASSED"}], pct=82)
+    eq('容量着色', '82% 大数字 = 品牌蓝（未到门限）', r['numCol'],
+       'var(--accent)')
+    eq('容量着色', '82% 环形图 = 品牌蓝（未到门限）', r['arcCol'],
+       'var(--accent)')
+    eq('容量着色', '82% 盘位条 = 品牌蓝（未到门限）', r['pipCols'],
+       ['var(--accent)'])
+    eq('容量着色', '82% 状态仍为「充足」', r['state'], '充足')
+    # ② 84.9%：仍在门限下方 → 品牌蓝
+    r = _disk_render2([{"name": "sda", "percent": 84.9, "grade": "ok",
+                         "health": "PASSED"}], pct=84.9)
+    eq('容量着色', '84.9% 大数字 = 品牌蓝', r['numCol'], 'var(--accent)')
+    eq('容量着色', '84.9% 盘位条 = 品牌蓝', r['pipCols'], ['var(--accent)'])
+    # ③ 85%：恰好到预警门限 → 橙
+    r = _disk_render2([{"name": "sda", "percent": 85, "grade": "ok",
+                         "health": "PASSED"}], pct=85)
+    eq('容量着色', '85% 大数字 = 橙（告警）', r['numCol'], 'var(--warning)')
+    eq('容量着色', '85% 环形图 = 橙（告警）', r['arcCol'], 'var(--warning)')
+    eq('容量着色', '85% 盘位条 = 橙（告警）', r['pipCols'], ['var(--warning)'])
+    # ④ 95%：到严重门限 → 红
+    r = _disk_render2([{"name": "sda", "percent": 95, "grade": "ok",
+                         "health": "PASSED"}], pct=95)
+    eq('容量着色', '95% 大数字 = 红（严重）', r['numCol'], 'var(--danger)')
+    eq('容量着色', '95% 环形图 = 红（严重）', r['arcCol'], 'var(--danger)')
+    eq('容量着色', '95% 盘位条 = 红（严重）', r['pipCols'], ['var(--danger)'])
+    # ⑤ 汇总 69% 正常 + 单盘 86% 偏满 → 数字/弧蓝（汇总口径），该盘条橙
+    r = _disk_render2([{"name": "sda", "percent": 50, "grade": "ok",
+                         "health": "PASSED"},
+                        {"name": "sdb", "percent": 86, "grade": "ok",
+                         "health": "PASSED"}], pct=69)
+    eq('容量着色', '汇总 69% 大数字 = 品牌蓝', r['numCol'], 'var(--accent)')
+    eq('容量着色', '单盘 50% 蓝 / 86% 橙',
+       r['pipCols'], ['var(--accent)', 'var(--warning)'])
 
     # ⑨ 环形图下移 10px（v1.1.76）
     #    基线链：v1.1.74 = 25px → 第一次下移 = 35px → 第二次下移 = **45px**
