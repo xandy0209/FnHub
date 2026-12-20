@@ -158,8 +158,9 @@ METRICS = [
         # ⚠️ v1.1.87：描述同步扩展到 warn 级 ——
         #    现在「重映射扇区 / 待处理扇区 / UDMA CRC 错误」任一 > 0 也会推送，
         #    不只是「自检未通过 / 不可纠正错误」。
-        "desc": "SMART 出现非零计数（重映射扇区 / 待处理扇区 / UDMA CRC 错误等）"
-                "或自检未通过、存在不可纠正错误时告警。",
+        # ⚠️ v1.2.76：UDMA CRC 改为「只有较上次巡检增长才提示留意」（历史累计值不告警）。
+        "desc": "SMART 出现非零计数（重映射扇区 / 待处理扇区等）、"
+                "UDMA CRC 错误较上次巡检增长，或自检未通过、存在不可纠正错误时告警。",
     },
 ]
 
@@ -835,8 +836,10 @@ def _smart_issues(d):
 
     ⚠️ 口径与 storage_collect.grade_disk 一致：
        · uncorrectable（不可纠正错误）→ crit
-       · reallocated（重映射扇区）/ pending（待处理扇区）/ udma_crc（UDMA CRC 错误）
+       · reallocated（重映射扇区）/ pending（待处理扇区）
          → 任一 > 0 即 warn
+       · udma_crc（UDMA CRC 错误）→ v1.2.76 起**只有较上次巡检增长**
+         （udma_crc_delta > 0）才计入 warn；历史累计值（如长期停在 60）不再告警。
     ⚠️ 数值必须用 `_num` 判空 —— 0 是合法值（健康的盘全是 0），
        `not v` 会把 0 当成「没数据」。
     """
@@ -845,11 +848,15 @@ def _smart_issues(d):
             ("uncorrectable", "不可纠正错误"),
             ("reallocated_sectors", "重映射扇区"),
             ("pending_sectors", "待处理扇区"),
-            ("udma_crc", "UDMA CRC 错误"),
     ):
         n = _num(d.get(key))
         if n is not None and n > 0:
             out.append((label, int(n)))
+    # ⚠️ UDMA CRC：属性 199 是固件历史累计值（换线/换口不清零），只有增长才提示
+    crc = _num(d.get("udma_crc"))
+    crc_delta = _num(d.get("udma_crc_delta"))
+    if crc is not None and crc > 0 and crc_delta is not None and crc_delta > 0:
+        out.append(("UDMA CRC 错误", int(crc)))
     return out
 
 
@@ -866,7 +873,8 @@ def _disk_health_alerts(snapshot):
 
     ⚠️ 级别口径（与 storage_collect.grade_disk 对齐）：
        · crit —— SMART 自检未通过 / 不可纠正错误 > 0
-       · warn —— 重映射扇区 / 待处理扇区 / UDMA CRC 错误 任一 > 0
+       · warn —— 重映射扇区 / 待处理扇区 任一 > 0；
+                 UDMA CRC 错误**较上次巡检增长**（v1.2.76 起，历史累计值不告警）
        · 其余 —— 不告警
 
     ⚠️ **逐盘判定，不只报第一个盘** —— 三块盘里两块有问题时，
@@ -905,8 +913,13 @@ def _disk_health_alerts(snapshot):
         # ⚠️ 逐项列出，不要只报第一个 —— 「UDMA CRC 错误 60」与
         #    「重映射扇区 3」是两条不同的信息，合并成一条会让人误以为只有一个问题。
         for lbl, c in issues:
+            reason = "%s %d 个" % (lbl, c)
+            if lbl == "UDMA CRC 错误":
+                _cd = _num(d.get("udma_crc_delta"))
+                if _cd is not None and _cd > 0:
+                    reason += "（较上次 +%d）" % int(_cd)
             out.append(_mk_disk(
-                name, "warn", "%s %d 个" % (lbl, c),
+                name, "warn", reason,
                 "；".join("%s %d 个" % (l2, c2) for l2, c2 in issues),
                 subkey="%s·%s" % (name, lbl)))
 

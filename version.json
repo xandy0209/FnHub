@@ -1,11 +1,11 @@
 {
-  "version": "1.2.75",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.75/fnhub_1.2.75_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.75/fnhub_1.2.75_all.fpk",
-  "changelog": "1.2.75：★ 「☁ 资料云备份」顶部标题栏新增「使用要求」标识（ⓘ）：悬停或点击在标题下方浮动显示前置条件说明（云端存储 OpenList、rclone.conf 配置、首次配置目录映射、环境自检、本地目录权限与只增不删），点击可固定、移出/点外部/Esc 收起；文案移植自原独立应用安装向导的 5 点说明并适配 FnHub 内使用。",
-  "sha256": "633df0a8b7ad95c34f807089d584e13b5412ec33314e94175433d06618a422f2",
-  "md5": "75ab6ea41c7293f76fa374b978f1e080",
-  "size": 1905155,
-  "releaseDate": "2026-12-19T13:58:53Z",
-  "publishedAt": "2026-12-19T13:58:53Z"
+  "version": "1.2.76",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.76/fnhub_1.2.76_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.76/fnhub_1.2.76_all.fpk",
+  "changelog": "1.2.76：★ 硬盘 SMART 判级调整：UDMA CRC 错误（ATA 199，固件历史累计值）改为「只有较上次巡检增长才提示留意」——无基线/持平/回落不再判留意，增长时判留意并写明「UDMA CRC 错误 N 个（较上次 +M）」；同步落库巡检基线与增量（disk_health / 历史表自动补列迁移）、告警推送只在增长时发出、概览存储卡与详情/SMART 表（未增长标「历史累计」）口径同步；重映射扇区/待处理扇区/不可纠正错误判级不变。",
+  "sha256": "88ba07014cf9d2aae54d4f74dcb9ed5cac9feb35569286236d3bba0b341db416",
+  "md5": "5bf99b6decf77b8da90b2da7869fe279",
+  "size": 1907553,
+  "releaseDate": "2026-12-20T07:10:11Z",
+  "publishedAt": "2026-12-20T07:10:11Z"
 }

@@ -796,18 +796,30 @@ def _snap(disks):
 def _disk_alerts(disks):
     return [a for a in ma.evaluate(_snap(disks)) if a['metric'] == 'diskHealth']
 
-# ① UDMA CRC 错误（老板点名的那个）
+# ① UDMA CRC 错误：v1.2.76 起只有「较上次巡检增长」才告警（历史累计值不告警）
 al = _disk_alerts([{'name': 'sdc', 'health': 'PASSED', 'grade': 'warn',
-                    'udma_crc': 60, 'reallocated_sectors': 0,
+                    'udma_crc': 61, 'udma_crc_delta': 1,
+                    'reallocated_sectors': 0,
                     'pending_sectors': None, 'uncorrectable': None}])
-check('UDMA CRC 错误 60 会产生告警（老板点名的场景）', len(al) == 1, str(al))
+check('UDMA CRC 较上次增长（60→61）会产生告警', len(al) == 1, str(al))
 if al:
     check('UDMA CRC 告警级别 = warn', al[0]['level'] == 'warn', al[0].get('level'))
-    check('UDMA CRC 告警文本含「UDMA CRC 错误 60」',
-          'UDMA CRC 错误 60' in al[0]['text'], al[0].get('text'))
+    check('UDMA CRC 告警文本含「UDMA CRC 错误 61 个（较上次 +1）」',
+          'UDMA CRC 错误 61 个（较上次 +1）' in al[0]['text'], al[0].get('text'))
     check('UDMA CRC 告警含盘名 sdc', 'sdc' in al[0]['text'], al[0].get('text'))
     check('UDMA CRC 告警带 subkey（供去抖区分）',
           bool(al[0].get('subkey')), str(al[0].get('subkey')))
+
+# ①b 历史累计值（60，未增长 / 无增量字段）→ 不告警
+al = _disk_alerts([{'name': 'sdc', 'health': 'PASSED', 'grade': 'ok',
+                    'udma_crc': 60, 'udma_crc_delta': 0,
+                    'reallocated_sectors': 0,
+                    'pending_sectors': None, 'uncorrectable': None}])
+check('UDMA CRC 历史值 60（较上次未增长）不告警', len(al) == 0, str(al))
+al = _disk_alerts([{'name': 'sdc', 'health': 'PASSED', 'grade': 'ok',
+                    'udma_crc': 60, 'reallocated_sectors': 0,
+                    'pending_sectors': None, 'uncorrectable': None}])
+check('UDMA CRC 历史值 60（无增量字段/老数据）不告警', len(al) == 0, str(al))
 
 # ② 重映射扇区 / 待处理扇区 也算 warn
 al = _disk_alerts([{'name': 'sda', 'health': 'PASSED', 'grade': 'warn',
@@ -849,10 +861,12 @@ if al:
 
 # ⑥ 逐盘判定：两块盘都有问题 ⇒ 两条告警（不能只报第一块）
 al = _disk_alerts([
-    {'name': 'sda', 'health': 'PASSED', 'grade': 'warn', 'udma_crc': 60,
-     'reallocated_sectors': 0, 'pending_sectors': 0, 'uncorrectable': None},
-    {'name': 'sdb', 'health': 'PASSED', 'grade': 'warn', 'udma_crc': 5,
-     'reallocated_sectors': 0, 'pending_sectors': 0, 'uncorrectable': None},
+    {'name': 'sda', 'health': 'PASSED', 'grade': 'warn', 'udma_crc': 61,
+     'udma_crc_delta': 1, 'reallocated_sectors': 0,
+     'pending_sectors': 0, 'uncorrectable': None},
+    {'name': 'sdb', 'health': 'PASSED', 'grade': 'warn', 'udma_crc': 6,
+     'udma_crc_delta': 1, 'reallocated_sectors': 0,
+     'pending_sectors': 0, 'uncorrectable': None},
 ])
 check('两块盘都有问题 ⇒ 两条告警（逐盘判定）', len(al) == 2, str(len(al)))
 check('两条告警的盘名不同',
@@ -860,7 +874,8 @@ check('两条告警的盘名不同',
 
 # ⑦ 同一块盘多个问题 ⇒ 逐项列出（不能只报第一个）
 al = _disk_alerts([{'name': 'sda', 'health': 'PASSED', 'grade': 'warn',
-                    'udma_crc': 60, 'reallocated_sectors': 3,
+                    'udma_crc': 61, 'udma_crc_delta': 1,
+                    'reallocated_sectors': 3,
                     'pending_sectors': 0, 'uncorrectable': None}])
 check('同盘多个 SMART 问题 ⇒ 逐项列出', len(al) == 2, str(len(al)))
 
@@ -912,14 +927,15 @@ check('warn → crit 立即推送（不受静默期限制）',
 # ⑫ 消息体里硬盘告警文案要能看出盘名与问题
 _msg = ma.build_message(
     _disk_alerts([{'name': 'sdc', 'health': 'PASSED', 'grade': 'warn',
-                   'udma_crc': 60, 'reallocated_sectors': 0,
+                   'udma_crc': 61, 'udma_crc_delta': 1,
+                   'reallocated_sectors': 0,
                    'pending_sectors': None, 'uncorrectable': None}]),
     hostname='mynas')
 check('消息体含硬盘告警', bool(_msg), '')
 if _msg:
     _c = _msg['text']['content']
-    check('消息体含「UDMA CRC 错误 60」',
-          'UDMA CRC 错误 60' in _c, _c[:200])
+    check('消息体含「UDMA CRC 错误 61 个（较上次 +1）」',
+          'UDMA CRC 错误 61 个（较上次 +1）' in _c, _c[:200])
     check('消息体含盘名 sdc', 'sdc' in _c, _c[:200])
 
 # ⑬ 磁盘健康的指标描述要提到 warn 级（前端展示用）

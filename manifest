@@ -1,5 +1,5 @@
 appname             = fnhub
-version              = 1.2.75
+version              = 1.2.76
 display_name        = FnHub
 desc                = 飞牛 fnOS 个性化与效率增强工具箱：集中管理系统标题栏、登录页、壁纸、毛玻璃、任务栏等个性化项，内置多源主题库一键应用；提供系统监控与常用系统工具；可将 Docker 应用发布为桌面入口并自动跟随更新；卸载后自动还原系统默认样式。
 platform            = all
@@ -15,5 +15,5 @@ desktop_applaunchname= fnhub.main
 service_port        = 9910
 checkport           = false
 ctl_stop            = true
-changelog= 1.2.75：★ 「☁ 资料云备份」顶部标题栏新增「使用要求」标识（ⓘ）：悬停或点击在标题下方浮动显示前置条件说明（云端存储 OpenList、rclone.conf 配置、首次配置目录映射、环境自检、本地目录权限与只增不删），点击可固定、移出/点外部/Esc 收起；文案移植自原独立应用安装向导的 5 点说明并适配 FnHub 内使用。
-checksum              = 9e3fc49ff665a52f47cea14654e53e80
+changelog= 1.2.76：★ 硬盘 SMART 判级调整：UDMA CRC 错误（ATA 199，固件历史累计值）改为「只有较上次巡检增长才提示留意」——无基线/持平/回落不再判留意，增长时判留意并写明「UDMA CRC 错误 N 个（较上次 +M）」；同步落库巡检基线与增量（disk_health / 历史表自动补列迁移）、告警推送只在增长时发出、概览存储卡与详情/SMART 表（未增长标「历史累计」）口径同步；重映射扇区/待处理扇区/不可纠正错误判级不变。
+checksum              = 3e593e3c1544fe5cd66ef091aca9c849

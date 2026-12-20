@@ -135,13 +135,13 @@ cases = [
                          "reallocated_sectors": 0, "pending_sectors": 3}, "warn"),
     ("重映射>0 → warn", {"health": "PASSED", "uncorrectable": 0,
                          "reallocated_sectors": 5, "pending_sectors": 0}, "warn"),
-    # ⚠️ v1.1.76：UDMA CRC 错误（ATA 属性 199）此前被完全忽略 ——
-    #    实机 sdc（WalkDisk SSD）udma_crc=60 却判成 ok，
-    #    存储卡右上角一直显示「充足」，把真实问题掩盖了。
-    #    对齐 fnmonitor：SMART 任一计数 > 0 即留意。
-    ("UDMA CRC>0 → warn", {"health": "PASSED", "uncorrectable": 0,
-                            "reallocated_sectors": 0, "pending_sectors": 0,
-                            "udma_crc": 60}, "warn"),
+    # ⚠️ v1.2.76（老板：「判级改成只有较上次增长才提示」）：
+    #    UDMA CRC（属性 199）的 raw 是固件历史累计值，换线/换口不清零，
+    #    实机 sdc 长期停在 60 未涨却一直判留意。现在无基线 / 持平 / 回落
+    #    都不再判 warn，只有「较上次基线增长」才提示。
+    ("UDMA CRC>0 无基线（首次/迁移首扫）→ ok 不提示",
+     {"health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
+      "pending_sectors": 0, "udma_crc": 60}, "ok"),
     ("UDMA CRC=0 → ok", {"health": "PASSED", "uncorrectable": 0,
                           "reallocated_sectors": 0, "pending_sectors": 0,
                           "udma_crc": 0}, "ok"),
@@ -161,14 +161,31 @@ g, reasons = sc.grade_disk({"health": "PASSED", "uncorrectable": 0,
                             "reallocated_sectors": 20, "pending_sectors": 0}, prev)
 check("缺陷增长≥10 → crit", g == "crit", "got=%s %s" % (g, reasons))
 
-# ⚠️ v1.1.76：CRC 错误要出现在 reasons 里（前端详情能显示具体数字）
-g, reasons = sc.grade_disk({"health": "PASSED", "uncorrectable": 0,
-                            "reallocated_sectors": 0, "pending_sectors": 0,
-                            "udma_crc": 60})
-check("CRC 错误的 reasons 含 UDMA CRC 文字",
-      any("UDMA CRC" in r for r in reasons), "got=%s" % reasons)
-check("CRC 错误的 reasons 含具体数量 60",
-      any("60" in r for r in reasons), "got=%s" % reasons)
+# ⚠️ v1.2.76：UDMA CRC 只在「较上次基线增长」时判 warn，
+#    reasons 要带原值与增量（前端详情 / 告警文本直接展示）
+g, reasons = sc.grade_disk(
+    {"health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
+     "pending_sectors": 0, "udma_crc": 61}, {"udma_crc": 60})
+check("CRC 60→61 判 warn", g == "warn", "got=%s %s" % (g, reasons))
+check("CRC 增长 reasons 含 UDMA CRC 文字与数量 61",
+      any("UDMA CRC" in r and "61" in r for r in reasons), "got=%s" % reasons)
+check("CRC 增长 reasons 含「较上次 +1」",
+      any("较上次 +1" in r for r in reasons), "got=%s" % reasons)
+
+g, reasons = sc.grade_disk(
+    {"health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
+     "pending_sectors": 0, "udma_crc": 60}, {"udma_crc": 60})
+check("CRC 60→60 持平 → ok（历史累计不再提示留意）",
+      g == "ok", "got=%s %s" % (g, reasons))
+g, reasons = sc.grade_disk(
+    {"health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
+     "pending_sectors": 0, "udma_crc": 60}, {"udma_crc": None})
+check("CRC 上次基线为 NULL（老库迁移）→ ok 不提示",
+      g == "ok", "got=%s %s" % (g, reasons))
+g, reasons = sc.grade_disk(
+    {"health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
+     "pending_sectors": 0, "udma_crc": 55}, {"udma_crc": 60})
+check("CRC 回落 60→55 → ok 不提示", g == "ok", "got=%s %s" % (g, reasons))
 
 # ⚠️⚠️ v1.1.76 端到端回归：collect_disks_detail 必须把 udma_crc
 #   **传进** grade_disk。
@@ -179,46 +196,86 @@ check("CRC 错误的 reasons 含具体数量 60",
 #   这条测试锁住「调用点必须传 udma_crc」这个坑。
 print()
 print("=" * 60)
-print("3b. collect_disks_detail 端到端分级（udma_crc 必须传到 grade_disk）")
+print("3b. collect_disks_detail 端到端分级（udma_crc 传递 + 增量判定）")
 print("=" * 60)
 _orig_lsblk = sc._lsblk_json
 _orig_smart_detail = sc.smart_detail
-try:
-    sc._lsblk_json = lambda: [{
-        "name": "sdc", "type": "disk", "size": 128035676160,
-        "ro": False, "rm": False, "model": "WalkDisk WD-SLAA-128C",
-        "mountpoint": "/vol1", "children": [],
-    }]
-    sc.smart_detail = lambda dev, *a, **k: {
+_SDC_BLK = {
+    "name": "sdc", "type": "disk", "size": 128035676160,
+    "ro": False, "rm": False, "model": "WalkDisk WD-SLAA-128C",
+    "mountpoint": "/vol1", "children": [],
+}
+_WD_SER = "WD2447S128F0006M"
+
+
+def _sdc_health(crc):
+    return {
         "health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
-        "pending_sectors": 0, "udma_crc": 60,
-        "serial": "WD2447S128F0006M", "model2": "WalkDisk WD-SLAA-128C",
+        "pending_sectors": 0, "udma_crc": crc,
+        "serial": _WD_SER, "model2": "WalkDisk WD-SLAA-128C",
         "temp_c": 30,
     }
+
+
+try:
+    sc._lsblk_json = lambda: [_SDC_BLK]
+    # 无基线（首次巡检 / 老库迁移后）：CRC=60 不应判 warn
+    sc._DISK_HEALTH_MEM.clear()
+    sc.smart_detail = lambda dev, *a, **k: _sdc_health(60)
     _ds = sc.collect_disks_detail(with_states=True)
     _d0 = (_ds or [{}])[0]
-    check("端到端：udma_crc 传到 grade_disk 后 grade = warn",
-          _d0.get("grade") == "warn",
-          "got=%s detail=%s" % (_d0.get("grade"), _d0.get("detail")))
-    check("端到端：detail 含 UDMA CRC 文字",
-          "UDMA CRC" in str(_d0.get("detail") or ""),
-          "got=%s" % _d0.get("detail"))
+    check("端到端：无基线时 udma_crc=60 不判留意（grade=ok）",
+          _d0.get("grade") == "ok" and _d0.get("udma_crc") == 60,
+          "got=%s detail=%s crc=%s" % (_d0.get("grade"), _d0.get("detail"),
+                                        _d0.get("udma_crc")))
+    check("端到端：无基线时 udma_crc_delta 为空",
+          _d0.get("udma_crc_delta") is None, "got=%s" % _d0.get("udma_crc_delta"))
+
+    # 有基线（上次巡检 60）：当前仍 60 → ok
+    _hprev = {"sdc": {"dev": "sdc", "serial": _WD_SER, "grade": "ok",
+                      "defects": 0, "pending_defects": 0, "uncorr": 0,
+                      "udma_crc": 60, "udma_crc_delta": 0}}
+    sc._DISK_HEALTH_MEM.clear()
+    _ds = sc.collect_disks_detail(with_states=True, health_prev=_hprev)
+    _d1 = (_ds or [{}])[0]
+    check("端到端：有基线 60、当前 60 → ok 且 delta=0",
+          _d1.get("grade") == "ok" and _d1.get("udma_crc_delta") == 0,
+          "got=%s delta=%s" % (_d1.get("grade"), _d1.get("udma_crc_delta")))
+
+    # 有基线 60、当前 61 → 增长 → warn，detail 带增量
+    sc._DISK_HEALTH_MEM.clear()
+    sc.smart_detail = lambda dev, *a, **k: _sdc_health(61)
+    _ds = sc.collect_disks_detail(with_states=True, health_prev=_hprev)
+    _d2 = (_ds or [{}])[0]
+    check("端到端：基线 60、当前 61 → warn（较上次 +1）",
+          _d2.get("grade") == "warn" and _d2.get("udma_crc_delta") == 1,
+          "got=%s delta=%s" % (_d2.get("grade"), _d2.get("udma_crc_delta")))
+    check("端到端：detail 含「UDMA CRC 错误 61 个（较上次 +1）」",
+          "UDMA CRC 错误 61 个（较上次 +1）" in str(_d2.get("detail") or ""),
+          "got=%s" % _d2.get("detail"))
+
+    # 巡检落库后基线已更新为 61（delta=1），当前值仍 61 → 沿用那次增长，仍提示留意
+    _hprev2 = {"sdc": {"dev": "sdc", "serial": _WD_SER, "grade": "warn",
+                       "defects": 0, "pending_defects": 0, "uncorr": 0,
+                       "udma_crc": 61, "udma_crc_delta": 1}}
+    sc._DISK_HEALTH_MEM.clear()
+    _ds = sc.collect_disks_detail(with_states=True, health_prev=_hprev2)
+    _d3 = (_ds or [{}])[0]
+    check("端到端：巡检落库后（61/增量1）沿用增长 → 仍 warn、delta=1",
+          _d3.get("grade") == "warn" and _d3.get("udma_crc_delta") == 1,
+          "got=%s delta=%s detail=%s" % (_d3.get("grade"), _d3.get("udma_crc_delta"),
+                                         _d3.get("detail")))
 
     # 同参数但 CRC=0 → 应回到 ok（确认不是无条件 warn）
     # ⚠️ 必须清掉 SMART 缓存：_DISK_HEALTH_MEM 会记住上一次的健康数据，
     #    不清的话第二次调用直接复用缓存（udma_crc=60），测不出真实行为。
     sc._DISK_HEALTH_MEM.clear()
-    sc.smart_detail = lambda dev, *a, **k: {
-        "health": "PASSED", "uncorrectable": 0, "reallocated_sectors": 0,
-        "pending_sectors": 0, "udma_crc": 0,
-        "serial": "WD2447S128F0006M", "model2": "WalkDisk WD-SLAA-128C",
-        "temp_c": 30,
-    }
+    sc.smart_detail = lambda dev, *a, **k: _sdc_health(0)
     _ds2 = sc.collect_disks_detail(with_states=True)
-    _d1 = (_ds2 or [{}])[0]
+    _d4 = (_ds2 or [{}])[0]
     check("端到端：udma_crc=0 时 grade = ok",
-          _d1.get("grade") == "ok",
-          "got=%s detail=%s" % (_d1.get("grade"), _d1.get("detail")))
+          _d4.get("grade") == "ok",
+          "got=%s detail=%s" % (_d4.get("grade"), _d4.get("detail")))
 finally:
     sc._lsblk_json = _orig_lsblk
     sc.smart_detail = _orig_smart_detail

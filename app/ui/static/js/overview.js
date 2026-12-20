@@ -802,9 +802,11 @@
             · 单盘/单池容量 ≥ capWarn → warn；≥ capCrit → crit */
     var smartBad = 0, smartCrit = 0, smartWarn = 0;
     /* SMART 计数键（与后端 SMART_COUNTER_KEYS 同序）：
-       任一 > 0 即视为「有问题」——对齐 fnmonitor 的 smartState 规则。 */
+       任一 > 0 即视为「有问题」——对齐 fnmonitor 的 smartState 规则。
+       ⚠️ v1.2.76：udma_crc（属性 199）不在此列表 —— 它是历史累计值，
+       只有较上次巡检增长（udma_crc_delta > 0）才算「需留意」。 */
     var SMART_KEYS = ['reallocated_sectors', 'reallocated_events',
-      'pending_sectors', 'uncorrectable', 'udma_crc'];
+      'pending_sectors', 'uncorrectable'];
     dk.disks.forEach(function (x) {
       if (!x) return;
       /* 分级优先用后端算好的 grade（ok/warn/crit/unknown），
@@ -816,13 +818,15 @@
       if (/fail|bad|critical/.test(h)) { smartCrit++; smartBad++; return; }
       if (/warn|caution/.test(h)) { smartWarn++; smartBad++; return; }
       /* ⚠️ v1.1.76：后端 grade 仍是 ok，但 SMART 计数非 0
-         （例如 udma_crc）→ 也要算「需留意」。
-         之前这一条完全缺失 → 右上角一直显示「充足」。 */
+         （例如待映射扇区）→ 也要算「需留意」。
+         ⚠️ v1.2.76：UDMA CRC 只认「较上次巡检增长」，历史累计值不算。 */
       var cnt = 0;
       for (var ci = 0; ci < SMART_KEYS.length; ci++) {
         var cv = Number(x[SMART_KEYS[ci]]);
         if (isFinite(cv) && cv > 0) { cnt++; }
       }
+      var cd = Number(x.udma_crc_delta);
+      if (isFinite(cd) && cd > 0 && Number(x.udma_crc) > 0) { cnt++; }
       if (cnt > 0) { smartWarn++; smartBad++; }
     });
 

@@ -860,9 +860,30 @@ def collect_disks_detail(prev=None, with_states=True, health_prev=None):
         if state == "standby":
             entry["grade"] = "unknown"
             entry["detail"] = "休眠中，未唤醒检测"
+            entry["udma_crc_prev"] = None
+            entry["udma_crc_delta"] = None
         else:
             # 上次巡检记录按序列号匹配（设备名重启后会轮换）
-            prev_row = health_by_serial.get(str(entry.get("serial") or name)) or {}
+            prev_row = _prev_row_for(
+                {"dev": name, "serial": entry.get("serial")}, health_by_serial) or {}
+            # UDMA CRC 增量（v1.2.76）：只在较上次增长时提示留意
+            #   · 当前值 > 上次巡检基线 → 新增长，增量 = 差值（等下次巡检落库）
+            #   · 当前值 == 基线 → 沿用上次巡检记录的增长量（巡检后基线已更新，
+            #     不能因为「当前 == 基线」就把刚发现的增长立刻抹掉）
+            #   · 当前值 < 基线（计数回落/换盘）→ 0，不提示
+            crc_now = _nz(entry.get("udma_crc"))
+            crc_prev = _nz(prev_row.get("udma_crc"))
+            crc_delta = None
+            if crc_now is not None and crc_prev is not None:
+                if crc_now > crc_prev:
+                    crc_delta = crc_now - crc_prev
+                elif crc_now == crc_prev:
+                    _pd = _nz(prev_row.get("udma_crc_delta"))
+                    crc_delta = _pd if _pd is not None else 0
+                else:
+                    crc_delta = 0
+            entry["udma_crc_prev"] = crc_prev
+            entry["udma_crc_delta"] = crc_delta
             grade, reasons = grade_disk(
                 {"health": entry.get("health", ""),
                  "uncorrectable": entry.get("uncorrectable"),
@@ -870,8 +891,9 @@ def collect_disks_detail(prev=None, with_states=True, health_prev=None):
                  "pending_sectors": entry.get("pending_sectors"),
                  # ⚠️ v1.1.76：必须把 udma_crc 一起传进去 ——
                  #   之前漏传，导致 grade_disk 里新增的 CRC 判定**永远不生效**
-                #   （函数收到了不含该键的 dict → _nz(None)=0 → 恒为 ok）。
-                 "udma_crc": entry.get("udma_crc")},
+                 #   （函数收到了不含该键的 dict → _nz(None)=0 → 恒为 ok）。
+                 "udma_crc": crc_now,
+                 "udma_crc_delta": crc_delta},
                 prev_row)
             entry["grade"] = grade
             entry["detail"] = "；".join(reasons)
@@ -1413,6 +1435,15 @@ _DISK_HEALTH_MEM = {}
 _DISK_HEALTH_LOCK = threading.RLock()
 
 
+def _crc_delta(rec, prev):
+    """UDMA CRC 较上次巡检的增量：当前值或上次基线缺失 → None。"""
+    cur = _nz((rec or {}).get("udma_crc"))
+    base = _nz((prev or {}).get("udma_crc"))
+    if cur is None or base is None:
+        return None
+    return cur - base
+
+
 def grade_disk(rec, prev=None):
     """给单盘定级，返回 (grade, reasons)。rec 为 smart_detail() 结果。
 
@@ -1423,10 +1454,14 @@ def grade_disk(rec, prev=None):
        而 ATA 属性 199（udma_crc）被完全忽略 ——
        实机 sdc（WalkDisk SSD）udma_crc=60 却仍被判为 grade="ok"，
        存储卡片右上角显示「充足」，把真实问题**完全掩盖**了。
-       对齐 fnmonitor 的口径（server.py 里 _THRESHOLD_SMART_KEYS 同样含
-       udma_crc，且规则是「任一计数 > 0 即留意」）：
-         · unc（不可纠正错误）> 0 → crit
-         · 任一 SMART 计数 > 0（含 CRC）→ warn
+
+    ⚠️ v1.2.76（老板：「判级改成只有较上次增长才提示」）：
+       UDMA CRC（属性 199）的 raw 是硬盘固件历史累计值，换线/换口/换硬盘盒
+       都不会清零 —— 实机 sdc 长期停在 60（11-18 至今未涨）却一直被报「留意」。
+       现在只在上次基线存在且 **当前值 > 上次基线** 时判 warn：
+         · 有基线且增长 → warn，reasons 写明「UDMA CRC 错误 N 个（较上次 +M）」
+         · 无基线（首次巡检 / 老库迁移后首扫）/ 持平 / 回落 → 不判留意
+       其余口径不变：unc>0 / SMART FAIL → crit；重映射/待处理 > 0 → warn。
     """
     if not rec:
         return "unknown", ["未读取到 SMART"]
@@ -1434,8 +1469,12 @@ def grade_disk(rec, prev=None):
     unc = _nz(rec.get("uncorrectable")) or 0
     reall = _nz(rec.get("reallocated_sectors"))
     pend = _nz(rec.get("pending_sectors")) or 0
-    # ⚠️ v1.1.76：UDMA CRC 错误（ATA 属性 199）也计入「留意」判定
-    crc = _nz(rec.get("udma_crc")) or 0
+    crc = _nz(rec.get("udma_crc"))
+    # 增量优先用调用方算好的（collect_disks_detail 在「当前值 == 巡检基线」时
+    # 要沿用那次巡检记录的增长量）；否则由当前值与上次基线推导。
+    crc_delta = _nz(rec.get("udma_crc_delta"))
+    if crc_delta is None and prev is not None:
+        crc_delta = _crc_delta(rec, prev)
     if re.search(r"FAIL", health, re.I):
         return "crit", ["SMART 自检未通过"]
     if unc > 0:
@@ -1452,8 +1491,8 @@ def grade_disk(rec, prev=None):
         reasons.append("重映射扇区 %d 个" % reall)
     if pend:
         reasons.append("待处理扇区 %d 个" % pend)
-    if crc:
-        reasons.append("UDMA CRC 错误 %d 个" % crc)
+    if crc is not None and crc_delta is not None and crc_delta > 0:
+        reasons.append("UDMA CRC 错误 %d 个（较上次 +%d）" % (crc, crc_delta))
     if delta and delta > 0:
         reasons.append("较上次 +%d" % delta)
     if reasons:
@@ -1583,7 +1622,7 @@ def _scan_change_text(items, prev):
             continue
         bits = []
         for key, label_k in (("defects", "重映射扇区"), ("pending_defects", "待映射扇区"),
-                             ("uncorr", "不可纠正错误")):
+                             ("uncorr", "不可纠正错误"), ("udma_crc", "UDMA CRC")):
             a, b = _nz(old.get(key)), _nz(it.get(key))
             if a is not None and b is not None and a != b:
                 bits.append("%s %s→%s" % (label_k, a, b))
@@ -1666,6 +1705,9 @@ class DiskScanner(threading.Thread):
                     "defects": _nz(rec.get("reallocated_sectors")),
                     "pending_defects": _nz(rec.get("pending_sectors")),
                     "uncorr": _nz(rec.get("uncorrectable")),
+                    # v1.2.76：UDMA CRC 落库（值 + 较上次增量）—— 增量只有基线存在时才有
+                    "udma_crc": _nz(rec.get("udma_crc")),
+                    "udma_crc_delta": _crc_delta(rec, old) if old else None,
                     "temp_c": _nz(rec.get("temp_c")),
                     "power_on_hours": _nz(rec.get("power_on_hours")),
                     "rpm": str(rec.get("rpm") or ""),
@@ -1702,24 +1744,36 @@ class DiskScanner(threading.Thread):
         conn.execute("""CREATE TABLE IF NOT EXISTS disk_health (
                        dev TEXT PRIMARY KEY, serial TEXT, model TEXT, proto TEXT,
                        health TEXT, grade TEXT, defects INTEGER, pending_defects INTEGER,
-                       uncorr INTEGER, temp_c INTEGER, power_on_hours INTEGER, rpm TEXT,
+                       uncorr INTEGER, udma_crc INTEGER, udma_crc_delta INTEGER,
+                       temp_c INTEGER, power_on_hours INTEGER, rpm TEXT,
                        manufactured TEXT, standby INTEGER, scan_ts REAL, changed_ts REAL,
                        detail TEXT)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS disk_health_hist (
                        id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, dev TEXT, serial TEXT,
-                       grade TEXT, defects INTEGER, pending_defects INTEGER, uncorr INTEGER)""")
+                       grade TEXT, defects INTEGER, pending_defects INTEGER, uncorr INTEGER,
+                       udma_crc INTEGER, udma_crc_delta INTEGER)""")
+        # 老库迁移：CREATE TABLE IF NOT EXISTS 不会给已存在的表补列，
+        # 后加的列必须手工 ALTER，否则老库插入会报错。
+        # ⚠️ 必须排在「建索引」之前 —— idx_dhh_serial 依赖 serial 列，
+        #    老库缺 serial 时先建索引会直接抛错，整个 _connect 失败 ⇒ 巡检读不到任何数据。
+        # （v1.2.76：udma_crc / udma_crc_delta 进两张表 —— 没有这两列，
+        #   CRC 的「上次基线」就无处落库，增长判定永远拿不到 prev）
+        for _tbl, _col, _typ in (
+                ("disk_health_hist", "serial", "TEXT"),
+                ("disk_health_hist", "udma_crc", "INTEGER"),
+                ("disk_health_hist", "udma_crc_delta", "INTEGER"),
+                ("disk_health", "udma_crc", "INTEGER"),
+                ("disk_health", "udma_crc_delta", "INTEGER")):
+            try:
+                cols = [r[1] for r in conn.execute(
+                    "PRAGMA table_info(%s)" % _tbl).fetchall()]
+                if cols and _col not in cols:
+                    conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (_tbl, _col, _typ))
+                    conn.commit()
+            except Exception:
+                pass
         conn.execute("CREATE INDEX IF NOT EXISTS idx_dhh ON disk_health_hist(dev, ts)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_dhh_serial ON disk_health_hist(serial, ts)")
-        # 老库迁移：CREATE TABLE IF NOT EXISTS 不会给已存在的表补列，
-        # disk_health_hist 后加的 serial 列必须手工 ALTER，否则老库插入会报错。
-        try:
-            cols = [r[1] for r in conn.execute(
-                "PRAGMA table_info(disk_health_hist)").fetchall()]
-            if cols and "serial" not in cols:
-                conn.execute("ALTER TABLE disk_health_hist ADD COLUMN serial TEXT")
-                conn.commit()
-        except Exception:
-            pass
         conn.execute("""CREATE TABLE IF NOT EXISTS disk_scan_log (
                        id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, total INTEGER,
                        changed INTEGER, summary TEXT)""")
@@ -1751,8 +1805,19 @@ class DiskScanner(threading.Thread):
             old = prev_idx.get(_scan_key(it)) or _prev_row_for(it, prev_idx)
             if not old:
                 continue
-            sig = ("grade", "defects", "pending_defects", "uncorr")
-            if any(old.get(k) != it.get(k) for k in sig):
+            sig = ("grade", "defects", "pending_defects", "uncorr",
+                   "udma_crc", "udma_crc_delta")
+            hit = False
+            for k in sig:
+                a, b = old.get(k), it.get(k)
+                # 老库迁移后首扫：udma_crc 列还是 NULL（没有基线）→ 不算「变化」，
+                # 只把当前值记作基线，避免升级瞬间刷出一条虚假的变化记录
+                if k in ("udma_crc", "udma_crc_delta") and a is None:
+                    continue
+                if a != b:
+                    hit = True
+                    break
+            if hit:
                 changed.append(it["dev"])
         try:
             conn = self._connect()
@@ -1760,12 +1825,14 @@ class DiskScanner(threading.Thread):
                 conn.executemany(
                     """INSERT INTO disk_health
                        (dev, serial, model, proto, health, grade, defects, pending_defects, uncorr,
+                        udma_crc, udma_crc_delta,
                         temp_c, power_on_hours, rpm, manufactured, standby, scan_ts, changed_ts, detail)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        ON CONFLICT(dev) DO UPDATE SET
                          serial=excluded.serial, model=excluded.model, proto=excluded.proto,
                          health=excluded.health, grade=excluded.grade, defects=excluded.defects,
                          pending_defects=excluded.pending_defects, uncorr=excluded.uncorr,
+                         udma_crc=excluded.udma_crc, udma_crc_delta=excluded.udma_crc_delta,
                          temp_c=excluded.temp_c, power_on_hours=excluded.power_on_hours,
                          rpm=excluded.rpm, manufactured=excluded.manufactured,
                          standby=excluded.standby, scan_ts=excluded.scan_ts,
@@ -1773,22 +1840,27 @@ class DiskScanner(threading.Thread):
                                           OR excluded.defects IS NOT disk_health.defects
                                           OR excluded.pending_defects IS NOT disk_health.pending_defects
                                           OR excluded.uncorr IS NOT disk_health.uncorr
+                                          OR excluded.udma_crc IS NOT disk_health.udma_crc
+                                          OR excluded.udma_crc_delta IS NOT disk_health.udma_crc_delta
                                      THEN excluded.changed_ts
                                      ELSE disk_health.changed_ts END,
                          detail=excluded.detail""",
                     [(it.get("dev"), it.get("serial"), it.get("model"), it.get("proto"),
                       it.get("health"), it.get("grade"), it.get("defects"), it.get("pending_defects"),
-                      it.get("uncorr"), it.get("temp_c"), it.get("power_on_hours"), it.get("rpm"),
+                      it.get("uncorr"), it.get("udma_crc"), it.get("udma_crc_delta"),
+                      it.get("temp_c"), it.get("power_on_hours"), it.get("rpm"),
                       it.get("manufactured"), 1 if it.get("standby") else 0, it.get("scan_ts"),
                       it.get("scan_ts"), it.get("detail")) for it in items])
                 hist = [(it.get("scan_ts"), it.get("dev"), it.get("serial"),
                          it.get("grade"), it.get("defects"),
-                         it.get("pending_defects"), it.get("uncorr"))
+                         it.get("pending_defects"), it.get("uncorr"),
+                         it.get("udma_crc"), it.get("udma_crc_delta"))
                         for it in items if it["dev"] in changed and not it.get("standby")]
                 if hist:
                     conn.executemany(
                         "INSERT INTO disk_health_hist(ts, dev, serial, grade, defects,"
-                        " pending_defects, uncorr) VALUES (?,?,?,?,?,?,?)", hist)
+                        " pending_defects, uncorr, udma_crc, udma_crc_delta)"
+                        " VALUES (?,?,?,?,?,?,?,?,?)", hist)
                 # 历史只留最近 400 天，够看一年趋势又不会无限增长
                 conn.execute("DELETE FROM disk_health_hist WHERE ts < ?",
                              (time.time() - 400 * 86400,))

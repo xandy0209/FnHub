@@ -215,7 +215,10 @@
   }
 
   /* 汇总单盘的 SMART 告警：返回 { lv, items }。
-     lv 取 'crit' / 'warn' / ''（无告警）；items 为 [{label, value, lv}]。 */
+     lv 取 'crit' / 'warn' / ''（无告警）；items 为 [{label, value, lv}]。
+     ⚠️ v1.2.76：UDMA CRC 错误是固件历史累计值（换线/换口不清零），
+        只有较上次巡检增长（udma_crc_delta > 0）才提示留意；
+        历史基线不再当作告警（与后端 grade_disk 口径一致）。 */
   function smartAlerts(d) {
     var items = [];
     var lv = '';
@@ -227,6 +230,13 @@
     SMART_KEYS.forEach(function (k) {
       var v = smartCount(d, k[0]);
       if (v === null || v <= 0) return;
+      if (k[0] === 'udma_crc') {
+        var dlt = smartCount(d, 'udma_crc_delta');
+        if (dlt === null || dlt <= 0) return;
+        items.push({ label: k[1], value: v, delta: dlt, lv: 'warn' });
+        if (!lv) lv = 'warn';
+        return;
+      }
       var itemLv = SMART_CRIT_KEYS.indexOf(k[0]) >= 0 ? 'crit' : 'warn';
       items.push({ label: k[1], value: v, lv: itemLv });
       // crit 优先于 warn
@@ -251,7 +261,9 @@
   function smartAlertsText(sm) {
     if (!sm || !sm.items.length) return '';
     return sm.items.map(function (it) {
-      return it.value === null ? it.label : (it.label + ' ' + it.value);
+      var s = it.value === null ? it.label : (it.label + ' ' + it.value);
+      if (it.delta) s += '（较上次 +' + it.delta + '）';
+      return s;
     }).join('、');
   }
 
@@ -526,13 +538,9 @@
       '</div></div>';
 
     /* 本轮分级统计（后端 summary.counts）
-       ⚠️ 口径说明必须写在这里 —— 这套统计只反映**盘体健康**
-       （重映射扇区 / 待映射扇区 / 不可纠正错误 / 缺陷增长），
-       不含 UDMA CRC 错误等**链路类**告警。
-       所以「留意 0」不代表盘位 LED 全绿：
-       盘位 LED 是「巡检分级 + SMART 告警取更严重者」，
-       CRC 这类线缆/供电问题的告警只在 LED 上体现。
-       不写清楚就会出现「LED 橙着、巡检说留意 0」的自相矛盾。 */
+       ⚠️ 口径说明必须写在这里 —— 这套统计反映**盘体健康**
+       （重映射扇区 / 待映射扇区 / 不可纠正错误 / 缺陷增长）；
+       UDMA CRC 错误（属性 199）是历史累计值，只有较上次巡检增长时才计入留意。 */
     var cntHtml = '';
     if (counts.ok || counts.warn || counts.crit || counts.unknown) {
       cntHtml = '<span class="mon-badge ok">正常 ' + (counts.ok || 0) + '</span>' +
@@ -541,7 +549,7 @@
         '<span class="mon-badge unknown">未知 ' + (counts.unknown || 0) + '</span>';
       html += '<div class="mon-dw-card"><div class="mon-chips">' + cntHtml + '</div>' +
         '<div class="mon-slog-text empty mon-slog-scope">统计口径：盘体健康（坏道、待映射扇区、不可纠正错误、缺陷增长）。' +
-        '线缆与供电类告警（如 UDMA CRC 错误）不计入本表，以盘位 LED 为准。</div></div>';
+        'UDMA CRC 错误为历史累计值，只在较上次巡检增长时提示留意。</div></div>';
     }
 
     /* 巡检异常：置顶红色提示 */
@@ -788,12 +796,25 @@
     SMART_KEYS.forEach(function (k) {
       var v = smartCount(d, k[0]);
       var txt = (v === null) ? '<span class="faint">—</span>' : esc(String(v));
-      /* 分级与盘位 LED 保持同一套告警分类：
-         无法纠正错误 = 故障（crit），其余非零计数 = 留意（warn）。 */
-      var st = (v === null) ? '' : (v > 0
-        ? (SMART_CRIT_KEYS.indexOf(k[0]) >= 0 ? 'crit' : 'warn')
-        : 'ok');
-      rows.push({ k: k[1], v: txt, st: st, note: (d && d.standby) ? '休眠前' : '' });
+      var note = (d && d.standby) ? '休眠前' : '';
+      var st = '';
+      if (v !== null) {
+        if (k[0] === 'udma_crc') {
+          /* v1.2.76：UDMA CRC 是历史累计值，只有较上次巡检增长才判「留意」；
+             未增长时在状态列标「历史累计」，避免被误读成新问题。 */
+          var dlt = smartCount(d, 'udma_crc_delta');
+          if (v > 0 && dlt !== null && dlt > 0) st = 'warn';
+          else if (v > 0) { st = ''; if (!note) note = '历史累计'; }
+          else st = 'ok';
+        } else {
+          /* 分级与盘位 LED 保持同一套告警分类：
+             无法纠正错误 = 故障（crit），其余非零计数 = 留意（warn）。 */
+          st = v > 0
+            ? (SMART_CRIT_KEYS.indexOf(k[0]) >= 0 ? 'crit' : 'warn')
+            : 'ok';
+        }
+      }
+      rows.push({ k: k[1], v: txt, st: st, note: note });
     });
 
     rows.push({

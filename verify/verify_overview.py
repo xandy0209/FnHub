@@ -1436,15 +1436,23 @@ def run_tests(page):
                    crit: c.classList.contains('is-crit') };
         }""")
 
-    # ① SMART 计数 > 0（udma_crc），grade 仍是 ok → 必须报「需留意」
-    #    ⚠️ 这是实机 bug 的核心：后端 grade_disk 漏判 udma_crc
+    # ① v1.2.76：UDMA CRC 只有「较上次增长」才算需留意；
+    #    历史累计值（60，delta=0/缺省）不再提示 → 回到「充足」
     r = _disk_render2([{"name": "sdc", "percent": 15, "grade": "ok",
                          "health": "PASSED", "udma_crc": 60,
                          "reallocated_sectors": 0, "pending_sectors": 0,
                          "uncorrectable": 0}])
-    eq('存储问题', 'SMART 计数 > 0（udma_crc=60）→ 不再显示「充足」',
+    eq('存储问题', 'UDMA CRC 历史累计 60 未增长 → 「充足」',
+       r['state'], '充足')
+    # ①b 增长（udma_crc_delta=1，grade 仍 ok 时前端兜底）→「1 块需留意」
+    r = _disk_render2([{"name": "sdc", "percent": 15, "grade": "ok",
+                         "health": "PASSED", "udma_crc": 61,
+                         "udma_crc_delta": 1,
+                         "reallocated_sectors": 0, "pending_sectors": 0,
+                         "uncorrectable": 0}])
+    eq('存储问题', 'UDMA CRC 较上次增长（61，+1）→「1 块需留意」',
        r['state'], '1 块需留意')
-    truthy('存储问题', 'SMART 计数 > 0 → 卡片 is-warn', r['warn'])
+    truthy('存储问题', 'UDMA CRC 增长 → 卡片 is-warn', r['warn'])
 
     # ② SMART 计数 > 0（待映射扇区）
     r = _disk_render2([{"name": "sda", "percent": 20, "grade": "ok",
@@ -1492,7 +1500,8 @@ def run_tests(page):
 
     # ⑧ 硬盘 SMART 问题优先于容量问题
     r = _disk_render2([{"name": "sda", "percent": 96, "grade": "ok",
-                         "health": "PASSED", "udma_crc": 5}], pct=69)
+                         "health": "PASSED", "udma_crc": 6,
+                         "udma_crc_delta": 1}], pct=69)
     eq('存储问题', 'SMART 问题优先于单盘容量问题',
        r['state'], '1 块需留意')
 

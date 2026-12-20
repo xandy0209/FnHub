@@ -195,7 +195,7 @@ const FULL = {
         standby: false, proto: 'SATA',
         reallocated_sectors: 3, reallocated_events: 3,
         pending_sectors: 0, offline_uncorrectable: 0,
-        uncorrectable: 0, udma_crc: 12,
+        uncorrectable: 0, udma_crc: 12, udma_crc_delta: 1,
       },
       {
         name: 'sdc', model: 'Samsung SSD 870 EVO 1TB', vendor: 'ATA', type: 'SSD',
@@ -503,16 +503,17 @@ if (html) {
   const mk = o => Object.assign({}, base, o);
   const cases = [
     ['全零告警 → 正常(ok)', mk({}), 'ok'],
-    ['巡检 ok + UDMA CRC 60 → 留意(warn)', mk({ udma_crc: 60 }), 'warn'],
+    ['巡检 ok + UDMA CRC 较上次增长（60，+1）→ 留意(warn)', mk({ udma_crc: 60, udma_crc_delta: 1 }), 'warn'],
+    ['巡检 ok + UDMA CRC 历史值 60（未增长）→ 正常(ok)', mk({ udma_crc: 60 }), 'ok'],
     ['巡检 ok + 重映射扇区 10 → 留意(warn)', mk({ reallocated_sectors: 10 }), 'warn'],
     ['巡检 ok + 待映射扇区 5 → 留意(warn)', mk({ pending_sectors: 5 }), 'warn'],
     ['巡检 ok + 重映射事件 3 → 留意(warn)', mk({ reallocated_events: 3 }), 'warn'],
     ['巡检 ok + 无法纠正错误 2 → 故障(crit)', mk({ uncorrectable: 2 }), 'crit'],
     ['SMART 自检未通过 → 故障(crit)', mk({ health: 'FAILED!' }), 'crit'],
-    ['巡检 warn + SMART warn → 仍是留意', mk({ grade: 'warn', udma_crc: 5 }), 'warn'],
-    ['巡检 crit + SMART warn → 仍是故障', mk({ grade: 'crit', udma_crc: 5 }), 'crit'],
-    ['休眠盘优先于 SMART 告警', mk({ standby: true, udma_crc: 99 }), 'standby'],
-    ['未巡检(unknown) + SMART warn → 留意', mk({ grade: 'unknown', udma_crc: 7 }), 'warn'],
+    ['巡检 warn + SMART warn → 仍是留意', mk({ grade: 'warn', udma_crc: 5, udma_crc_delta: 1 }), 'warn'],
+    ['巡检 crit + SMART warn → 仍是故障', mk({ grade: 'crit', udma_crc: 5, udma_crc_delta: 1 }), 'crit'],
+    ['休眠盘优先于 SMART 告警', mk({ standby: true, udma_crc: 99, udma_crc_delta: 1 }), 'standby'],
+    ['未巡检(unknown) + SMART warn → 留意', mk({ grade: 'unknown', udma_crc: 7, udma_crc_delta: 1 }), 'warn'],
     ['未巡检(unknown) + 无告警 → 未巡检', mk({ grade: 'unknown' }), 'unknown'],
   ];
   let bad = 0;
@@ -523,12 +524,12 @@ if (html) {
     if (!ok) bad++;
   });
   // 告警明细文本
-  const t1 = smartAlertsText(bayLedState(mk({ udma_crc: 60 })).smart);
+  const t1 = smartAlertsText(bayLedState(mk({ udma_crc: 60, udma_crc_delta: 1 })).smart);
   const t2 = smartAlertsText(bayLedState(mk({ uncorrectable: 2, udma_crc: 60 })).smart);
   const t3 = smartAlertsText(bayLedState(mk({})).smart);
   const t4 = smartAlertsText(bayLedState(mk({ health: 'FAILED!' })).smart);
   const txts = [
-    ['告警文本含 UDMA CRC 计数', t1.indexOf('UDMA CRC 错误 60') >= 0, t1],
+    ['告警文本含 UDMA CRC 计数与增量', t1.indexOf('UDMA CRC 错误 60（较上次 +1）') >= 0, t1],
     ['告警文本含无法纠正错误', t2.indexOf('无法纠正错误 2') >= 0, t2],
     ['无告警时文本为空', t3 === '', t3],
     ['自检未通过进文本', t4.indexOf('SMART 自检未通过') >= 0, t4],
@@ -696,11 +697,17 @@ if (html) {
   if (!missingOk) bad++;
 
   /* --- dwSmartTable 单元断言 --- */
-  const tbl = dwSmartTable({ health: 'PASSED', udma_crc: 60, reallocated_sectors: 0,
+  const tbl = dwSmartTable({ health: 'PASSED', udma_crc: 61, udma_crc_delta: 1, reallocated_sectors: 0,
     pending_sectors: 0, reallocated_events: 0, uncorrectable: 0, temp: 34, rpm: '5400 rpm',
     power_on_hours: 8760, standby: false });
   const tblRules = [
     ['SMART 表：有计数的项标「留意」', /pill warn/.test(tbl)],
+    ['SMART 表：未增长的 UDMA CRC 标「历史累计」', (function () {
+      const ht = dwSmartTable({ health: 'PASSED', udma_crc: 60, udma_crc_delta: 0,
+        reallocated_sectors: 0, pending_sectors: 0, reallocated_events: 0,
+        uncorrectable: 0, temp: 34, rpm: '5400 rpm', power_on_hours: 8760, standby: false });
+      return /历史累计/.test(ht) && !/pill warn/.test(ht);
+    })()],
     ['SMART 表：无计数的项标 ✓', /st-ok/.test(tbl)],
     ['SMART 表：通电时间带小时', /8,760 小时/.test(tbl)],
     ['SMART 表：温度带 ℃', /34℃/.test(tbl)],
@@ -1457,7 +1464,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   const scopeRules = [
     ['口径说明写明统计范围', /统计口径：盘体健康/.test(src)],
     ['口径说明点明不含 CRC', /UDMA CRC 错误/.test(src)],
-    ['口径说明指向盘位 LED', /以盘位 LED 为准/.test(src)],
+    ['口径说明写明 CRC 只在较上次增长时提示', /只在较上次巡检增长时提示留意/.test(src)],
   ];
   scopeRules.forEach(([label, ok]) => {
     console.log((ok ? '  ✓ ' : '  ✗ ') + label);
@@ -1472,7 +1479,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   } });
   openScanLogDrawer();
   const scopeOk = /统计口径：盘体健康/.test(els.monScanLogBody.innerHTML)
-    && /以盘位 LED 为准/.test(els.monScanLogBody.innerHTML);
+    && /只在较上次巡检增长时提示留意/.test(els.monScanLogBody.innerHTML);
   console.log((scopeOk ? '  ✓ ' : '  ✗ ') + '抽屉内显示统计口径说明');
   if (!scopeOk) bad++;
 
@@ -1600,7 +1607,7 @@ renderCase('缺失字段的盘', { storage: { available: true, volumes: [], disk
   openScanLogDrawer();
   const scopeText = els.monScanLogBody ? els.monScanLogBody.innerHTML : '';
   const scopeOk2 = /统计口径：盘体健康/.test(scopeText)
-    && /以盘位 LED 为准/.test(scopeText);
+    && /只在较上次巡检增长时提示留意/.test(scopeText);
   console.log((scopeOk2 ? '  ✓ ' : '  ✗ ') + '口径说明文本完整');
   if (!scopeOk2) bad++;
 
