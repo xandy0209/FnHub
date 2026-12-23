@@ -121,6 +121,30 @@
       var styles = document.querySelectorAll(
         'style[id^="fnhub"], style[id^="fnstyle"]');
       Array.prototype.forEach.call(styles, function (s) { s.remove(); });
+      // 停止设备 LOGO 的 MutationObserver，避免还原后又被贴回
+      if (devObs) { devObs.disconnect(); devObs = null; }
+      if (devPending) { clearTimeout(devPending); devPending = null; }
+      // 还原 favicon：移除本脚本新建的 link，复用的原生 link 恢复原 href
+      var fv = document.getElementById('fnhub_favicon');
+      if (fv) fv.remove();
+      var reused = document.querySelectorAll('link.fnhub-favicon-override');
+      Array.prototype.forEach.call(reused, function (l) {
+        var orig = l.getAttribute('data-fnhub-orig-href');
+        if (orig) l.setAttribute('href', orig); else l.removeAttribute('href');
+        l.classList.remove('fnhub-favicon-override');
+        l.removeAttribute('data-fnhub-orig-href');
+      });
+      // 还原被替换的设备 LOGO / 账户菜单图标（恢复原 src）
+      var branded = document.querySelectorAll(
+        'img[data-fnhub-devlogo], img[data-fnhub-brandicon]');
+      Array.prototype.forEach.call(branded, function (el) {
+        var orig = el.getAttribute('data-fnhub-orig-src');
+        if (orig) el.setAttribute('src', orig); else el.removeAttribute('src');
+        el.removeAttribute('data-fnhub-devlogo');
+        el.removeAttribute('data-fnhub-brandicon');
+        el.removeAttribute('data-fnhub-orig-src');
+        el.removeAttribute('onerror');
+      });
     } catch (e) {}
   }
 
@@ -178,18 +202,22 @@
            document.querySelector('[class*="gradient-border"]');
   }
 
-  /** 登录页 LOGO（原生 alt 固定 "logo"） */
+  /** 登录页 LOGO（原生 alt 固定 "logo"）
+   *  ⚠️ 只能限定在登录卡片 .gradient-border 内找：
+   *     桌面端「设备信息」页的「系统版本」卡片里有一张装饰背景图也是
+   *     img[alt="logo"]（data-URI SVG，系统版本卡片 qy 组件）——
+   *     以前全局兜底 querySelectorAll('img[alt="logo"]') 会把登录 LOGO
+   *     误贴到那张装饰图上（2026-12-23 实机：红印章跑到系统版本卡片）。
+   *     ⇒ 没有登录卡片（已登录的桌面页）就直接不处理，返回 null。
+   */
   function findLogo() {
     var card = findCard();
-    if (card) {
-      var imgs = card.querySelectorAll('img');
-      for (var i = 0; i < imgs.length; i++) {
-        if ((imgs[i].alt || '') === 'logo') return imgs[i];
-      }
-      if (imgs.length) return imgs[0];
+    if (!card) return null;
+    var imgs = card.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      if ((imgs[i].alt || '') === 'logo') return imgs[i];
     }
-    var all = document.querySelectorAll('img[alt="logo"]');
-    return all.length ? all[0] : null;
+    return imgs.length ? imgs[0] : null;
   }
 
   /* ------------------------------------------------------------------
@@ -388,34 +416,183 @@
   }
 
   /* ------------------------------------------------------------------
-   * 功能 5：桌面设备 LOGO
+   * 功能 5：飞牛「设备模型图」LOGO（对接原生 DOM）
    * ----------------------------------------------------------------
-   * 原生「我的设备」区域的 LOGO 是内联 SVG 或静态资源，
-   * 用 DOM 匹配替换 src。若找不到匹配元素则静默跳过（不影响其他功能）。
+   * fnOS 原生的设备图来自 GET /license/v1/device/logo，但它是转成
+   * data URL 塞进 img.src 的 ⇒ 没有固定 URL 可匹配，只能按原生结构找：
+   *   ① 许可状态面板（「设备名称」卡片点「查看更多信息」打开，Setting 分包 Ty/xy）：
+   *      div.size-[150px] > img.size-full.object-contain
+   *   ② 初始化欢迎页 / 登录引导（NasModel）：div.size-[200px] >
+   *      img.object-contain（h-[200px] 或 h-[136px]）
+   *   ③ 「设备信息 → 设备名称」卡片右侧设备图（Setting 分包 Oy 组件）：
+   *      div.h-[66px] > img.pointer-events-none.mx-auto.h-full，
+   *      src=miniNasModel（默认是灰色机型插画，不是 deviceLogo）
+   * 这些面板是点击后才挂载，且 React 重绘可能把 src 写回原生图 ⇒
+   * 必须用 MutationObserver 长期盯着（见 ensureDeviceLogoObserver）。
+   * 兼容旧版：仍保留 img[src*="deviceLogo"] 之类选择器。
    */
+  var devWantSrc = '';
+  var devWantUrl = '';
+  var devObs = null;
+  var devPending = null;
+
+  function deviceLogoTargets() {
+    var out = [];
+    var cands = document.querySelectorAll(
+      '[class*="size-[150px]"] img, [class*="size-[200px]"] img, ' +
+      // 「设备信息 → 设备名称」卡片右侧设备图（Setting 分包 Oy 组件）
+      '[class*="h-[66px]"] img.pointer-events-none, ' +
+      'img[src*="deviceLogo"], img[src*="device-logo"], img[data-device-logo]');
+    for (var i = 0; i < cands.length; i++) {
+      var img = cands[i];
+      var cls = img.getAttribute('class') || '';
+      if (cls.indexOf('object-contain') >= 0 ||
+          cls.indexOf('pointer-events-none') >= 0) { out.push(img); continue; }
+      if (/deviceLogo|device-logo/.test(img.getAttribute('src') || '') ||
+          img.hasAttribute('data-device-logo')) {
+        // 跳过小图标（宽度很小的那种多半是菜单图标）
+        if (!img.naturalWidth || img.naturalWidth >= 24) out.push(img);
+      }
+    }
+    return out;
+  }
+
   function applyDeviceLogo(cfg) {
     var url = (cfg.deviceLogo || '').trim();
     if (!url) return false;
-
-    // 设备区域通常在「我的设备」卡片里，LOGO 是个 img
-    var cands = document.querySelectorAll(
-      'img[src*="deviceLogo"], img[src*="device-logo"], img[data-device-logo], ' +
-      '[class*="device"] img[alt="logo"], [class*="device"] img');
+    // 稳定 URL：observer 会反复调用，不能每次都生成新时间戳
+    if (devWantSrc !== url) { devWantSrc = url; devWantUrl = bust(url); }
+    var cands = deviceLogoTargets();
     if (!cands.length) return false;
-
-    var want = bust(url);
     var hit = false;
     for (var i = 0; i < cands.length; i++) {
       var el = cands[i];
-      // 跳过小图标（宽度很小的那种多半是菜单图标）
-      if (el.naturalWidth && el.naturalWidth < 24) continue;
-      if (el.getAttribute('src') === want) { hit = true; continue; }
-      el.setAttribute('src', want);
+      if (el.getAttribute('src') === devWantUrl) { hit = true; continue; }
+      // 第一次替换前记下原生 src，purgeInjected 还原时用
+      if (!el.hasAttribute('data-fnhub-orig-src')) {
+        el.setAttribute('data-fnhub-orig-src', el.getAttribute('src') || '');
+      }
+      el.setAttribute('src', devWantUrl);
+      el.setAttribute('data-fnhub-devlogo', '1');
       el.setAttribute('onerror', 'this.style.visibility="hidden"');
       hit = true;
+      log('设备 LOGO → ' + url);
     }
-    if (hit) log('设备 LOGO → ' + url);
     return hit;
+  }
+
+  /* ------------------------------------------------------------------
+   * 功能 7：桌面右下角「账户菜单」弹层顶部的品牌图标
+   * ----------------------------------------------------------------
+   * 原生结构（index bundle 的 s5e 组件，点击才挂载 popper）：
+   *   div.flex.h-10 > div.flex.size-10.px-[7px] > img.size-10
+   *   （src 是内联 data:image/png;base64 的飞牛蓝标，不是配置能改的字段）
+   * 用配置里的 webFavicon 替换（方形徽章，和浏览器标签页图标同一张）。
+   */
+  var brandWantSrc = '';
+  var brandWantUrl = '';
+
+  function applyBrandIcon(cfg) {
+    var url = (cfg.webFavicon || '').trim();
+    if (!url) return false;
+    if (brandWantSrc !== url) { brandWantSrc = url; brandWantUrl = bust(url); }
+    var el = document.querySelector('[class*="px-[7px]"] img.size-10');
+    if (!el) return false;
+    if (el.getAttribute('src') === brandWantUrl) return true;
+    if (!el.hasAttribute('data-fnhub-orig-src')) {
+      el.setAttribute('data-fnhub-orig-src', el.getAttribute('src') || '');
+    }
+    el.setAttribute('src', brandWantUrl);
+    el.setAttribute('data-fnhub-brandicon', '1');
+    el.setAttribute('onerror', 'this.style.visibility="hidden"');
+    log('账户菜单图标 → ' + url);
+    return true;
+  }
+
+  /** 长期监听：设备信息面板/欢迎页晚挂载，或 React 把 src 写回原生图 */
+  function ensureDeviceLogoObserver() {
+    if (devObs || !window.MutationObserver) return;
+    var obs = new MutationObserver(function (records) {
+      if (window.__fnstyleDisabled) return;
+      var rel = false;
+      for (var i = 0; i < records.length && !rel; i++) {
+        var r = records[i];
+        if (r.type === 'attributes') {
+          if (r.target && r.target.tagName === 'IMG') rel = true;
+        } else if (r.addedNodes && r.addedNodes.length) {
+          rel = true;
+        }
+      }
+      if (!rel || devPending) return;
+      devPending = setTimeout(function () {
+        devPending = null;
+        if (window.__fnstyleDisabled) return;
+        loadConfig().then(function (cfg) {
+          if (isDisabled(cfg)) return;
+          try { applyDeviceLogo(cfg); } catch (e) {}
+          // 账户菜单弹层是点击才挂载，顺带在同一个监听里补
+          try { applyBrandIcon(cfg); } catch (e) {}
+        });
+      }, 200);
+    });
+    devObs = obs;
+    var start = function () {
+      var t = document.body || document.documentElement;
+      if (t) obs.observe(t, { childList: true, subtree: true,
+                              attributes: true, attributeFilter: ['src'] });
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', start);
+    } else {
+      start();
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * 功能 6：浏览器标签页 favicon
+   * ----------------------------------------------------------------
+   * fnOS 的 index.html 里**没有** <link rel="icon">，浏览器默认请求
+   * /favicon.ico（飞牛蓝图标）⇒ 只改配置 / 只放文件不会生效。
+   * 这里在运行时注入（或复用已有的 rel=icon 链接）指向配置里的图，
+   * 带 ?v= 时间戳破缓存；卸载/还原时 purgeInjected 会清掉。
+   */
+  function applyFavicon(cfg) {
+    var url = (cfg.webFavicon || '').trim();
+    var head = document.head || document.documentElement;
+    if (!head) return false;
+    if (!url) return true;
+
+    var want = bust(url);
+    var el = document.getElementById('fnhub_favicon');
+    if (!el) {
+      // 若原生页面将来带了 rel=icon，复用它而不是再插一个（避免浏览器取到旧的）
+      var links = document.querySelectorAll('link[rel~="icon"]');
+      for (var i = 0; i < links.length; i++) {
+        if (!links[i].classList.contains('fnhub-favicon-override')) {
+          el = links[i];
+          if (!el.hasAttribute('data-fnhub-orig-href')) {
+            el.setAttribute('data-fnhub-orig-href', el.getAttribute('href') || '');
+          }
+          el.classList.add('fnhub-favicon-override');
+          break;
+        }
+      }
+    }
+    if (!el) {
+      el = document.createElement('link');
+      el.id = 'fnhub_favicon';
+      el.setAttribute('rel', 'icon');
+      head.appendChild(el);
+    }
+    var low = url.toLowerCase();
+    var type = /\.ico(\?|$)/.test(low) ? 'image/x-icon' :
+               /\.svg(\?|$)/.test(low) ? 'image/svg+xml' : 'image/png';
+    if (el.getAttribute('type') !== type) el.setAttribute('type', type);
+    if (el.getAttribute('href') !== want) {
+      el.setAttribute('href', want);
+      log('favicon → ' + url);
+    }
+    return true;
   }
 
   /* ------------------------------------------------------------------
@@ -430,6 +607,9 @@
       try { applyCardStyle(cfg); } catch (e) { log('卡片样式失败', e); }
       try { applyTitle(cfg); } catch (e) { log('标题失败', e); }
       try { applyDeviceLogo(cfg); } catch (e) { log('设备LOGO失败', e); }
+      try { applyBrandIcon(cfg); } catch (e) { log('账户图标失败', e); }
+      try { ensureDeviceLogoObserver(); } catch (e) { log('设备LOGO监听失败', e); }
+      try { applyFavicon(cfg); } catch (e) { log('favicon失败', e); }
     });
   }
 
@@ -456,16 +636,10 @@
       var done = true;
       try { if (!applyLogo(cfg) && !logo) done = false; } catch (e) { done = false; }
       try { if (!card) done = false; } catch (e) { done = false; }
-      // 设备 LOGO 所在区域在桌面 SPA 里可能晚于本脚本才渲染出来。
-      // applyAll() 只在 boot 时调用过一次 applyDeviceLogo，晚渲染的元素会漏掉，
-      // 表现为「设备 LOGO 配了但没生效」。这里每次重试顺带补一次；
-      // 前 20 次（10 秒）内没等到就放弃，避免登录页（本就没有设备 LOGO）
-      // 把这个定时器一直拖到 60 次上限。
-      try {
-        if (!applyDeviceLogo(cfg) && retryCount < 20) done = false;
-      } catch (e) {
-        if (retryCount < 20) done = false;
-      }
+      // 设备 LOGO / 账户菜单图标已由 MutationObserver 长期接管（晚挂载/React 重绘都能补），
+      // 这里只顺带补一次，不再用它拖长重试窗口。
+      try { applyDeviceLogo(cfg); } catch (e) {}
+      try { applyBrandIcon(cfg); } catch (e) {}
       if (done || retryCount >= 60) {
         clearInterval(retryTimer);
         retryTimer = null;

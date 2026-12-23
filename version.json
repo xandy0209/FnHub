@@ -1,11 +1,11 @@
 {
-  "version": "1.2.77",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.77/fnhub_1.2.77_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.77/fnhub_1.2.77_all.fpk",
-  "changelog": "1.2.77：★ 概览存储卡容量着色改为「门限分段」：未到预警门限（默认 85%）时大数字、环形图、单盘盘位条统一保持品牌蓝，达到预警门限转橙、达到严重门限（默认 95%）转红——修复单盘未到门限却提前出现橙色提示的问题；CPU / 内存 / 温度 / 功耗着色不变。",
-  "sha256": "5a8cadc94c38ddc43f2b648ced4d5e82a0bc7b87465498845c2f7c673375ae06",
-  "md5": "5e084567103bd7c9e9c1f69f1148c2bf",
-  "size": 1907810,
-  "releaseDate": "2026-12-20T07:44:48Z",
-  "publishedAt": "2026-12-20T07:44:48Z"
+  "version": "1.2.78",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.78/fnhub_1.2.78_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.78/fnhub_1.2.78_all.fpk",
+  "changelog": "1.2.78：★ 默认个性化图片与壁纸改为「80后的一代人」主题 5 图（登录背景 / 桌面壁纸 / 登录 LOGO / 设备 LOGO / 网页图标）；★ 运行时注入修复网页 favicon 不更新、登录 LOGO 误改系统版本卡片装饰图；设备 LOGO 覆盖「设备信息 → 设备名称」卡片、许可状态面板与欢迎页；右下角账户菜单顶部图标改用网页图标。",
+  "sha256": "a8d7fb26cac289396f0ac24bbbff23469058d789f19e45ff294ed2ed6edce0f0",
+  "md5": "48ed6fc250dedb1717e1650f0fc80690",
+  "size": 8467593,
+  "releaseDate": "2026-12-23T03:28:18Z",
+  "publishedAt": "2026-12-23T03:28:18Z"
 }
