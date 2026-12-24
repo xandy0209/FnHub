@@ -46,7 +46,7 @@
       <!-- ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
            （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
            源码写实际值是为了本地预览可读。 -->
-      <span class="ver-pill" id="verPill" title="当前版本">v1.2.80</span>
+      <span class="ver-pill" id="verPill" title="当前版本">v1.2.81</span>
       <span class="ub-status" id="tbUpdateStatus"></span>
       <button class="btn sm icon-btn" id="tbCheckUpdate" type="button" title="检查更新" aria-label="检查更新">
         <svg class="upd-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -188,6 +188,9 @@
           <h2><span class="tools-ico" aria-hidden="true">🎨</span> Fnhub 主题库</h2>
           <span class="spacer"></span>
           <span class="theme-count" id="themeCount">—</span>
+          <!-- v1.2.81：主题库只有一个内置默认来源，来源配置管理已移除；
+               标题栏提供「更新主题库」按钮，立即拉取最新主题并刷新列表。 -->
+          <button type="button" class="btn primary sm" id="btnThemeRefresh">更新主题库</button>
           <button class="btn sm icon-btn card-fold" type="button"
                   data-card-fold="personalize-themes" title="展开" aria-label="展开"
                   aria-expanded="false">
@@ -198,25 +201,6 @@
           </button>
         </header>
         <div class="body">
-          <div class="lib-bar">
-            <strong style="font-size:.88rem">主题库来源</strong>
-            <div class="multi-select" id="libSelect">
-              <button type="button" class="ms-toggle" id="libSelectToggle">
-                <span id="libSelectLabel">请选择库源</span>
-                <span class="ms-caret">▾</span>
-              </button>
-              <div class="ms-menu" id="libSelectMenu" hidden>
-                <div class="ms-options" id="libSelectOptions"></div>
-                <div class="ms-actions">
-                  <button type="button" class="btn sm" id="btnAllLibs">全选</button>
-                  <button type="button" class="btn sm" id="btnNoLibs">全不选</button>
-                </div>
-              </div>
-            </div>
-            <button type="button" class="btn sm" id="btnManageLibs">⚙ 管理库源</button>
-            <button type="button" class="btn primary sm" id="btnLoadSelected">重载选库</button>
-          </div>
-
           <div class="theme-grid-wrap">
             <div class="theme-grid" id="themeGrid">
               <div class="loading" style="grid-column:1/-1"><span class="spin"></span> 加载主题中…</div>
@@ -932,53 +916,6 @@
 </div><!-- /.content-scroll -->
 
 <div class="notice" id="notice"></div>
-
-<!-- ================== 主题库来源编辑器（弹窗） ================== -->
-<div class="lib-editor-overlay" id="libEditorOverlay" hidden>
-  <div class="lib-editor-modal" role="dialog" aria-modal="true" aria-labelledby="libEditorTitle">
-    <div class="lib-editor-header">
-      <h3 id="libEditorTitle">主题库来源管理</h3>
-      <button type="button" class="lib-editor-close" id="btnCloseLibEditor" title="关闭">✕</button>
-    </div>
-
-    <!-- 列表视图 -->
-    <div id="libEditorListContainer">
-      <div class="lib-editor-toolbar">
-        <button type="button" class="btn primary sm" id="btnShowAddLibForm">+ 添加库源</button>
-        <span class="lib-editor-count">共 <b id="libEditorCount">0</b> 个来源</span>
-      </div>
-      <div class="lib-editor-list" id="libEditorList">
-        <div class="lib-editor-empty">加载中…</div>
-      </div>
-    </div>
-
-    <!-- 表单视图 -->
-    <form class="lib-editor-form" id="libEditorForm" hidden onsubmit="event.preventDefault();return false;">
-      <h4 id="libEditorFormTitle">添加主题库来源</h4>
-      <div class="lib-editor-group" id="teGroupUrl">
-        <label for="teUrl">源地址（theme.json URL）<span class="req">*</span></label>
-        <input type="url" id="teUrl" class="lib-input" placeholder="https://example.com/theme/theme.json" autocomplete="off">
-        <div class="lib-editor-hint" id="teFetchMetaStatus"></div>
-      </div>
-      <div class="lib-editor-group" id="teGroupName" hidden>
-        <label for="teName">主题库名称</label>
-        <input type="text" id="teName" class="lib-input" placeholder="例如：官方主题库">
-      </div>
-      <div class="lib-editor-group" id="teGroupDesc" hidden>
-        <label for="teDesc">详细描述</label>
-        <textarea id="teDesc" class="lib-input" rows="2" placeholder="对该主题库的详细介绍"></textarea>
-      </div>
-      <div class="lib-editor-group" id="teGroupFrom" hidden>
-        <label for="teFrom">提供者信息</label>
-        <input type="text" id="teFrom" class="lib-input" placeholder="例如：米恋泥">
-      </div>
-      <div class="lib-editor-actions">
-        <button type="button" class="btn" id="btnCancelLibForm">取消</button>
-        <button type="submit" class="btn primary" id="btnSaveLibForm">保存</button>
-      </div>
-    </form>
-  </div>
-</div>
 
 <!-- ================== 主题预览（弹窗） ================== -->
 <!-- 预览目标：让用户在点「选择」之前，就能看清这个主题套用到飞牛桌面后

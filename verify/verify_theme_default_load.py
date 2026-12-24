@@ -7,7 +7,8 @@
   ② 真实 CGI：/api/proxy 在远程失败、返回 HTML 错误页时回退出厂快照；
      远程正常时不回退；播种的 theme.json 能被 /api/themes 读出。
   ③ Playwright：不点任何按钮，打开软件主题库就有内容；旧版遗留标记不阻止加载；
-     远程全失败不清空本地主题；增量合并；用户显式全不选被尊重。
+     远程全失败不清空本地主题；增量合并；标题栏「更新主题库」点击后重新拉取并刷新；
+     库源列表为空时回退内置默认库源（v1.2.81：来源配置管理已移除）。
 """
 import functools
 import hashlib
@@ -82,10 +83,26 @@ def static_checks():
         'if (!incoming.length) return false;' in js and 'merged = state.themes.slice();' in js)
     rec('static', '加载侧兼容自描述库源（_meta + data）',
         'Array.isArray(data.data)' in js)
-    rec('static', '无勾选记录时默认勾上库源',
-        'state.selectedLibs[list[0].url] = true' in js)
-    rec('static', '用户显式全不选被尊重',
-        'DEFAULT_LIB_EXPLICIT_KEY' in js and 'saveLibSelection(true)' in js)
+    # ---- v1.2.81：主题库只有一个内置默认来源，来源配置管理已移除，标题栏「更新主题库」 ----
+    html = text(UI / 'index.html')
+    rec('static', '标题栏有「更新主题库」按钮（#btnThemeRefresh）',
+        bool(re.search(r'<header>.*?id="themeCount".*?<button[^>]*id="btnThemeRefresh"[^>]*>\s*更新主题库\s*</button>.*?</header>',
+                       html, re.S)))
+    rec('static', '主题来源配置管理入口已移除（下拉/管理库源/重载选库/编辑器）',
+        all(k not in html for k in ('libSelect', 'btnManageLibs', 'btnLoadSelected',
+                                    'libEditorOverlay', 'btnAllLibs', 'btnNoLibs', 'lib-bar')))
+    rec('static', '主题库来源管理 JS 已移除（勾选/自愈/库源编辑器）',
+        all(k not in js for k in ('selectedLibs', 'DEFAULT_LIB_EXPLICIT_KEY', 'saveLibSelection',
+                                  'saveLibForm', 'openLibEditor', 'healUnnamedLibs')))
+    rec('static', '「更新主题库」按钮绑定到手动拉取',
+        bool(re.search(r'btnThemeRefresh:\s*function\s*\(\)\s*\{\s*loadSelectedLibs\(false\);\s*\}', js)))
+    rec('static', '库源固定读取内置默认来源（空时退回 FALLBACK_LIB）',
+        'state.libs = list;' in js and 'if (!list.length) list = [FALLBACK_LIB];' in js
+        and 'FALLBACK_LIB' in js)
+    rec('static', '加载函数使用全部内核库源（无勾选过滤）',
+        'var picked = state.libs || [];' in js)
+    rec('static', '空状态提示指向「更新主题库」',
+        '请点击右上角「更新主题库」重新拉取' in js)
 
     rec('static', '安装回调播种默认主题到 theme.json',
         'default_themes.json' in ins and 'seed_themes_if_empty' in ins)
@@ -400,15 +417,17 @@ def browser_checks():
             bool(st['posted']) and len(st['posted'][-1]) == 4,
             'posted=%s' % ([len(x) for x in st['posted']]))
 
-        # E. 用户显式「全不选」：尊重选择，不自动加载
-        browser_case(
-            pw, '显式全不选', themes=[],
-            proxy_data=[theme(1)],
-            storage={'fnhub_theme_selection_v1': '[]',
-                      'fnhub_theme_selection_explicit_v1': '1'},
-            expect_count=0, expect_proxy=0, expect_cards=0)
+        # E. 库源列表为空（后端异常/存量被清）→ 回退内置默认来源 FALLBACK_LIB 仍拉取
+        st, calls = browser_case(
+            pw, '库源列表为空回退默认源', themes=[], libs=[],
+            proxy_data=[theme(1, 'F'), theme(2, 'F')],
+            expect_count=2, expect_proxy=1)
+        pq = [c[1] for c in calls if c[0] == 'proxy']
+        rec('browser/库源列表为空回退默认源', '使用内置默认库源地址拉取',
+            bool(pq) and 'style.xandy.dpdns.org%2FFnHub_Styles.json' in pq[0],
+            'query=%s' % pq)
 
-        # F. 库源名称不叫「Fndesk 主题库」时也能默认加载（退回第一个库源）
+        # F. 库源名称不叫「FnHub 默认主题库」时也照样加载（v1.2.81：不再有默认名特判）
         browser_case(
             pw, '非默认名库源', themes=[], libs=OTHER_LIBS,
             proxy_data=[theme(1, 'O'), theme(2, 'O')],
@@ -421,30 +440,112 @@ def browser_checks():
                         'data': [theme(1, 'S'), theme(2, 'S')]},
             expect_count=2, expect_proxy=1)
 
-        # H. 「未命名库源」自愈：打开时重拉元信息并回填保存（不打扰用户）
-        unnamed = [{'name': '未命名库源', 'desc': '', 'from': '',
-                    'url': 'http://127.0.0.1:1/custom.json'}]
-        st, _ = browser_case(
-            pw, '未命名库源自愈', themes=[], libs=unnamed,
-            proxy_data=[], proxy_meta={
-                '_meta': {'name': 'FnHub 默认主题库', 'desc': '软件默认主题 · 80后的一代人',
-                          'from': 'FnHub'},
-                'data': []},
-            expect_count=0, expect_proxy=1, expect_cards=0)
-        saved = st['libs_posted'][-1][0] if st['libs_posted'] else {}
-        rec('browser/未命名库源自愈', '名称/描述/作者已回填并保存',
-            saved.get('name') == 'FnHub 默认主题库' and saved.get('from') == 'FnHub'
-            and saved.get('desc') == '软件默认主题 · 80后的一代人',
-            'saved=%s' % saved)
-
-        # I. 浏览器里还记着旧官方库源的显式勾选（已被迁移清掉）→ 视为无记录，自动勾新库源并加载
+        # H. 旧版「显式全不选」storage 残留不再阻止加载（v1.2.81：勾选逻辑已移除）
         browser_case(
-            pw, '旧官方库源勾选已失效', themes=[], libs=DEFAULT_LIBS,
+            pw, '旧勾选记录已失效', themes=[], libs=DEFAULT_LIBS,
             proxy_data=[theme(1, 'W')],
-            storage={'fnhub_theme_selection_v1':
-                     '["https://fndesk.imcq.top/theme/theme_bbs.json"]',
-                     'fnhub_theme_selection_explicit_v1': '1'},
+            storage={'fnhub_theme_selection_v1': '[]',
+                     'fnhub_theme_selection_explicit_v1': '1',
+                     'fnhub_theme_selection_v1_old': '["https://fndesk.imcq.top/theme/theme_bbs.json"]'},
             expect_count=1, expect_proxy=1)
+
+        refresh_checks(pw)
+
+
+def refresh_checks(pw):
+    """标题栏「更新主题库」：点击后立即重新拉取最新主题并刷新列表。"""
+    state = {'themes': [], 'posted': [], 'proxy_calls': 0}
+    first = [theme(1, 'A'), theme(2, 'A')]
+    second = [theme(1, 'A'), theme(2, 'A'), theme(3, 'B')]
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _json(self, obj, status=200):
+            body = json.dumps(obj, ensure_ascii=False).encode('utf-8')
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            p = urllib.parse.urlparse(self.path).path
+            if p == '/api/config':
+                return self._json(CONFIG)
+            if p == '/api/theme-libs':
+                return self._json(DEFAULT_LIBS)
+            if p == '/api/themes':
+                return self._json(state['themes'])
+            if p == '/api/proxy':
+                state['proxy_calls'] += 1
+                return self._json(first if state['proxy_calls'] == 1 else second)
+            if p.startswith('/api/'):
+                return self._json({'success': False, 'message': 'not mocked: ' + p})
+            return super().do_GET()
+
+        def do_POST(self):
+            p = urllib.parse.urlparse(self.path).path
+            raw = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+            if p == '/api/themes':
+                try:
+                    state['themes'] = json.loads(raw.decode('utf-8'))
+                    state['posted'].append(len(state['themes']))
+                except ValueError:
+                    pass
+            self._json({'success': True, 'message': 'ok'})
+
+    h = functools.partial(Handler, directory=str(UI))
+    httpd = socketserver.ThreadingTCPServer(('127.0.0.1', 0), h)
+    httpd.daemon_threads = True
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = 'http://127.0.0.1:%d/' % httpd.server_address[1]
+    browser = pw.chromium.launch(executable_path=CHROME, headless=True,
+                                 args=['--no-sandbox', '--disable-dev-shm-usage'])
+    page = browser.new_page(viewport={'width': 1400, 'height': 900})
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    group = 'browser/更新主题库'
+    try:
+        page.goto(base + 'index.html', wait_until='domcontentloaded', timeout=20000)
+        page.wait_for_function(
+            "document.querySelector('#themeCount') && "
+            "document.querySelector('#themeCount').textContent.trim() === '2 个主题'",
+            timeout=12000)
+        page.wait_for_timeout(300)
+        btn = page.locator('#btnThemeRefresh')
+        rec(group, '按钮初始为「更新主题库」且可点击',
+            btn.count() == 1 and btn.inner_text().strip() == '更新主题库' and btn.is_enabled(),
+            'n=%d text=%r' % (btn.count(), btn.inner_text().strip() if btn.count() else ''))
+        btn.click()
+        try:
+            page.wait_for_function(
+                "document.querySelector('#themeCount') && "
+                "document.querySelector('#themeCount').textContent.trim() === '3 个主题'",
+                timeout=12000)
+        except Exception:
+            pass
+        page.wait_for_timeout(400)
+        cnt = page.locator('#themeCount').inner_text().strip()
+        cards = page.locator('#themeGrid .theme-card').count()
+        rec(group, '点击后重新拉取并刷新为最新主题',
+            cnt == '3 个主题' and cards == 3 and state['proxy_calls'] == 2,
+            'count=%r cards=%d proxy_calls=%d' % (cnt, cards, state['proxy_calls']))
+        rec(group, '最新主题已写回后端',
+            bool(state['posted']) and state['posted'][-1] == 3,
+            'posted=%s' % state['posted'])
+        rec(group, '结束后按钮恢复「更新主题库」可再次点击',
+            btn.inner_text().strip() == '更新主题库' and btn.is_enabled(),
+            'text=%r' % btn.inner_text().strip())
+        notice = page.locator('#notice').inner_text() if page.locator('#notice').count() else ''
+        rec(group, '给出更新完成提示',
+            '主题库已更新（3 个主题）' in notice, 'notice=%r' % notice)
+        rec(group, '无 JS 异常', not errors, '; '.join(errors[:2]))
+    finally:
+        browser.close()
+        httpd.shutdown()
 
 
 def lib_meta_checks():

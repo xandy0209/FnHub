@@ -1,5 +1,5 @@
 appname             = fnhub
-version              = 1.2.80
+version              = 1.2.81
 display_name        = FnHub
 desc                = 飞牛 fnOS 个性化与效率增强工具箱：集中管理系统标题栏、登录页、壁纸、毛玻璃、任务栏等个性化项，内置多源主题库一键应用；提供系统监控与常用系统工具；可将 Docker 应用发布为桌面入口并自动跟随更新；卸载后自动还原系统默认样式。
 platform            = all
@@ -15,5 +15,5 @@ desktop_applaunchname= fnhub.main
 service_port        = 9910
 checkport           = false
 ctl_stop            = true
-changelog= 1.2.80：★ 主题库只使用自有库源，与 FnDesk 官方主题库彻底解耦：内置库源清单只保留自有库源 FnHub_Styles.json，出厂主题改为「80后的一代人」，出厂快照同步替换；移除官方主题库清单查询，官方壁纸库源一并清空；升级时自动清理旧版留下的官方库源、官方主题与官方快照（仅执行一次，当前个性化配置不受影响）。
-checksum              = 81580b4c5c4b00d41665e6ed68490a54
+changelog= 1.2.81：★ 主题库简化为单一内置默认来源：移除主题库来源下拉、管理库源、重载选库及来源编辑器，界面不再提供来源配置管理；主题库卡片标题栏新增「更新主题库」按钮，点击立即拉取最新主题并刷新列表；空状态提示改为引导点击「更新主题库」重新拉取。
+checksum              = 77f405655f15f1afe37d1f90e787934a

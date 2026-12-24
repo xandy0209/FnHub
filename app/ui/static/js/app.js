@@ -144,7 +144,6 @@
     libs: [],
     themes: [],
     shownThemes: 0,
-    selectedLibs: {},
     pending: {}
   };
 
@@ -592,428 +591,35 @@
   }
 
   /* ---------------------------- 主题库 ---------------------------- */
-
-  /* 默认库源：优先勾选「FnHub 默认主题库」（v1.2.80 起只认自有库源；
-     不再匹配 FnDesk 官方主题库）
-     ★ EXPLICIT_KEY 区分「用户手动勾选过」与「系统默认初始化」：
-       用户显式点成「全不选」要被尊重，不能被下次打开的默认加载重新勾上；
-       而全新安装 / 清过浏览器数据的状态，必须默认有库源可加载。 */
-  var DEFAULT_LIB_KEY = 'fnhub_theme_selection_v1';
-  var DEFAULT_LIB_EXPLICIT_KEY = 'fnhub_theme_selection_explicit_v1';
-
-  function isDefaultLib(lib) {
-    if (!lib) return false;
-    var n = String(lib.name || '').trim();
-    /* 「FnHub 默认主题库」/「FnHub 主题库」都算 */
-    if (/^fn\s?hub\s*(默认)?主题库$/i.test(n)) return true;
-    return false;
-  }
-
-  /* 读取本地保存的勾选记录 → { set: {url:true}, explicit: bool } */
-  function loadLibSelection() {
-    try {
-      var raw = localStorage.getItem(DEFAULT_LIB_KEY);
-      if (!raw) return null;
-      var arr = JSON.parse(raw);
-      if (!Array.isArray(arr)) return null;
-      var set = {};
-      arr.forEach(function (u) { set[String(u || '').trim()] = true; });
-      return {
-        set: set,
-        explicit: localStorage.getItem(DEFAULT_LIB_EXPLICIT_KEY) === '1'
-      };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /* 保存勾选记录；explicit=true 表示这是用户手动操作的结果 */
-  function saveLibSelection(explicit) {
-    try {
-      var urls = Object.keys(state.selectedLibs).filter(function (u) { return state.selectedLibs[u]; });
-      localStorage.setItem(DEFAULT_LIB_KEY, JSON.stringify(urls));
-      if (explicit) localStorage.setItem(DEFAULT_LIB_EXPLICIT_KEY, '1');
-    } catch (e) { /* 隐私模式等场景忽略 */ }
-  }
-
-  /* 早期版本里自定义库源没有元信息时会被存成「未命名库源」
-     （纯数组、不带 _meta ⇒ lib_meta.py 返回 _meta:null）。
-     现在库源统一用自描述 JSON（_meta + data），打开软件时对这些条目重拉一次
-     元信息：读到就回填并静默保存，用户不必删掉重加。 */
-  var libMetaTried = {};
-  function healUnnamedLibs(list) {
-    (list || []).forEach(function (lib) {
-      if (!lib || !lib.url) return;
-      var n = String(lib.name || '').trim();
-      if (n && n !== '未命名库源') return;
-      if (String(lib.from || '').trim()) return;
-      if (libMetaTried[lib.url]) return;
-      libMetaTried[lib.url] = true;
-      api('proxy-json?url=' + encodeURIComponent(lib.url)).then(function (r) {
-        var meta = (r && typeof r === 'object' && !Array.isArray(r)) ? r._meta : null;
-        if (!meta || typeof meta !== 'object') return;
-        var nm = String(meta.name || '').trim();
-        if (!nm) return;
-        lib.name = nm;
-        lib.desc = String(meta.desc || '').trim();
-        lib.from = String(meta.from || '').trim();
-        renderLibs();
-        api('theme-libs', { method: 'POST', body: state.libs });
-      }).catch(function () { /* 忽略：下次打开再试 */ });
-    });
-  }
+  /* v1.2.81：主题库固定使用内置默认来源（后端 /api/theme-libs 返回的清单，
+     通常只有 1 条「FnHub 默认主题库」），界面不再提供来源选择 / 管理；
+     标题栏「更新主题库」按钮负责立即拉取最新主题并刷新列表。 */
+  var FALLBACK_LIB = {
+    name: 'FnHub 默认主题库',
+    desc: '软件默认主题 · 80后的一代人',
+    from: 'FnHub',
+    url: 'https://style.xandy.dpdns.org/FnHub_Styles.json'
+  };
 
   function loadLibs() {
     return api('theme-libs').then(function (r) {
       var list = Array.isArray(r) ? r : (r && r.data) || [];
+      list = (list || []).filter(function (l) { return l && l.url; });
+      /* 后端没给库源（异常/空）→ 退回内置默认来源，保证更新始终有源可拉 */
+      if (!list.length) list = [FALLBACK_LIB];
       state.libs = list;
-
-      /* 恢复勾选：用户手动选过 → 原样尊重（含「全不选」）；
-         否则（全新安装 / 无记录 / 记录为空）→ 默认勾选 FnHub 默认主题库，
-         找不到默认名时退回第一个库源，保证「主题库默认进行加载」有源可拉。
-         ★ v1.2.80：若显式记录里的库源已全部被移除（如清理官方库源后，
-           记录的还是旧官方 URL）⇒ 视为无记录，重新走默认勾选；
-           只有「记录本就为空 + 用户主动全不选」才尊重为空。 */
-      var saved = loadLibSelection();
-      var restored = saved && saved.explicit;
-      if (saved && restored) {
-        var hadSaved = Object.keys(saved.set).length;
-        state.selectedLibs = saved.set;
-        /* 记录里可能有已被删除的库源 —— 清理掉 */
-        Object.keys(state.selectedLibs).forEach(function (u) {
-          var still = list.some(function (l) { return l.url === u; });
-          if (!still) delete state.selectedLibs[u];
-        });
-        if (hadSaved && !Object.keys(state.selectedLibs).length) restored = false;
-      }
-      if (!restored) {
-        state.selectedLibs = {};
-        list.forEach(function (l) {
-          if (isDefaultLib(l)) state.selectedLibs[l.url] = true;
-        });
-        if (!Object.keys(state.selectedLibs).length && list.length) {
-          state.selectedLibs[list[0].url] = true;
-        }
-        saveLibSelection(false);
-      }
-
-      renderLibs();
-      try { healUnnamedLibs(list); } catch (e) { /* 元信息自愈失败不影响列表 */ }
       return list;
     });
   }
 
-  /* 库源下拉多选 */
-  function renderLibs() {
-    var optBox = $('#libSelectOptions');
-    var label = $('#libSelectLabel');
-    if (!optBox) return;
-
-    if (!state.libs.length) {
-      optBox.innerHTML = '<div class="empty" style="padding:1.2rem .6rem">' +
-        '<span class="ic">📭</span>暂无主题库来源</div>';
-      if (label) label.textContent = '暂无库源';
-      return;
-    }
-
-    var html = '';
-    state.libs.forEach(function (lib, i) {
-      var checked = state.selectedLibs[lib.url] ? ' checked' : '';
-      html += '<label class="ms-option">';
-      html += '<input type="checkbox" class="lib-cb" data-i="' + i + '"' + checked + '>';
-      html += '<span class="mo-text">';
-      html += '<span class="nm">' + esc(lib.name || '未命名') + '</span>';
-      if (lib.from) html += '<span class="fr">' + esc(lib.from) + '</span>';
-      html += '</span>';
-      html += '<button type="button" class="btn sm" data-edit-lib2="' + i + '" title="编辑">✎</button>';
-      html += '</label>';
-    });
-    optBox.innerHTML = html;
-
-    /* 同步按钮上的摘要文字 */
-    updateLibSummary();
-
-    $$('.lib-cb', optBox).forEach(function (cb) {
-      cb.addEventListener('change', function () {
-        var lib = state.libs[parseInt(cb.getAttribute('data-i'), 10)];
-        if (!lib) return;
-        if (cb.checked) state.selectedLibs[lib.url] = true;
-        else delete state.selectedLibs[lib.url];
-        updateLibSummary();
-        saveLibSelection(true);
-      });
-    });
-    $$('[data-edit-lib2]', optBox).forEach(function (btn) {
-      btn.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        /* 从下拉进入 → 保存/取消后直接关闭弹窗（「从哪来回哪去」） */
-        openLibEditor('inline');
-        editLibItem(parseInt(btn.getAttribute('data-edit-lib2'), 10));
-      });
-    });
-  }
-
-  /* 更新下拉按钮上的选中摘要 */
-  function updateLibSummary() {
-    var label = $('#libSelectLabel');
-    if (!label) return;
-    var names = state.libs.filter(function (l) { return state.selectedLibs[l.url]; })
-                        .map(function (l) { return l.name || '未命名'; });
-    if (!state.libs.length) { label.textContent = '暂无库源'; return; }
-    if (!names.length) { label.textContent = '请选择库源'; return; }
-    if (names.length === 1) { label.textContent = names[0]; return; }
-    if (names.length === state.libs.length) { label.textContent = '全部 ' + names.length + ' 个库源'; return; }
-    label.textContent = '已选 ' + names.length + ' / ' + state.libs.length;
-  }
-
-  function saveLibs() {
-    api('theme-libs', { method: 'POST', body: state.libs }).then(function (r) {
-      if (r && r.success) {
-        toast('库源列表已保存', 'ok');
-        renderLibs();
-        renderLibEditor();
-      }
-      else toast((r && r.message) || '保存失败', 'err');
-    });
-  }
-
-  /* ------------------------------------------------------------------
-   * 主题库来源编辑器（弹窗）
-   * 能力对齐 FnDesk 的主题库管理器：
-   *   - 列表视图：名称 / 提供者 / 描述 / URL + 编辑、删除
-   *   - 添加模式：只填 URL，保存时自动拉取元信息（名称/描述/提供者）
-   *   - 编辑模式：4 个字段全填，保存时直接采用表单内容（不重新拉取）
-   *   - URL 查重
-   * ------------------------------------------------------------------ */
-  var libEditIndex = -1;   /* >=0 表示编辑模式；-1 表示新增模式 */
-  /* 弹窗入口来源：'manage' = 从「⚙ 管理库源」进入（保存/取消后回到列表视图）
-                       'inline' = 从下拉框里的 ✎ 编辑进入（保存/取消后直接关闭弹窗）
-     —— 秉承「从哪来回哪去」 */
-  var libEditorFrom = 'manage';
-
-  function openLibEditor(from) {
-    var ov = $('#libEditorOverlay');
-    if (!ov) return;
-    libEditorFrom = (from === 'inline') ? 'inline' : 'manage';
-    ov.hidden = false;
-    if (libEditorFrom === 'manage') {
-      showLibListView();
-    } else {
-      /* 从下拉进入：直接显示表单（调用方随后会填入被编辑项） */
-      showLibFormView();
-    }
-    renderLibEditor();
-  }
-
-  function closeLibEditor() {
-    var ov = $('#libEditorOverlay');
-    if (!ov) return;
-    ov.hidden = true;
-    libEditIndex = -1;
-  }
-
-  function showLibListView() {
-    var form = $('#libEditorForm'), list = $('#libEditorListContainer');
-    if (form) form.hidden = true;
-    if (list) list.hidden = false;
-  }
-
-  function showLibFormView() {
-    var form = $('#libEditorForm'), list = $('#libEditorListContainer');
-    if (form) form.hidden = false;
-    if (list) list.hidden = true;
-  }
-
-  /* 状态提示：info / loading / success / warn / error */
-  function setLibMetaStatus(kind, text) {
-    var el = $('#teFetchMetaStatus');
-    if (!el) return;
-    el.className = 'lib-editor-hint lib-editor-hint--' + kind;
-    el.textContent = text || '';
-  }
-
-  /* 渲染编辑器里的库源列表 */
-  function renderLibEditor() {
-    var box = $('#libEditorList');
-    var cnt = $('#libEditorCount');
-    if (cnt) cnt.textContent = state.libs.length;
-    if (!box) return;
-
-    if (!state.libs.length) {
-      box.innerHTML = '<div class="lib-editor-empty">暂无主题库来源，点击「+ 添加库源」创建</div>';
-      return;
-    }
-
-    var html = '';
-    state.libs.forEach(function (lib, i) {
-      var name = lib.name || '未命名';
-      var desc = lib.desc ? esc(lib.desc) : '';
-      var from = lib.from ? esc(lib.from) : '';
-      var url = lib.url ? esc(lib.url) : '';
-      html += '<div class="lib-editor-item">';
-      html += '<div class="lib-editor-item-info">';
-      html += '<div class="lib-editor-item-name">';
-      html += '<span class="lib-editor-item-name-text">' + esc(name) + '</span>';
-      if (from) html += '<span class="lib-editor-item-from">· ' + from + '</span>';
-      html += '</div>';
-      if (desc) html += '<div class="lib-editor-item-desc">' + desc + '</div>';
-      html += '<div class="lib-editor-item-url" title="' + url + '">' + url + '</div>';
-      html += '</div>';
-      html += '<div class="lib-editor-item-actions">';
-      html += '<button type="button" class="btn sm" data-edit-lib="' + i + '" title="编辑">✎ 编辑</button>';
-      html += '<button type="button" class="btn sm danger" data-del-lib2="' + i + '" title="删除">🗑 删除</button>';
-      html += '</div>';
-      html += '</div>';
-    });
-    box.innerHTML = html;
-
-    $$('[data-edit-lib]', box).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        editLibItem(parseInt(btn.getAttribute('data-edit-lib'), 10));
-      });
-    });
-    $$('[data-del-lib2]', box).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        deleteLibItem(parseInt(btn.getAttribute('data-del-lib2'), 10));
-      });
-    });
-  }
-
-  /* 新增模式：只显示 URL 输入框 */
-  function showAddLibForm() {
-    libEditIndex = -1;
-    var form = $('#libEditorForm');
-    if (form && form.reset) form.reset();
-    var title = $('#libEditorFormTitle');
-    if (title) title.textContent = '添加主题库来源';
-    $('#teGroupUrl').hidden = false;
-    $('#teGroupName').hidden = true;
-    $('#teGroupDesc').hidden = true;
-    $('#teGroupFrom').hidden = true;
-    showLibFormView();
-    setLibMetaStatus('info', '保存时会自动读取该 URL 的元信息（名称 / 描述 / 提供者）');
-    var u = $('#teUrl');
-    if (u) u.focus();
-  }
-
-  /* 编辑模式：4 个字段全填 */
-  function editLibItem(i) {
-    var lib = state.libs[i];
-    if (!lib) return;
-    libEditIndex = i;
-    var form = $('#libEditorForm');
-    if (form && form.reset) form.reset();
-    $('#teUrl').value = lib.url || '';
-    $('#teName').value = lib.name || '';
-    $('#teDesc').value = lib.desc || '';
-    $('#teFrom').value = lib.from || '';
-    var title = $('#libEditorFormTitle');
-    if (title) title.textContent = '编辑主题库来源';
-    $('#teGroupUrl').hidden = false;
-    $('#teGroupName').hidden = false;
-    $('#teGroupDesc').hidden = false;
-    $('#teGroupFrom').hidden = false;
-    showLibFormView();
-    setLibMetaStatus('info', '编辑模式下：保存时直接使用表单内容，不重新读取元信息');
-  }
-
-  /* 表单收尾：按入口来源决定「回到列表」还是「直接关闭弹窗」
-     —— 从下拉框 ✎ 编辑进入 → 直接关闭；从「⚙ 管理库源」进入 → 回到列表视图 */
-  function finishLibForm() {
-    libEditIndex = -1;
-    if (libEditorFrom === 'inline') {
-      closeLibEditor();
-    } else {
-      showLibListView();
-      renderLibEditor();
-    }
-  }
-
-  function cancelLibForm() {
-    finishLibForm();
-  }
-
-  function deleteLibItem(i) {
-    var lib = state.libs[i];
-    if (!lib) return;
-    var name = lib.name || '未命名';
-    if (!confirm('确定要删除主题库「' + name + '」吗？此操作不可撤销。')) return;
-    state.libs.splice(i, 1);
-    delete state.selectedLibs[lib.url];
-    saveLibs();
-  }
-
-  /* 保存表单 */
-  function saveLibForm() {
-    var urlEl = $('#teUrl');
-    var url = urlEl ? urlEl.value.trim() : '';
-    if (!url) { toast('请填写主题库的源地址 URL', 'warn'); if (urlEl) urlEl.focus(); return; }
-    try { new URL(url); }
-    catch (e) { toast('URL 格式不正确，请输入完整 URL（以 http:// 或 https:// 开头）', 'warn'); return; }
-
-    /* 编辑模式：直接采用表单内容 */
-    if (libEditIndex >= 0) {
-      state.libs[libEditIndex] = {
-        name: ($('#teName').value || '').trim(),
-        desc: ($('#teDesc').value || '').trim(),
-        from: ($('#teFrom').value || '').trim(),
-        url: url
-      };
-      finishLibForm();
-      saveLibs();
-      toast('主题库已更新', 'ok');
-      return;
-    }
-
-    /* 新增模式：查重 */
-    var key = url.toLowerCase();
-    var dup = -1;
-    state.libs.forEach(function (l, i) {
-      if (dup < 0 && (l.url || '').trim().toLowerCase() === key) dup = i;
-    });
-    if (dup >= 0) {
-      setLibMetaStatus('warn', '该 URL 已存在于主题库列表中（第 ' + (dup + 1) + ' 项），未重复添加');
-      toast('该主题库 URL 已存在，无需重复添加', 'warn');
-      return;
-    }
-
-    /* 新增模式：拉取元信息 */
-    setLibMetaStatus('loading', '正在拉取 ' + url + ' ...');
-    var bust = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + Date.now();
-    api('proxy-json?url=' + encodeURIComponent(bust)).then(function (r) {
-      var meta = (r && typeof r === 'object' && !Array.isArray(r)) ? r._meta : null;
-      if (!meta || typeof meta !== 'object') {
-        setLibMetaStatus('warn', '未能读取到元信息，已按「未命名库源」添加，可在列表中点「编辑」补充名称与描述');
-        state.libs.push({ name: '未命名库源', desc: '', from: '', url: url });
-        finishLibForm();
-        saveLibs();
-        toast('已添加主题库（未读取到元信息）', 'warn');
-        return;
-      }
-      var mname = String(meta.name || '').trim() || '未命名库源';
-      state.libs.push({
-        name: mname,
-        desc: String(meta.desc || '').trim(),
-        from: String(meta.from || '').trim(),
-        url: url
-      });
-      finishLibForm();
-      saveLibs();
-      toast('已添加主题库：' + mname, 'ok');
-    }).catch(function () {
-      setLibMetaStatus('error', '拉取元信息失败，请检查 URL 是否可访问');
-    });
-  }
-
   /* ---------------------------- 加载反馈 ---------------------------- */
-  /* 「重载选库」的加载中状态：
-     - 按钮变成「⟳ 加载中…」并禁用
-     - 主题网格上覆盖半透明遮罩，显示正在从几个库源拉取
+  /* 「更新主题库」的加载中状态：
+     - 标题栏按钮变成「⟳ 更新中…」并禁用
+     - 主题网格上覆盖半透明遮罩，显示正在拉取主题
      - 结束后按钮与遮罩恢复
      全程用 try/finally 保证异常时也能恢复，不会卡在 loading。 */
   function setLoadBusy(busy, count) {
-    var btn = $('#btnLoadSelected');
+    var btn = $('#btnThemeRefresh');
     var mask = $('#themeLoadMask');
     var title = $('#themeLoadTitle');
     var sub = $('#themeLoadSub');
@@ -1022,11 +628,11 @@
       if (busy) {
         btn.classList.add('loading');
         btn.disabled = true;
-        btn.innerHTML = '<span class="btn-spin"></span>加载中…';
+        btn.innerHTML = '<span class="btn-spin"></span>更新中…';
       } else {
         btn.classList.remove('loading');
         btn.disabled = false;
-        btn.textContent = '重载选库';
+        btn.textContent = '更新主题库';
       }
     }
 
@@ -1066,22 +672,23 @@
       : (state.themes.length + ' 个主题');
   }
 
-  /* 拉取选中库源的主题，合并写入
+  /* 拉取主题库最新主题，合并写入（v1.2.81：来源固定为内置默认库源，无需勾选）
      silent=true  → 启动时默认加载：静默、失败不清空已有主题
+     silent=false → 标题栏「更新主题库」手动刷新：按钮/遮罩/提示全开
      opts.merge   → 与本地已有主题合并去重（仅默认加载使用），
-                     避免个别库源失败时把出厂快照覆盖成残缺结果
+                     避免拉取失败时把出厂快照覆盖成残缺结果
      返回 Promise，便于调用方等待 */
   function loadSelectedLibs(silent, opts) {
     opts = opts || {};
-    var picked = state.libs.filter(function (l) { return state.selectedLibs[l.url]; });
+    var picked = state.libs || [];
     if (!picked.length) {
-      if (!silent) toast('请至少勾选一个主题库', 'warn');
+      if (!silent) toast('暂无主题库来源', 'warn');
       return Promise.resolve(false);
     }
 
     if (!silent) setLoadBusy(true, picked.length);
     else setAutoLoadHint(true);
-    if (!silent) toast('正在加载 ' + picked.length + ' 个主题库…');
+    if (!silent) toast('正在更新主题库…');
 
     var jobs = picked.map(function (lib) {
       return api('proxy?url=' + encodeURIComponent(lib.url))
@@ -1130,7 +737,7 @@
         });
       }
       if (!merged.length) {
-        if (!silent) toast('所选主题库中没有有效主题', 'err');
+        if (!silent) toast('主题库中没有有效主题', 'err');
         /* 网格可能已被清空（首次加载失败）→ 恢复空状态提示 */
         if (!silent) renderThemes(true);
         return false;
@@ -1139,7 +746,7 @@
       state.themes = merged;
       return api('themes', { method: 'POST', body: merged }).then(function (r) {
         if (r && r.success) {
-          if (!silent) toast('成功合并 ' + merged.length + ' 个主题', 'ok');
+          if (!silent) toast('主题库已更新（' + merged.length + ' 个主题）', 'ok');
           renderThemes(true);
           return true;
         }
@@ -1171,7 +778,7 @@
     });
   }
 
-  /* 每次打开软件都「默认进行加载」主题库，不依赖手动点「重载选库」。
+  /* 每次打开软件都「默认进行加载」主题库，不依赖手动点「更新主题库」。
    *
    * ⚠️ 旧实现用 localStorage 打「只做一次」的标记，而且是在请求发出之前
    *    就写入：首次遇到外链超时 / 断网 → 标记已落 → 之后再也不会加载，
@@ -1184,9 +791,8 @@
 
   function autoLoadDefaultLibs() {
     if (autoLoadStarted) return Promise.resolve(false);
-    /* 必须等库源加载完，否则不知道该拉哪个；用户显式全不选则不接管 */
-    var picked = state.libs.filter(function (l) { return state.selectedLibs[l.url]; });
-    if (!picked.length) return Promise.resolve(false);
+    /* 必须等库源加载完（loadLibs）再拉；库源固定为内置默认来源 */
+    if (!(state.libs || []).length) return Promise.resolve(false);
     autoLoadStarted = true;
     return loadSelectedLibs(true, { merge: true });
   }
@@ -1199,7 +805,7 @@
 
     if (!state.themes.length) {
       grid.innerHTML = '<div class="empty" style="grid-column:1/-1">' +
-        '<span class="ic">🎨</span>暂无任何主题数据<br>请在上方选择主题库来源后点击「重载选库」</div>';
+        '<span class="ic">🎨</span>暂无任何主题数据<br>请点击右上角「更新主题库」重新拉取</div>';
       $('#themeCount').textContent = '0 个主题';
       return;
     }
@@ -1668,7 +1274,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.80';
+  var APP_VERSION = '1.2.81';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。
@@ -2140,37 +1746,9 @@
       checkForUpdate({ silent: true });
     }
 
-    /* 库源下拉菜单开合 */
-    var msToggle = $('#libSelectToggle');
-    var msMenu = $('#libSelectMenu');
-    if (msToggle && msMenu) {
-      msToggle.addEventListener('click', function (e) {
-        e.stopPropagation();
-        msMenu.hidden = !msMenu.hidden;
-        msToggle.classList.toggle('open', !msMenu.hidden);
-      });
-      document.addEventListener('click', function (e) {
-        if (msMenu.hidden) return;
-        if (msMenu.contains(e.target) || msToggle.contains(e.target)) return;
-        msMenu.hidden = true;
-        msToggle.classList.remove('open');
-      });
-    }
-
-    /* 按钮 */
+    /* 按钮（v1.2.81：主题库来源配置管理已移除，仅保留标题栏「更新主题库」+ 加载更多） */
     var ids = {
-      btnAllLibs: function () {
-        state.libs.forEach(function (l) { state.selectedLibs[l.url] = true; });
-        saveLibSelection(true);
-        renderLibs();
-      },
-      btnNoLibs: function () {
-        state.libs.forEach(function (l) { delete state.selectedLibs[l.url]; });
-        saveLibSelection(true);
-        renderLibs();
-      },
-      btnManageLibs: function () { openLibEditor('manage'); },
-      btnLoadSelected: function () { loadSelectedLibs(false); },
+      btnThemeRefresh: function () { loadSelectedLibs(false); },
       btnLoadMore: function () {
         state.shownThemes += PAGE_SIZE;
         renderThemes(false);
@@ -2181,26 +1759,7 @@
       if (el) el.addEventListener('click', ids[id]);
     });
 
-    /* 库源编辑器弹窗 */
-    var libForm = $('#libEditorForm');
-    if (libForm) libForm.addEventListener('submit', function (e) { e.preventDefault(); saveLibForm(); });
-    var btnClose = $('#btnCloseLibEditor');
-    if (btnClose) btnClose.addEventListener('click', closeLibEditor);
-    var btnShowAdd = $('#btnShowAddLibForm');
-    if (btnShowAdd) btnShowAdd.addEventListener('click', showAddLibForm);
-    var btnCancelForm = $('#btnCancelLibForm');
-    if (btnCancelForm) btnCancelForm.addEventListener('click', cancelLibForm);
-    var btnSaveForm = $('#btnSaveLibForm');
-    if (btnSaveForm) btnSaveForm.addEventListener('click', function (e) { e.preventDefault(); saveLibForm(); });
-    var libOverlay = $('#libEditorOverlay');
-    if (libOverlay) {
-      /* 点击遮罩空白处关闭 */
-      libOverlay.addEventListener('click', function (e) {
-        if (e.target === libOverlay) closeLibEditor();
-      });
-    }
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && libOverlay && !libOverlay.hidden) closeLibEditor();
       if (e.key === 'Escape') {
         var tpOv = $('#themePreviewOverlay');
         if (tpOv && !tpOv.hidden) closeThemePreview();
