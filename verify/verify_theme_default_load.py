@@ -18,6 +18,7 @@ import re
 import shutil
 import socketserver
 import subprocess
+import sys
 import threading
 import urllib.parse
 from pathlib import Path
@@ -79,6 +80,8 @@ def static_checks():
         'setAutoLoadHint' in js and js.count('setAutoLoadHint') >= 3)
     rec('static', '默认加载走增量合并、失败不清空',
         'if (!incoming.length) return false;' in js and 'merged = state.themes.slice();' in js)
+    rec('static', '加载侧兼容自描述库源（_meta + data）',
+        'Array.isArray(data.data)' in js)
     rec('static', '无勾选记录时默认勾上库源',
         'state.selectedLibs[list[0].url] = true' in js)
     rec('static', '用户显式全不选被尊重',
@@ -220,8 +223,8 @@ def theme(i, tag='T'):
             't0': '', 't1': '', 't4': ''}
 
 
-def serve(initial_themes, libs, proxy_data, proxy_status=200, storage=None):
-    state = {'themes': list(initial_themes), 'posted': []}
+def serve(initial_themes, libs, proxy_data, proxy_status=200, storage=None, proxy_meta=None):
+    state = {'themes': list(initial_themes), 'posted': [], 'libs_posted': []}
     calls = []
 
     class Handler(http.server.SimpleHTTPRequestHandler):
@@ -246,6 +249,9 @@ def serve(initial_themes, libs, proxy_data, proxy_status=200, storage=None):
                 return self._json(libs)
             if p == '/api/themes':
                 return self._json(state['themes'])
+            if p == '/api/proxy-json':
+                calls.append(('proxy-json', urllib.parse.urlparse(self.path).query))
+                return self._json(proxy_meta if proxy_meta is not None else {'success': False, 'message': 'no meta'})
             if p == '/api/proxy':
                 calls.append(('proxy', urllib.parse.urlparse(self.path).query))
                 if proxy_status != 200:
@@ -265,6 +271,11 @@ def serve(initial_themes, libs, proxy_data, proxy_status=200, storage=None):
                     state['posted'].append(state['themes'])
                 except ValueError:
                     pass
+            if p == '/api/theme-libs':
+                try:
+                    state['libs_posted'].append(json.loads(raw.decode('utf-8')))
+                except ValueError:
+                    pass
             self._json({'success': True, 'message': 'ok'})
 
     h = functools.partial(Handler, directory=str(UI))
@@ -281,8 +292,8 @@ OTHER_LIBS = [{'name': '自定义库', 'desc': '', 'from': '',
 
 
 def browser_case(pw, label, *, themes, libs=DEFAULT_LIBS, proxy_data, proxy_status=200,
-                 storage=None, expect_count, expect_proxy, expect_cards=None):
-    httpd, base, calls, state = serve(themes, libs, proxy_data, proxy_status, storage)
+                 storage=None, expect_count, expect_proxy, expect_cards=None, proxy_meta=None):
+    httpd, base, calls, state = serve(themes, libs, proxy_data, proxy_status, storage, proxy_meta)
     browser = pw.chromium.launch(executable_path=CHROME, headless=True,
                                  args=['--no-sandbox', '--disable-dev-shm-usage'])
     page = browser.new_page(viewport={'width': 1400, 'height': 900})
@@ -371,6 +382,68 @@ def browser_checks():
             proxy_data=[theme(1, 'O'), theme(2, 'O')],
             expect_count=2, expect_proxy=1)
 
+        # G. 自描述库源（JSON 自带 _meta + data）必须能解包加载出主题
+        browser_case(
+            pw, '自描述库源', themes=[], libs=OTHER_LIBS,
+            proxy_data={'_meta': {'name': 'FnHub 默认主题库', 'desc': '', 'from': 'FnHub'},
+                        'data': [theme(1, 'S'), theme(2, 'S')]},
+            expect_count=2, expect_proxy=1)
+
+        # H. 「未命名库源」自愈：打开时重拉元信息并回填保存（不打扰用户）
+        unnamed = [{'name': '未命名库源', 'desc': '', 'from': '',
+                    'url': 'http://127.0.0.1:1/custom.json'}]
+        st, _ = browser_case(
+            pw, '未命名库源自愈', themes=[], libs=unnamed,
+            proxy_data=[], proxy_meta={
+                '_meta': {'name': 'FnHub 默认主题库', 'desc': '软件默认主题 · 80后的一代人',
+                          'from': 'FnHub'},
+                'data': []},
+            expect_count=0, expect_proxy=1, expect_cards=0)
+        saved = st['libs_posted'][-1][0] if st['libs_posted'] else {}
+        rec('browser/未命名库源自愈', '名称/描述/作者已回填并保存',
+            saved.get('name') == 'FnHub 默认主题库' and saved.get('from') == 'FnHub'
+            and saved.get('desc') == '软件默认主题 · 80后的一代人',
+            'saved=%s' % saved)
+
+
+def lib_meta_checks():
+    """lib_meta.py：自描述库源（对象含 _meta）原样保留自己的 name/desc/from。"""
+    payload = json.dumps({
+        '_meta': {'name': 'FnHub 默认主题库', 'desc': '软件默认主题 · 80后的一代人', 'from': 'FnHub'},
+        'data': [{'ID': 8001, '标题': '80后的一代人'}],
+    }, ensure_ascii=False).encode('utf-8')
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    srv = socketserver.TCPServer(('127.0.0.1', 0), H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        env = dict(os.environ, no_proxy='*', NO_PROXY='*')
+        r = subprocess.run([sys.executable, str(UI / 'lib_meta.py'),
+                            'http://127.0.0.1:%d/theme_80s.json' % port],
+                           capture_output=True, env=env, timeout=30)
+        try:
+            got = json.loads(r.stdout.decode('utf-8', 'replace'))
+        except ValueError:
+            got = {}
+        meta = got.get('_meta') if isinstance(got, dict) else None
+        rec('lib_meta', '自描述 _meta 原样透传（名称/作者可读）',
+            isinstance(meta, dict) and meta.get('name') == 'FnHub 默认主题库'
+            and meta.get('from') == 'FnHub' and isinstance(got.get('data'), list),
+            'rc=%d out=%s' % (r.returncode, r.stdout[:160]))
+    finally:
+        srv.shutdown()
+
 
 def main():
     print('===== 主题库默认加载验证 =====')
@@ -379,6 +452,8 @@ def main():
     cgi_checks()
     print('\n----- 浏览器（不点任何按钮）-----')
     browser_checks()
+    print('\n----- lib_meta 自描述元信息 -----')
+    lib_meta_checks()
     passed = sum(1 for x in results if x['status'] == 'PASS')
     print('\n合计：%d/%d 通过' % (passed, len(results)))
     for x in results:

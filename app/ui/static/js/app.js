@@ -636,6 +636,33 @@
     } catch (e) { /* 隐私模式等场景忽略 */ }
   }
 
+  /* 早期版本里自定义库源没有元信息时会被存成「未命名库源」
+     （纯数组 + 不在官方清单 ⇒ lib_meta.py 返回 _meta:null）。
+     现在支持自描述 JSON（_meta + data）后，打开软件时对这些条目重拉一次
+     元信息：读到就回填并静默保存，用户不必删掉重加。 */
+  var libMetaTried = {};
+  function healUnnamedLibs(list) {
+    (list || []).forEach(function (lib) {
+      if (!lib || !lib.url) return;
+      var n = String(lib.name || '').trim();
+      if (n && n !== '未命名库源') return;
+      if (String(lib.from || '').trim()) return;
+      if (libMetaTried[lib.url]) return;
+      libMetaTried[lib.url] = true;
+      api('proxy-json?url=' + encodeURIComponent(lib.url)).then(function (r) {
+        var meta = (r && typeof r === 'object' && !Array.isArray(r)) ? r._meta : null;
+        if (!meta || typeof meta !== 'object') return;
+        var nm = String(meta.name || '').trim();
+        if (!nm) return;
+        lib.name = nm;
+        lib.desc = String(meta.desc || '').trim();
+        lib.from = String(meta.from || '').trim();
+        renderLibs();
+        api('theme-libs', { method: 'POST', body: state.libs });
+      }).catch(function () { /* 忽略：下次打开再试 */ });
+    });
+  }
+
   function loadLibs() {
     return api('theme-libs').then(function (r) {
       var list = Array.isArray(r) ? r : (r && r.data) || [];
@@ -664,6 +691,7 @@
       }
 
       renderLibs();
+      try { healUnnamedLibs(list); } catch (e) { /* 元信息自愈失败不影响列表 */ }
       return list;
     });
   }
@@ -1054,6 +1082,10 @@
           if (!data) return [];
           if (Array.isArray(data)) return data;
           if (Array.isArray(data.themes)) return data.themes;
+          /* ★ 自描述库源（JSON 自带 _meta + data）：后端 /api/proxy-json 与
+             lib_meta.py 已明确兼容「对象含 _meta」的库，这里补齐加载侧的
+             data.data 解包，否则添加时常能读到名称/作者、加载却是 0 个主题。 */
+          if (Array.isArray(data.data)) return data.data;
           return [];
         })
         .catch(function () { return []; });
@@ -1629,7 +1661,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.78';
+  var APP_VERSION = '1.2.79';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。

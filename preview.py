@@ -694,7 +694,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"_meta": meta, "themes": data} if meta else data)
             if isinstance(data, dict):
                 data = dict(data)
-                if meta:
+                # 自描述库源自带 _meta 时优先用它（与真机 lib_meta.py 一致）
+                if meta and not isinstance(data.get("_meta"), dict):
                     data["_meta"] = meta
                 return self.send_json(data)
             return self.send_json([])

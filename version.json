@@ -1,11 +1,11 @@
 {
-  "version": "1.2.78",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.78/fnhub_1.2.78_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.78/fnhub_1.2.78_all.fpk",
-  "changelog": "1.2.78：★ 默认个性化图片与壁纸改为「80后的一代人」主题 5 图（登录背景 / 桌面壁纸 / 登录 LOGO / 设备 LOGO / 网页图标）；★ 运行时注入修复网页 favicon 不更新、登录 LOGO 误改系统版本卡片装饰图；设备 LOGO 覆盖「设备信息 → 设备名称」卡片、许可状态面板与欢迎页；右下角账户菜单顶部图标改用网页图标。",
-  "sha256": "a8d7fb26cac289396f0ac24bbbff23469058d789f19e45ff294ed2ed6edce0f0",
-  "md5": "48ed6fc250dedb1717e1650f0fc80690",
-  "size": 8467593,
-  "releaseDate": "2026-12-23T03:28:18Z",
-  "publishedAt": "2026-12-23T03:28:18Z"
+  "version": "1.2.79",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.79/fnhub_1.2.79_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.79/fnhub_1.2.79_all.fpk",
+  "changelog": "1.2.79：★ 主题库来源支持「自描述」JSON（自带 _meta 的 name / desc / from 与 data 数组）：添加自定义库源时自动读取名称、描述与作者，加载时正确解包主题列表；已存在的「未命名库源」打开软件时自动重拉元信息回填，无需删掉重加；内置默认主题库来源 app/seed/theme_80s.json 改为该格式。",
+  "sha256": "50b488a581d577902c79ad6cae8dac554ed87961b86996f82e6703d5a128806d",
+  "md5": "75f457310d64c2432e93ef96a54dacef",
+  "size": 8468424,
+  "releaseDate": "2026-12-24T07:58:45Z",
+  "publishedAt": "2026-12-24T07:58:45Z"
 }
