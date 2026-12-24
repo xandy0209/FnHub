@@ -1,11 +1,11 @@
 {
-  "version": "1.2.79",
-  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.79/fnhub_1.2.79_all.fpk",
-  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.79/fnhub_1.2.79_all.fpk",
-  "changelog": "1.2.79：★ 主题库来源支持「自描述」JSON（自带 _meta 的 name / desc / from 与 data 数组）：添加自定义库源时自动读取名称、描述与作者，加载时正确解包主题列表；已存在的「未命名库源」打开软件时自动重拉元信息回填，无需删掉重加；内置默认主题库来源 app/seed/theme_80s.json 改为该格式。",
-  "sha256": "50b488a581d577902c79ad6cae8dac554ed87961b86996f82e6703d5a128806d",
-  "md5": "75f457310d64c2432e93ef96a54dacef",
-  "size": 8468424,
-  "releaseDate": "2026-12-24T07:58:45Z",
-  "publishedAt": "2026-12-24T07:58:45Z"
+  "version": "1.2.80",
+  "url": "https://github.com/xandy0209/FnHub/releases/download/v1.2.80/fnhub_1.2.80_all.fpk",
+  "downloadUrl": "https://github.com/xandy0209/FnHub/releases/download/v1.2.80/fnhub_1.2.80_all.fpk",
+  "changelog": "1.2.80：★ 主题库只使用自有库源，与 FnDesk 官方主题库彻底解耦：内置库源清单只保留自有库源 FnHub_Styles.json，出厂主题改为「80后的一代人」，出厂快照同步替换；移除官方主题库清单查询，官方壁纸库源一并清空；升级时自动清理旧版留下的官方库源、官方主题与官方快照（仅执行一次，当前个性化配置不受影响）。",
+  "sha256": "da8c96b5eacc5f8279f4f3ff0ba1a7fc4352758ea16dff9077afb6f508edecd7",
+  "md5": "2c83728b47b4444de0a838d83789ee21",
+  "size": 8463492,
+  "releaseDate": "2026-12-24T09:19:24Z",
+  "publishedAt": "2026-12-24T09:19:24Z"
 }

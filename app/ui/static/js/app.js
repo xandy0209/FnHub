@@ -593,7 +593,8 @@
 
   /* ---------------------------- 主题库 ---------------------------- */
 
-  /* 默认库源：优先勾选「Fndesk 主题库」（名称匹配，兼容改名后的显示名）
+  /* 默认库源：优先勾选「FnHub 默认主题库」（v1.2.80 起只认自有库源；
+     不再匹配 FnDesk 官方主题库）
      ★ EXPLICIT_KEY 区分「用户手动勾选过」与「系统默认初始化」：
        用户显式点成「全不选」要被尊重，不能被下次打开的默认加载重新勾上；
        而全新安装 / 清过浏览器数据的状态，必须默认有库源可加载。 */
@@ -603,9 +604,8 @@
   function isDefaultLib(lib) {
     if (!lib) return false;
     var n = String(lib.name || '').trim();
-    /* 「Fndesk 主题库」/「FnHub 主题库」/「Fndesk - 主题库」都算 */
-    if (/^fn\s?desk\s*主题库$/i.test(n)) return true;
-    if (/^fn\s?style\s*主题库$/i.test(n)) return true;
+    /* 「FnHub 默认主题库」/「FnHub 主题库」都算 */
+    if (/^fn\s?hub\s*(默认)?主题库$/i.test(n)) return true;
     return false;
   }
 
@@ -637,8 +637,8 @@
   }
 
   /* 早期版本里自定义库源没有元信息时会被存成「未命名库源」
-     （纯数组 + 不在官方清单 ⇒ lib_meta.py 返回 _meta:null）。
-     现在支持自描述 JSON（_meta + data）后，打开软件时对这些条目重拉一次
+     （纯数组、不带 _meta ⇒ lib_meta.py 返回 _meta:null）。
+     现在库源统一用自描述 JSON（_meta + data），打开软件时对这些条目重拉一次
      元信息：读到就回填并静默保存，用户不必删掉重加。 */
   var libMetaTried = {};
   function healUnnamedLibs(list) {
@@ -669,18 +669,25 @@
       state.libs = list;
 
       /* 恢复勾选：用户手动选过 → 原样尊重（含「全不选」）；
-         否则（全新安装 / 无记录 / 记录为空）→ 默认勾选 Fndesk 主题库，
-         找不到默认名时退回第一个库源，保证「主题库默认进行加载」有源可拉。 */
+         否则（全新安装 / 无记录 / 记录为空）→ 默认勾选 FnHub 默认主题库，
+         找不到默认名时退回第一个库源，保证「主题库默认进行加载」有源可拉。
+         ★ v1.2.80：若显式记录里的库源已全部被移除（如清理官方库源后，
+           记录的还是旧官方 URL）⇒ 视为无记录，重新走默认勾选；
+           只有「记录本就为空 + 用户主动全不选」才尊重为空。 */
       var saved = loadLibSelection();
       var restored = saved && saved.explicit;
       if (saved && restored) {
+        var hadSaved = Object.keys(saved.set).length;
         state.selectedLibs = saved.set;
         /* 记录里可能有已被删除的库源 —— 清理掉 */
         Object.keys(state.selectedLibs).forEach(function (u) {
           var still = list.some(function (l) { return l.url === u; });
           if (!still) delete state.selectedLibs[u];
         });
-      } else {
+        if (hadSaved && !Object.keys(state.selectedLibs).length) restored = false;
+      }
+      if (!restored) {
+        state.selectedLibs = {};
         list.forEach(function (l) {
           if (isDefaultLib(l)) state.selectedLibs[l.url] = true;
         });
@@ -1661,7 +1668,7 @@
      ⚠️ v1.2.50：build.sh 会**强制**把包内这里的版本号覆盖成 manifest 的 version
         （不管源码当时写的是什么）⇒ 不存在「先构建后改版本号」导致包内不一致的窗口。
         源码写实际值是为了本地预览可读。 */
-  var APP_VERSION = '1.2.79';
+  var APP_VERSION = '1.2.80';
 
   /* 顶栏右侧更新控件：版本胶囊 + 检查/下载按钮 + 状态文字。
      reason：error 态下展示在状态文字与悬停提示里的诊断摘要（可省略）。

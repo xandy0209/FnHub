@@ -1,0 +1,18 @@
+{
+  "_meta": {
+    "name": "FnHub 默认主题库",
+    "desc": "软件默认主题 · 80后的一代人",
+    "from": "FnHub"
+  },
+  "data": [
+    {
+      "ID": 8001,
+      "标题": "80后的一代人",
+      "t1": "https://mynas.dpdns.org:5443/deskdata/fnhub/loginLogo.png",
+      "t2": "https://mynas.dpdns.org:5443/deskdata/fnhub/loginBackground.png",
+      "t3": "https://mynas.dpdns.org:5443/deskdata/fnhub/deviceLogo.png",
+      "t4": "https://mynas.dpdns.org:5443/deskdata/fnhub/desktopWallpaper.jpg",
+      "t5": "https://mynas.dpdns.org:5443/deskdata/fnhub/webFavicon.png"
+    }
+  ]
+}

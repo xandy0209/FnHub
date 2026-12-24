@@ -8,11 +8,11 @@
 #   2. **不覆盖用户数据**：升级/重装时已有配置、主题、上传图片必须保留。
 #   3. **可移植**：数据目录走 shares 软链，不硬编码 /vol1。
 #
-# 播什么：
-#   theme_list.json   5 个默认主题库源
-#   default_themes.json → theme.json   默认库 31 个主题（主题库开箱即有内容）
-#   theme_cache/*.json → lib/fnhub_theme_cache/   各库源出厂快照（离线兜底）
-#   bg_list.json      壁纸库清单
+# 播什么（v1.2.80 起主题库只使用自有库源，不再内置 FnDesk 官方主题库）：
+#   theme_list.json   1 个自有主题库源（FnHub 默认主题库 → FnHub_Styles.json）
+#   default_themes.json → theme.json   出厂主题「80后的一代人」（1 个）
+#   theme_cache/*.json → lib/fnhub_theme_cache/   自有库源出厂快照（离线兜底）
+#   bg_list.json      壁纸库清单（空数组：官方壁纸源已清空）
 #   fnhub.json        默认个性化配置
 #   fnhub/*.png       5 张默认图片（配置里引用的本地资源）
 # ---------------------------------------------------------------------------
@@ -135,11 +135,12 @@ seed_file() {
 }
 
 # 主题库「默认进行加载」的出厂数据：
-#   · theme.json 直接播种默认库的 31 个主题 ⇒ 打开软件首屏就有内容，
+#   · theme.json 直接播种出厂主题（「80后的一代人」）⇒ 打开软件首屏就有内容，
 #     不依赖外网、也不用先点「重载选库」；
-#   · theme_cache/*.json 是按 URL md5 命名的各库源快照 ⇒ 外链超时 / 断网时
+#   · theme_cache/*.json 是按 URL md5 命名的自有库源快照 ⇒ 外链超时 / 断网时
 #     /api/proxy 能回退到快照，自动加载不会把主题库清空。
 # 两者同样遵守「不覆盖用户已有数据」。
+# ⚠️ 老机器上升级时旧官方数据不会被播种覆盖 ⇒ 由下方 theme_migrate.py 一次性清理。
 seed_themes_if_empty() {
     local src="$1" dst="$2"
     [ -f "$src" ] || return 0
@@ -177,6 +178,18 @@ if [ -d "${SEED_DIR}" ]; then
     fi
 else
     log "警告：未找到种子目录 ${SEED_DIR}（安装包可能不完整）"
+fi
+
+# ---- ★★ v1.2.80：清理官方主题库数据 + 换用自有库源（一次性，播种之后跑）----
+# 老机器升级时 seed_file 不覆盖已有文件 ⇒ theme_list.json 还是 5 条官方库源、
+# theme.json 还是 31 个官方主题、bg_list.json 还是官方壁纸清单。
+# 由 theme_migrate.py 按「官方 URL / 官方 ID」识别并清掉、补入自有库源与出厂主题，
+# 完成后写标记 .theme_own_migrated_v1，之后不再执行。不改 fnhub.json。
+if command -v python3 >/dev/null 2>&1 && [ -f "${APP_ROOT}/ui/theme_migrate.py" ]; then
+    python3 "${APP_ROOT}/ui/theme_migrate.py" "${DATA_DIR}" "${SEED_DIR}" 2>&1 \
+        | while IFS= read -r _line; do log "$_line"; done
+else
+    log "跳过主题库数据迁移：缺 theme_migrate.py 或 python3"
 fi
 # ---- 系统级原生基线 + 卸载还原脚本持久化（guard）-----------------------
 # ⚠️ 2026-11-14 真机实测的教训：

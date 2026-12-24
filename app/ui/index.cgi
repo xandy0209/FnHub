@@ -3259,13 +3259,12 @@ PY
         ;;
 
     /api/proxy-json)
-        # 带元信息的跨域代理（对齐 FnDesk 的 api/proxy-json）
+        # 带元信息的跨域代理
         #
-        # FnDesk 前端在新增主题库时调这个端点，期待返回体里带 _meta，
-        # 但 FnDesk 的实现只是原样透传，而所有远程主题库都是纯数组、
-        # 不含 _meta —— 那条分支实际从未生效（死代码）。
-        # 这里由 lib_meta.py 负责补齐：数组 → 到官方清单 theme_list.json
-        # 按 URL 匹配出 {name,desc,from} 后合并进 _meta。
+        # 新增主题库时前端调这个端点读取返回体里的 _meta（name/desc/from）。
+        # 自描述主题库 JSON 自带 _meta → lib_meta.py 原样透传；
+        # 纯数组（旧格式）→ 输出 {"_meta": null, "data": [...]}（不查任何外部清单，
+        # v1.2.80 起已与 FnDesk 官方主题库清单彻底解耦）。
         URL=$(query_get "$QUERY" url)
         if [ -z "$URL" ]; then
             fail "缺少 url 参数"

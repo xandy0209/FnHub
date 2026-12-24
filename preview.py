@@ -65,7 +65,7 @@ THEMES_FILE = DATA_DIR / "themes.json"
 
 SEED_CONFIG = SEED_DIR / "fnhub.json"
 SEED_LIBS = SEED_DIR / "theme_list.json"
-SEED_CACHE = SEED_DIR / "theme_cache"   # 出厂内置的主题库快照（离线也能看到 31 个主题）
+SEED_CACHE = SEED_DIR / "theme_cache"   # 出厂内置的主题库快照（离线也能看到出厂主题）
 
 MIME = {
     ".html": "text/html; charset=utf-8",
@@ -124,15 +124,16 @@ def ensure_seed_data():
     if not LIBS_FILE.exists():
         shutil.copyfile(str(SEED_LIBS), str(LIBS_FILE))
     if not THEMES_FILE.exists():
-        # 默认勾选「Fndesk 主题库」，首屏直接展示它的 31 个主题
+        # 默认勾选自有库源（FnHub 默认主题库，找不到则取第一个），首屏直接展示其主题
         libs = read_json(LIBS_FILE, [])
         themes = []
-        for lib in libs:
-            if "fndesk" in str(lib.get("name", "")).lower() and "主题库" in str(lib.get("name", "")):
-                themes = fetch_remote_json(lib["url"]) or []
-                if isinstance(themes, dict):
-                    themes = themes.get("themes", [])
-                break
+        picked = next((l for l in libs
+                       if re.search(r"^fn\s?hub\s*(默认)?主题库$", str(l.get("name", "")).strip(), re.I)),
+                      libs[0] if libs else None)
+        if picked:
+            themes = fetch_remote_json(picked["url"]) or []
+            if isinstance(themes, dict):
+                themes = themes.get("data") or themes.get("themes") or []
         write_json(THEMES_FILE, themes if isinstance(themes, list) else [])
 
 
@@ -191,7 +192,10 @@ def find_resource(name):
 
 
 def lib_meta_for(url):
-    """proxy-json：按 URL 去官方清单里匹配 {name,desc,from}。"""
+    """proxy-json（本地预览）：按 URL 去本地库源清单里匹配 {name,desc,from}。
+
+    真机 lib_meta.py 已不查任何清单（只认自描述 JSON 自带的 _meta）；
+    本地预览保留按本机库源列表兜底，方便纯数组测试源也能看到名字。"""
     clean = re.sub(r"[?&]v=\d+$", "", url)
     libs = read_json(LIBS_FILE, [])
     for lib in libs:

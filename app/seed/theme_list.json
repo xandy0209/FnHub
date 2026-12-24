@@ -1,1 +1,8 @@
-[{"name": "Fndesk 主题库", "desc": "Fndesk内置默认的主题库", "from": "米恋泥", "url": "https://fndesk.imcq.top/theme/theme_bbs.json"}, {"desc": "游戏：异环  人物角色主题", "from": "米恋泥", "name": "Fndesk - 异环", "url": "https://fndesk.imcq.top/theme/theme_yihuan.json"}, {"desc": "游戏：明日方舟 终末地 人物角色主题", "from": "星の辰", "name": "星の辰 - 明日方舟 终末地", "url": "https://fndesk.imcq.top/theme/theme_mrfz.json"}, {"desc": "游戏：明日方舟 终末地 人物角色主题（预览： https://fndesk-theme-eo.1020300.xyz ）", "from": "零度", "name": "明日方舟终末地主题库_V3", "url": "https://fndesk.imcq.top/theme/theme_mrfz_V3.json"}, {"desc": "低品质主题集合，涵盖赛博朋克、星空、水墨、极光、热带海洋等多种风格", "from": "米恋泥 AI", "name": "多风格测试主题库", "url": "https://u18aa701a12.admin49.top/theme.json"}]
+[
+  {
+    "name": "FnHub 默认主题库",
+    "desc": "软件默认主题 · 80后的一代人",
+    "from": "FnHub",
+    "url": "https://style.xandy.dpdns.org/FnHub_Styles.json"
+  }
+]

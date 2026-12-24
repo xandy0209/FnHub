@@ -91,23 +91,54 @@ def static_checks():
         'default_themes.json' in ins and 'seed_themes_if_empty' in ins)
     rec('static', '安装回调播种各库源出厂快照',
         'fnhub_theme_cache' in ins and 'theme_cache' in ins)
+    rec('static', '安装回调调用自有主题库数据迁移（升级清官方数据）',
+        'theme_migrate.py' in ins and (ROOT / 'app/ui/theme_migrate.py').is_file())
     rec('static', 'CGI 代理有非 JSON 校验与快照回退',
         'SNAP_KEY' in cgi and 'fnhub_theme_cache' in cgi and '5b|7b|ef' in cgi)
 
-    d = json.loads(text(SEED / 'default_themes.json'))
-    rec('static', '出厂默认主题是合法数组且非空', isinstance(d, list) and len(d) >= 20,
-        'len=%d' % (len(d) if isinstance(d, list) else -1))
+    # ---- v1.2.80：主题库只使用自有库源，与 FnDesk 官方主题库彻底解耦 ----
+    lib_meta_src = text(UI / 'lib_meta.py')
+    rec('static', 'lib_meta.py 不再查官方主题库清单',
+        'fndesk.imcq.top' not in lib_meta_src and 'load_default_meta' not in lib_meta_src
+        and 'DEFAULT_LIST_URL' not in lib_meta_src and 'FNHUB_THEME_LIST_URL' not in lib_meta_src)
+    seed_all = ''.join(text(p) for p in SEED.glob('*.json')) + \
+        ''.join(text(p) for p in (SEED / 'theme_cache').glob('*.json'))
+    rec('static', '种子数据不含任何官方主题库地址',
+        all(h not in seed_all for h in ('fndesk.imcq.top', 'fndesk-theme-eo.1020300.xyz',
+                                        'u18aa701a12.admin49.top')))
     libs = json.loads(text(SEED / 'theme_list.json'))
-    default_url = next((l['url'] for l in libs if 'fndesk' in l.get('name', '').lower()
-                        and '主题库' in l.get('name', '')), libs[0]['url'])
+    rec('static', '内置库源清单只有 1 条自有库源',
+        isinstance(libs, list) and len(libs) == 1
+        and libs[0].get('url') == 'https://style.xandy.dpdns.org/FnHub_Styles.json'
+        and libs[0].get('name') == 'FnHub 默认主题库',
+        'libs=%s' % ([l.get('url') for l in libs] if isinstance(libs, list) else libs))
+    bg = json.loads(text(SEED / 'bg_list.json'))
+    rec('static', '官方壁纸库清单已清空', bg == [], 'bg=%s' % (bg if not isinstance(bg, list) else len(bg)))
+
+    d = json.loads(text(SEED / 'default_themes.json'))
+    rec('static', '出厂默认主题只有「80后的一代人」',
+        isinstance(d, list) and len(d) == 1 and d[0].get('ID') == 8001
+        and d[0].get('标题') == '80后的一代人',
+        'len=%d' % (len(d) if isinstance(d, list) else -1))
+    default_url = libs[0]['url'] if isinstance(libs, list) and libs else ''
     key = hashlib.md5(default_url.encode('utf-8')).hexdigest()
     snap = SEED / 'theme_cache' / (key + '.json')
-    rec('static', '默认库快照与出厂主题一致',
-        snap.is_file() and snap.read_bytes() == (SEED / 'default_themes.json').read_bytes(),
+    snap_data = None
+    try:
+        snap_obj = json.loads(text(snap))
+        snap_data = snap_obj.get('data') if isinstance(snap_obj, dict) else None
+        snap_meta = snap_obj.get('_meta') if isinstance(snap_obj, dict) else None
+    except Exception:
+        snap_meta = None
+    rec('static', '自有库源快照是自描述格式（_meta + data）且与出厂主题一致',
+        snap.is_file() and isinstance(snap_meta, dict) and snap_data == d,
         key)
     rec('static', '全部库源都有出厂快照',
         all((SEED / 'theme_cache' / (hashlib.md5(l['url'].encode('utf-8')).hexdigest() + '.json')).is_file()
             for l in libs))
+    rec('static', '快照目录只剩自有库源快照（旧官方快照已删）',
+        len(list((SEED / 'theme_cache').glob('*.json'))) == len(libs),
+        'n=%d' % len(list((SEED / 'theme_cache').glob('*.json'))))
 
 
 # ---------------------------------------------------- ② 真实 CGI 动态
@@ -159,8 +190,9 @@ def cgi_checks():
         themes = json.loads(body)
     except ValueError:
         themes = None
-    rec('cgi', '播种后 /api/themes 直接读到 31 个主题',
-        isinstance(themes, list) and len(themes) == 31,
+    rec('cgi', '播种后 /api/themes 直接读到出厂主题（80后的一代人）',
+        isinstance(themes, list) and len(themes) == 1
+        and themes[0].get('标题') == '80后的一代人',
         'rc=%d body=%s' % (r.returncode, body[:120]))
 
     def put_snapshot(url, payload):
@@ -285,7 +317,7 @@ def serve(initial_themes, libs, proxy_data, proxy_status=200, storage=None, prox
     return httpd, 'http://127.0.0.1:%d/' % httpd.server_address[1], calls, state
 
 
-DEFAULT_LIBS = [{'name': 'Fndesk 主题库', 'desc': '', 'from': '',
+DEFAULT_LIBS = [{'name': 'FnHub 默认主题库', 'desc': '', 'from': 'FnHub',
                  'url': 'http://127.0.0.1:1/default.json'}]
 OTHER_LIBS = [{'name': '自定义库', 'desc': '', 'from': '',
                'url': 'http://127.0.0.1:1/custom.json'}]
@@ -405,6 +437,15 @@ def browser_checks():
             and saved.get('desc') == '软件默认主题 · 80后的一代人',
             'saved=%s' % saved)
 
+        # I. 浏览器里还记着旧官方库源的显式勾选（已被迁移清掉）→ 视为无记录，自动勾新库源并加载
+        browser_case(
+            pw, '旧官方库源勾选已失效', themes=[], libs=DEFAULT_LIBS,
+            proxy_data=[theme(1, 'W')],
+            storage={'fnhub_theme_selection_v1':
+                     '["https://fndesk.imcq.top/theme/theme_bbs.json"]',
+                     'fnhub_theme_selection_explicit_v1': '1'},
+            expect_count=1, expect_proxy=1)
+
 
 def lib_meta_checks():
     """lib_meta.py：自描述库源（对象含 _meta）原样保留自己的 name/desc/from。"""
@@ -444,6 +485,117 @@ def lib_meta_checks():
     finally:
         srv.shutdown()
 
+    # 纯数组（旧格式）→ _meta 为 null，不再去任何外部清单查表
+    arr_payload = json.dumps([{'ID': 1, '标题': '纯数组主题'}], ensure_ascii=False).encode('utf-8')
+
+    class H2(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(arr_payload)))
+            self.end_headers()
+            self.wfile.write(arr_payload)
+
+    srv2 = socketserver.TCPServer(('127.0.0.1', 0), H2)
+    port2 = srv2.server_address[1]
+    threading.Thread(target=srv2.serve_forever, daemon=True).start()
+    try:
+        env = dict(os.environ, no_proxy='*', NO_PROXY='*')
+        r = subprocess.run([sys.executable, str(UI / 'lib_meta.py'),
+                            'http://127.0.0.1:%d/plain.json?v=123' % port2],
+                           capture_output=True, env=env, timeout=30)
+        try:
+            got = json.loads(r.stdout.decode('utf-8', 'replace'))
+        except ValueError:
+            got = {}
+        rec('lib_meta', '纯数组不查外部清单（_meta 为 null，data 保留）',
+            isinstance(got, dict) and got.get('_meta') is None
+            and isinstance(got.get('data'), list) and len(got.get('data')) == 1
+            and got.get('url', '').endswith('/plain.json'),
+            'rc=%d out=%s' % (r.returncode, r.stdout[:160]))
+    finally:
+        srv2.shutdown()
+
+
+def migrate_checks():
+    """theme_migrate.py：老机器升级时清掉官方主题库数据，换成自有库源（只跑一次）。"""
+    tmp = SANDBOX / 'migrate'
+    data_dir = tmp / 'deskdata'
+    snap_dir = data_dir / 'lib/fnhub_theme_cache'
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    old_libs = [
+        {'name': 'Fndesk 主题库', 'desc': '', 'from': '米恋泥',
+         'url': 'https://fndesk.imcq.top/theme/theme_bbs.json'},
+        {'name': 'Fndesk - 异环', 'desc': '', 'from': '米恋泥',
+         'url': 'https://fndesk.imcq.top/theme/theme_yihuan.json'},
+        {'name': '多风格测试主题库', 'desc': '', 'from': '米恋泥 AI',
+         'url': 'https://u18aa701a12.admin49.top/theme.json'},
+        {'name': '未命名库源', 'desc': '', 'from': '',
+         'url': 'https://style.xandy.dpdns.org/theme_80s.json'},
+    ]
+    (data_dir / 'theme_list.json').write_text(json.dumps(old_libs, ensure_ascii=False), encoding='utf-8')
+    old_themes = [{'ID': i, '标题': '官方主题%d' % i} for i in range(0, 31)]
+    old_themes.append({'ID': 999, '标题': '用户自建主题'})
+    (data_dir / 'theme.json').write_text(json.dumps(old_themes, ensure_ascii=False), encoding='utf-8')
+    old_keys = ['0659720fecd2c0d3a621c9ba45c1aaee', '857aa12f26020ff628401050b3bdc55f',
+                '9c16f80143321ff61a177d25248d19b2', '67c73ccdec650b4a1b934ff255e1ab1b',
+                '80d7b47bbe9e7c877ae7157b8a53ec03', '410e56ee820f2044413b68d4b28eaa7f']
+    for k in old_keys:
+        (snap_dir / (k + '.json')).write_text('[]', encoding='utf-8')
+    (data_dir / 'bg_list.json').write_text(json.dumps(
+        [{'name': 'Fndesk默认壁纸库', 'url': 'https://fndesk.imcq.top/theme/bg/bg_test.json'}],
+        ensure_ascii=False), encoding='utf-8')
+    cfg_before = json.dumps({'desktopWallpaper': '/deskdata/fnhub/desktopWallpaper.jpg'})
+    (data_dir / 'fnhub.json').write_text(cfg_before, encoding='utf-8')
+
+    env = dict(os.environ, no_proxy='*', NO_PROXY='*')
+    r = subprocess.run([sys.executable, str(UI / 'theme_migrate.py'), str(data_dir), str(SEED)],
+                       capture_output=True, env=env, timeout=30)
+    try:
+        libs = json.loads((data_dir / 'theme_list.json').read_text(encoding='utf-8'))
+    except ValueError:
+        libs = []
+    rec('migrate', '官方/旧库源已清，只剩自有库源',
+        len(libs) == 1 and libs[0].get('url') == 'https://style.xandy.dpdns.org/FnHub_Styles.json'
+        and libs[0].get('name') == 'FnHub 默认主题库',
+        'libs=%s' % libs)
+    try:
+        themes = json.loads((data_dir / 'theme.json').read_text(encoding='utf-8'))
+    except ValueError:
+        themes = []
+    ids = sorted(str(t.get('ID')) for t in themes)
+    rec('migrate', '官方 31 个主题已清，保留自建主题并补入 80 后',
+        ids == ['8001', '999'], 'ids=%s themes=%s' % (ids, themes))
+    new_key = hashlib.md5(b'https://style.xandy.dpdns.org/FnHub_Styles.json').hexdigest()
+    left = sorted(p.name for p in snap_dir.glob('*.json'))
+    rec('migrate', '旧快照已清（只留自有库源快照）',
+        left in ([new_key + '.json'], []), 'left=%s' % left)
+    try:
+        bg = json.loads((data_dir / 'bg_list.json').read_text(encoding='utf-8'))
+    except ValueError:
+        bg = None
+    rec('migrate', '官方壁纸库清单已清空', bg == [], 'bg=%s' % bg)
+    rec('migrate', 'fnhub.json 配置未被改动',
+        (data_dir / 'fnhub.json').read_text(encoding='utf-8') == cfg_before)
+    rec('migrate', '迁移完成写标记',
+        (data_dir / '.theme_own_migrated_v1').is_file() and r.returncode == 0,
+        r.stdout.decode('utf-8', 'replace')[:160])
+
+    # 再次执行：标记存在 ⇒ 直接跳过，即使有人手动加了别的库源也不动
+    libs2 = libs + [{'name': '我的另一个库', 'desc': '', 'from': 'me',
+                     'url': 'https://example.com/my.json'}]
+    (data_dir / 'theme_list.json').write_text(json.dumps(libs2, ensure_ascii=False), encoding='utf-8')
+    subprocess.run([sys.executable, str(UI / 'theme_migrate.py'), str(data_dir), str(SEED)],
+                   capture_output=True, env=env, timeout=30)
+    try:
+        libs3 = json.loads((data_dir / 'theme_list.json').read_text(encoding='utf-8'))
+    except ValueError:
+        libs3 = []
+    rec('migrate', '二次执行被标记拦住（不重复清理用户新增库源）', len(libs3) == 2, 'libs3=%s' % libs3)
+
 
 def main():
     print('===== 主题库默认加载验证 =====')
@@ -454,6 +606,8 @@ def main():
     browser_checks()
     print('\n----- lib_meta 自描述元信息 -----')
     lib_meta_checks()
+    print('\n----- 官方主题库数据迁移（升级一次性清理）-----')
+    migrate_checks()
     passed = sum(1 for x in results if x['status'] == 'PASS')
     print('\n合计：%d/%d 通过' % (passed, len(results)))
     for x in results:
